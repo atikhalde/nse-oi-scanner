@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The day's trade list, cut to the locked 349-name universe.
 
-    python analysis/m16_trade_table.py 2026-11-30
+    python analysis/m16_trade_table.py 2026-11-30                 # chronological
+    python analysis/m16_trade_table.py 2026-11-30 --sort best     # best excursion first
+    python analysis/m16_trade_table.py 2026-11-30 --sort close    # by close
 
 Reads the day's audit split (`analysis/m16-<date>-trades.csv`, produced by
 `analysis/m16_trade_split.py activity_M16_<date>.txt`) and prints one row per
@@ -34,6 +36,13 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 
+SORTS = {
+    "time": ("chronological by breakout candle", lambda r: int(r["bar"].replace(":", ""))),
+    "best": ("best excursion, highest first", lambda r: (-r["best"], -r["last"])),
+    "close": ("close, highest first", lambda r: (-r["last"], -r["best"])),
+    "worst": ("worst excursion, least damage first", lambda r: (-r["worst"], -r["best"])),
+    "vs_bos": ("furthest past its BOS first", lambda r: (-r["vs_bos"], r["symbol"])),
+}
 KIND = {"RUNNING_BREAK": "RB", "CLOSE_CONFIRMED": "CC", "DIRECT_BOS_CONFIRMED": "DB",
         "CLOSE_ONLY": "CO", "CLOSE_FAILED": "CF"}
 GRP = {"F&O": "F&O", "NON-F&O": "N-F&O"}
@@ -76,16 +85,21 @@ def order(day, r):
     return (clock(day, r["bar"]), r["symbol"], r["side"])
 
 
-def render(day, rows, fno, extras):
+def render(day, rows, fno, extras, sort="time"):
+    if sort not in SORTS:
+        raise SystemExit(f"unknown sort {sort!r}; pick one of {', '.join(SORTS)}")
+    label, keyf = SORTS[sort]
     universe = fno | extras
-    entries = sorted([r for r in rows if r["is_entry"] and r["symbol"] in universe], key=lambda r: order(day, r))
+    entries = sorted([r for r in rows if r["is_entry"] and r["symbol"] in universe],
+                     key=lambda r: (keyf(r), order(day, r)))
     dropped = sorted([r for r in rows if r["is_entry"] and r["symbol"] not in universe], key=lambda r: order(day, r))
     non_entry = [r for r in rows if not r["is_entry"]]
 
     out = [f"# M16 trade list - {day} - locked universe 349 = 210 F&O + 139 non-F&O", ""]
+    lead = "Chronological by breakout candle" if sort == "time" else f"Sorted {label}"
     out += [f"{len(entries)} entries: {sum(1 for r in entries if r['symbol'] in fno)} F&O / "
-            f"{sum(1 for r in entries if r['symbol'] in extras)} non-F&O. "
-            f"Chronological by breakout candle.", ""]
+            f"{sum(1 for r in entries if r['symbol'] in extras)} non-F&O. {lead} "
+            f"(each group separately, never interleaved).", ""]
     for title, want in (("## F&O", True), ("## Non-F&O", False)):
         block = [r for r in entries if (r["symbol"] in fno) == want]
         out += [f"{title} - {len(block)} entries", ""]
@@ -140,15 +154,23 @@ def render(day, rows, fno, extras):
             "tap fired for that candle: RB running break, CC close confirmed, DB direct BOS, CO close only.",
             ""]
     md = "\n".join(out)
-    (ROOT / "analysis" / f"m16-{day}-day-trades-349.md").write_text(md, encoding="utf-8")
+    suffix = "" if sort == "time" else f"-by-{sort}"
+    (ROOT / "analysis" / f"m16-{day}-day-trades-349{suffix}.md").write_text(md, encoding="utf-8")
     return md
 
 
 def main(argv):
-    day = argv[0] if argv else "2026-11-30"
+    args = [a for a in argv if not a.startswith("--")]
+    day = args[0] if args else "2026-11-30"
+    sort = "time"
+    for i, a in enumerate(argv):
+        if a == "--sort" and i + 1 < len(argv):
+            sort = argv[i + 1]
+        elif a.startswith("--sort="):
+            sort = a.split("=", 1)[1]
     fno, extras, _ = locked()
     rows = load(day)
-    print(render(day, rows, fno, extras))
+    print(render(day, rows, fno, extras, sort))
     return 0
 
 

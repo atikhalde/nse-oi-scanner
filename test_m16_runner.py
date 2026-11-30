@@ -905,6 +905,29 @@ class TradeTableTests(unittest.TestCase):
         self.assertIn('## F&O - 33 entries', md)
         self.assertIn('## Non-F&O - 15 entries', md)
 
+    def test_sort_best_orders_each_group_from_best_to_worst(self):
+        md = self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras, 'best')
+        for block in md.split('## ')[1:3]:
+            vals = [float(line.split('|')[10].strip().rstrip('%'))
+                    for line in block.splitlines() if line.startswith('| **')]
+            self.assertTrue(vals, block[:80])
+            self.assertEqual(vals, sorted(vals, reverse=True))
+        fno_block = md.split('## F&O - 33 entries')[1].split('## ')[0]
+        first = [l for l in fno_block.splitlines() if l.startswith('| **')][0]
+        self.assertIn('**MUTHOOTFIN**', first)          # +2.20% best
+        self.assertIn('Sorted best excursion', md)
+
+    def test_an_unknown_sort_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras, 'sharpe')
+
+    def test_the_default_sort_stays_chronological(self):
+        md = self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras)
+        fno_block = md.split('## F&O - 33 entries')[1].split('## ')[0]
+        rows = [l for l in fno_block.splitlines() if l.startswith('| **')]
+        self.assertIn('**DMART**', rows[0])             # 09:35 first
+        self.assertIn('Chronological by breakout candle', md)
+
     def test_the_pruned_names_are_shown_as_excluded_not_as_entries(self):
         md = self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras)
         body, _, tail = md.partition('### Excluded')
