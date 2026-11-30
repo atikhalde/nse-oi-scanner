@@ -1,10 +1,946 @@
 {
- "date": "2026-11-28",
- "signals": {},
- "trades": {},
- "alerts": [],
- "gate": {},
- "gate_rank": {},
+ "date": "2026-11-30",
+ "signals": {
+  "360ONE": {
+   "nbars": 74
+  },
+  "ABB": {
+   "nbars": 74
+  },
+  "ABCAPITAL": {
+   "nbars": 74
+  },
+  "ADANIENSOL": {
+   "nbars": 74
+  },
+  "ADANIENT": {
+   "nbars": 74
+  },
+  "ADANIGREEN": {
+   "nbars": 74
+  },
+  "ADANIPORTS": {
+   "nbars": 74
+  },
+  "ADANIPOWER": {
+   "nbars": 74
+  },
+  "ALKEM": {
+   "nbars": 74
+  },
+  "AMBER": {
+   "nbars": 73
+  },
+  "AMBUJACEM": {
+   "nbars": 74
+  },
+  "ANGELONE": {
+   "nbars": 74
+  },
+  "APLAPOLLO": {
+   "nbars": 74
+  },
+  "APOLLOHOSP": {
+   "nbars": 73
+  },
+  "ASHOKLEY": {
+   "nbars": 74
+  },
+  "ASIANPAINT": {
+   "nbars": 74
+  },
+  "ASTRAL": {
+   "nbars": 73
+  },
+  "AUBANK": {
+   "nbars": 73
+  },
+  "AUROPHARMA": {
+   "nbars": 74
+  },
+  "AXISBANK": {
+   "nbars": 74
+  },
+  "BAJAJ-AUTO": {
+   "nbars": 73
+  },
+  "BAJAJFINSV": {
+   "nbars": 74
+  },
+  "BAJAJHLDNG": {
+   "nbars": 76
+  },
+  "BAJFINANCE": {
+   "nbars": 74
+  },
+  "BANDHANBNK": {
+   "nbars": 74
+  },
+  "BANKBARODA": {
+   "nbars": 74
+  },
+  "BANKINDIA": {
+   "nbars": 74
+  },
+  "BDL": {
+   "nbars": 74
+  },
+  "BEL": {
+   "nbars": 74
+  },
+  "BHARATFORG": {
+   "nbars": 74
+  },
+  "BHARTIARTL": {
+   "nbars": 74
+  },
+  "BHEL": {
+   "nbars": 74
+  },
+  "BIOCON": {
+   "nbars": 74
+  },
+  "BLUESTARCO": {
+   "nbars": 73
+  },
+  "BOSCHLTD": {
+   "nbars": 74
+  },
+  "BPCL": {
+   "nbars": 74
+  },
+  "BRITANNIA": {
+   "nbars": 74
+  },
+  "BSE": {
+   "nbars": 74
+  },
+  "CAMS": {
+   "nbars": 74
+  },
+  "CANBK": {
+   "nbars": 74
+  },
+  "CDSL": {
+   "nbars": 74
+  },
+  "CGPOWER": {
+   "nbars": 74
+  },
+  "CHOLAFIN": {
+   "nbars": 73
+  },
+  "CIPLA": {
+   "nbars": 74
+  },
+  "COALINDIA": {
+   "nbars": 74
+  },
+  "COCHINSHIP": {
+   "nbars": 73
+  },
+  "COFORGE": {
+   "nbars": 5
+  }
+ },
+ "trades": {
+  "APOLLOHOSP": {
+   "symbol": "APOLLOHOSP",
+   "side": "SELL",
+   "time": "10:05",
+   "signal": "SELL-EX1",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 9097.5,
+   "sl": 9151.83,
+   "sl_anchor": "pivot",
+   "risk_pts": 54.33,
+   "risk_pct": 0.597,
+   "risk_rs": 272.0,
+   "qty": 5,
+   "qty_full": 5,
+   "qty_capped": false,
+   "capital": 45488.0,
+   "tp1": 3718.83,
+   "tp2": 3718.83,
+   "trail_armed": false,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "OPEN 15:25",
+     5,
+     9094.0,
+     "15:25"
+    ]
+   ],
+   "exit_text": "OPEN",
+   "leg2_time": "15:25",
+   "pnl": 18.0,
+   "r_total": 0.06,
+   "closed": false,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "10:05",
+     "price": 9097.5
+    }
+   ],
+   "gate_rank": 15
+  },
+  "BEL": {
+   "symbol": "BEL",
+   "side": "BUY",
+   "time": "10:20",
+   "signal": "BUY-EX",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 415.2,
+   "sl": 412.12,
+   "sl_anchor": "pivot",
+   "risk_pts": 3.08,
+   "risk_pct": 0.742,
+   "risk_rs": 370.0,
+   "qty": 120,
+   "qty_full": 120,
+   "qty_capped": false,
+   "capital": 49824.0,
+   "tp1": 720.36,
+   "tp2": 720.36,
+   "trail_armed": true,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "trail 12:50",
+     120,
+     420.4159,
+     "12:50"
+    ]
+   ],
+   "exit_text": "100% trail 12:50",
+   "leg2_time": "12:50",
+   "pnl": 626.0,
+   "r_total": 1.69,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "10:20",
+     "price": 415.20001220703125
+    },
+    {
+     "key": "TRAIL_ON",
+     "time": "10:55",
+     "price": 418.95001220703125
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "12:50",
+     "price": 420.4159
+    }
+   ],
+   "gate_rank": 20
+  },
+  "COFORGE": {
+   "symbol": "COFORGE",
+   "side": "SELL",
+   "time": "09:40",
+   "signal": "SELL-EX3",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 2010.2,
+   "sl": 2099.62,
+   "sl_anchor": "session-extreme*",
+   "risk_pts": 89.42,
+   "risk_pct": 4.448,
+   "risk_rs": 894.0,
+   "qty": 10,
+   "qty_full": 24,
+   "qty_capped": true,
+   "capital": 20102.0,
+   "tp1": -6842.36,
+   "tp2": -6842.36,
+   "trail_armed": false,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "SL 15:25",
+     10,
+     2099.89990234375,
+     "15:25"
+    ]
+   ],
+   "exit_text": "100% SL 15:25",
+   "leg2_time": "15:25",
+   "pnl": -897.0,
+   "r_total": -1.0,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "09:40",
+     "price": 2010.199951171875
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "15:25",
+     "price": 2099.89990234375
+    }
+   ],
+   "gate_rank": 6
+  }
+ },
+ "alerts": [
+  "APOLLOHOSP:ENTRY",
+  "BEL:ENTRY",
+  "COFORGE:ENTRY"
+ ],
+ "gate": {
+  "status": "OK",
+  "source": "https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings (curl-cffi)",
+  "count": 203
+ },
+ "gate_rank": {
+  "TECHM": 1,
+  "BOSCHLTD": 2,
+  "GODFRYPHLP": 3,
+  "BAJAJ-AUTO": 4,
+  "NAM-INDIA": 5,
+  "COFORGE": 6,
+  "ADANIGREEN": 7,
+  "HEROMOTOCO": 8,
+  "LUPIN": 9,
+  "FORCEMOT": 10,
+  "HDFCAMC": 11,
+  "KFINTECH": 12,
+  "MANKIND": 13,
+  "HAL": 14,
+  "APOLLOHOSP": 15,
+  "POWERGRID": 16,
+  "NHPC": 17,
+  "ICICIBANK": 18,
+  "GVT&D": 19,
+  "BEL": 20,
+  "ADANIPORTS": 21,
+  "PIDILITIND": 22,
+  "MAZDOCK": 23,
+  "ASHOKLEY": 24,
+  "TATAELXSI": 25,
+  "PETRONET": 26,
+  "AXISBANK": 27,
+  "CAMS": 28,
+  "GMRAIRPORT": 29,
+  "UPL": 30,
+  "MPHASIS": 31,
+  "HYUNDAI": 32,
+  "ANGELONE": 33,
+  "EICHERMOT": 34,
+  "MUTHOOTFIN": 35,
+  "PHOENIXLTD": 36,
+  "BIOCON": 37,
+  "LODHA": 38,
+  "DRREDDY": 39,
+  "HAVELLS": 40,
+  "TATACONSUM": 41,
+  "PNBHOUSING": 42,
+  "IRFC": 43,
+  "OIL": 44,
+  "WIPRO": 45,
+  "GAIL": 46,
+  "NAUKRI": 47,
+  "UNITDSPR": 48,
+  "360ONE": 49,
+  "AUROPHARMA": 50,
+  "TVSMOTOR": 51,
+  "MOTILALOFS": 52,
+  "SWIGGY": 53,
+  "RVNL": 54,
+  "MARICO": 55,
+  "BRITANNIA": 56,
+  "GODREJPROP": 57,
+  "POWERINDIA": 58,
+  "SUNPHARMA": 59,
+  "TATAPOWER": 60,
+  "DABUR": 61,
+  "ADANIENT": 62,
+  "KAYNES": 63,
+  "TORNTPHARM": 64,
+  "KALYANKJIL": 65,
+  "SUZLON": 66,
+  "MCX": 67,
+  "INDHOTEL": 68,
+  "SONACOMS": 69,
+  "UNOMINDA": 70,
+  "VMM": 71,
+  "COALINDIA": 72,
+  "INFY": 73,
+  "KOTAKBANK": 74,
+  "BPCL": 75,
+  "CONCOR": 76,
+  "TMPV": 77,
+  "IOC": 78,
+  "PRESTIGE": 79,
+  "IDEA": 80,
+  "BHARTIARTL": 81,
+  "INDUSINDBK": 82,
+  "RBLBANK": 83,
+  "DLF": 84,
+  "ADANIENSOL": 85,
+  "ICICIGI": 86,
+  "UNIONBANK": 87,
+  "HDFCBANK": 88,
+  "LICHSGFIN": 89,
+  "MARUTI": 90,
+  "VOLTAS": 91,
+  "HCLTECH": 92,
+  "COCHINSHIP": 93,
+  "SHREECEM": 94,
+  "JSWENERGY": 95,
+  "CROMPTON": 96,
+  "PATANJALI": 97,
+  "DMART": 98,
+  "PAGEIND": 99,
+  "GLENMARK": 100,
+  "TCS": 101,
+  "NYKAA": 102,
+  "CGPOWER": 103,
+  "ONGC": 104,
+  "PFC": 105,
+  "ADANIPOWER": 106,
+  "LTF": 107,
+  "ASIANPAINT": 108,
+  "ABB": 109,
+  "LICI": 110,
+  "BANDHANBNK": 111,
+  "KEI": 112,
+  "LAURUSLABS": 113,
+  "HINDALCO": 114,
+  "ULTRACEMCO": 115,
+  "AMBER": 116,
+  "INDIGO": 117,
+  "RELIANCE": 118,
+  "POLICYBZR": 119,
+  "BANKINDIA": 120,
+  "HINDPETRO": 121,
+  "LT": 122,
+  "GRASIM": 123,
+  "KPITTECH": 124,
+  "CDSL": 125,
+  "JINDALSTEL": 126,
+  "WAAREEENER": 127,
+  "OFSS": 128,
+  "SUPREMEIND": 129,
+  "AUBANK": 130,
+  "IDFCFIRSTB": 131,
+  "HINDUNILVR": 132,
+  "JSWSTEEL": 133,
+  "DIXON": 134,
+  "PGEL": 135,
+  "INDUSTOWER": 136,
+  "YESBANK": 137,
+  "BANKBARODA": 138,
+  "ITC": 139,
+  "ALKEM": 140,
+  "TATASTEEL": 141,
+  "NESTLEIND": 142,
+  "NBCC": 143,
+  "CANBK": 144,
+  "AMBUJACEM": 145,
+  "LTM": 146,
+  "FORTIS": 147,
+  "POLYCAB": 148,
+  "ETERNAL": 149,
+  "INDIANB": 150,
+  "BDL": 151,
+  "TIINDIA": 152,
+  "SAIL": 153,
+  "ABCAPITAL": 154,
+  "BSE": 155,
+  "JIOFIN": 156,
+  "MAXHEALTH": 157,
+  "VBL": 158,
+  "MANAPPURAM": 159,
+  "VEDL": 160,
+  "HDFCLIFE": 161,
+  "PREMIERENE": 162,
+  "TRENT": 163,
+  "BHEL": 164,
+  "BLUESTARCO": 165,
+  "PNB": 166,
+  "CIPLA": 167,
+  "ASTRAL": 168,
+  "DELHIVERY": 169,
+  "GODREJCP": 170,
+  "SBICARD": 171,
+  "BAJAJFINSV": 172,
+  "RADICO": 173,
+  "RECLTD": 174,
+  "PERSISTENT": 175,
+  "M&M": 176,
+  "BAJFINANCE": 177,
+  "OBEROIRLTY": 178,
+  "HINDZINC": 179,
+  "INOXWIND": 180,
+  "SBIN": 181,
+  "NATIONALUM": 182,
+  "CUMMINSIND": 183,
+  "MFSL": 184,
+  "MOTHERSON": 185,
+  "SRF": 186,
+  "NMDC": 187,
+  "JUBLFOOD": 188,
+  "DIVISLAB": 189,
+  "PIIND": 190,
+  "SOLARINDS": 191,
+  "SBILIFE": 192,
+  "COLPAL": 193,
+  "BHARATFORG": 194,
+  "PAYTM": 195,
+  "FEDERALBNK": 196,
+  "ZYDUSLIFE": 197,
+  "SHRIRAMFIN": 198,
+  "CHOLAFIN": 199,
+  "NTPC": 200,
+  "SIEMENS": 201,
+  "APLAPOLLO": 202,
+  "TITAN": 203
+ },
  "eod_done": false,
- "cycles": 0
+ "cycles": 0,
+ "skipped": [
+  {
+   "symbol": "ABCAPITAL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 414.8,
+   "rank": 154,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "ABCAPITAL",
+   "side": "BUY",
+   "signal": "BUY-EX12",
+   "time": "10:50",
+   "entry": 416.65,
+   "rank": 154,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "ADANIENT",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 2662.1,
+   "rank": 62,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "ADANIGREEN",
+   "side": "SELL",
+   "signal": "SELL-EX1",
+   "time": "09:35",
+   "entry": 1321.6,
+   "rank": 7,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "AMBUJACEM",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 391.55,
+   "rank": 145,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "AMBUJACEM",
+   "side": "BUY",
+   "signal": "BUY-EX12",
+   "time": "09:40",
+   "entry": 392.35,
+   "rank": 145,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "ANGELONE",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 386.15,
+   "rank": 33,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "ANGELONE",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:55",
+   "entry": 389.9,
+   "rank": 33,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "APLAPOLLO",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:30",
+   "entry": 1570.4,
+   "rank": 202,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "ASHOKLEY",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 153.94,
+   "rank": 24,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "ASIANPAINT",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 2572.8,
+   "rank": 108,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "ASIANPAINT",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:30",
+   "entry": 2595.3,
+   "rank": 108,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "ASTRAL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1267.9,
+   "rank": 168,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "AUROPHARMA",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1807.3,
+   "rank": 50,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "AXISBANK",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1401.6,
+   "rank": 27,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BAJAJ-AUTO",
+   "side": "SELL",
+   "signal": "SELL-EX19",
+   "time": "09:45",
+   "entry": 10490.0,
+   "rank": 4,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "BAJAJFINSV",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 1872.3,
+   "rank": 172,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BAJFINANCE",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1088.4,
+   "rank": 177,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BANDHANBNK",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 168.64,
+   "rank": 111,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BANKBARODA",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:35",
+   "entry": 277.95,
+   "rank": 138,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BANKINDIA",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:40",
+   "entry": 167.1,
+   "rank": 120,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "BDL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1100.9,
+   "rank": 151,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BDL",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:50",
+   "entry": 1101.75,
+   "rank": 151,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "BEL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 414.95,
+   "rank": 20,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BHARATFORG",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:35",
+   "entry": 1804.0,
+   "rank": 194,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "BHEL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 431.3,
+   "rank": 164,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BLUESTARCO",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1744.8,
+   "rank": 165,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BOSCHLTD",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 49990.0,
+   "rank": 2,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BOSCHLTD",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:30",
+   "entry": 50325.0,
+   "rank": 2,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "BPCL",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:20",
+   "entry": 304.55,
+   "rank": 75,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "BRITANNIA",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:30",
+   "entry": 5132.1,
+   "rank": 56,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "CANBK",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 132.51,
+   "rank": 144,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "CGPOWER",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 807.0,
+   "rank": 103,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "CHOLAFIN",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 1809.9,
+   "rank": 199,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "CHOLAFIN",
+   "side": "SELL",
+   "signal": "SELL-EX15",
+   "time": "11:30",
+   "entry": 1801.8,
+   "rank": 199,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "COALINDIA",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:30",
+   "entry": 391.35,
+   "rank": 72,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "COFORGE",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:25",
+   "entry": 2030.7,
+   "rank": 6,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  }
+ ],
+ "ghosts": [
+  {
+   "symbol": "ABCAPITAL",
+   "side": "BUY",
+   "signal": "BUY-EX12",
+   "code": 111,
+   "time": "10:50",
+   "entry": 416.65,
+   "rank": 154,
+   "grp": "R"
+  },
+  {
+   "symbol": "AMBUJACEM",
+   "side": "BUY",
+   "signal": "BUY-EX12",
+   "code": 111,
+   "time": "09:40",
+   "entry": 392.35,
+   "rank": 145,
+   "grp": "R"
+  },
+  {
+   "symbol": "ANGELONE",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:55",
+   "entry": 389.9,
+   "rank": 33,
+   "grp": "R"
+  },
+  {
+   "symbol": "APLAPOLLO",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:30",
+   "entry": 1570.4,
+   "rank": 202,
+   "grp": "R"
+  },
+  {
+   "symbol": "BAJAJ-AUTO",
+   "side": "SELL",
+   "signal": "SELL-EX19",
+   "code": 220,
+   "time": "09:45",
+   "entry": 10490.0,
+   "rank": 4,
+   "grp": "R"
+  },
+  {
+   "symbol": "BANKINDIA",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:40",
+   "entry": 167.1,
+   "rank": 120,
+   "grp": "R"
+  },
+  {
+   "symbol": "BDL",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:50",
+   "entry": 1101.75,
+   "rank": 151,
+   "grp": "R"
+  },
+  {
+   "symbol": "BOSCHLTD",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:30",
+   "entry": 50325.0,
+   "rank": 2,
+   "grp": "R"
+  },
+  {
+   "symbol": "BRITANNIA",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:30",
+   "entry": 5132.1,
+   "rank": 56,
+   "grp": "R"
+  },
+  {
+   "symbol": "CHOLAFIN",
+   "side": "SELL",
+   "signal": "SELL-EX15",
+   "code": 216,
+   "time": "11:30",
+   "entry": 1801.8,
+   "rank": 199,
+   "grp": "R"
+  }
+ ]
 }
