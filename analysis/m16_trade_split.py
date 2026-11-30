@@ -23,6 +23,13 @@ candle is excluded (no same-candle look-ahead), extrema are directional
 (favourable / adverse), `last` is the final recorded candle of the day. No
 fills, stops, targets or fees are implied.
 
+`breakout_type` separates the three ways a signal can become an entry:
+DIRECT_BOS_CONFIRMED (the final indicator label itself lands on a qualifying BOS
+close), CLOSE_CONFIRMED (a pulled-back setup breaks its frozen BOS and closes
+beyond it - `intrabar` marks the ones where a provisional RUNNING_BREAK was seen
+inside the candle first) and CLOSE_ONLY (no intrabar cross was observed, the
+entry exists only at the close).
+
 Entries are CLOSE_CONFIRMED / DIRECT_BOS_CONFIRMED / CLOSE_ONLY. CLOSE_FAILED
 is a risk update — the engine labels it "CANDLE CLOSE - BOS FAILED (not an
 entry)" — so those rows stay in the file with is_entry=0 instead of vanishing.
@@ -47,6 +54,7 @@ OBS_COLS = ["symbol", "group", "side", "bar", "bar_end", "kind", "observed", "de
             "price", "bos", "bos_set_at", "live", "late", "duplicate_of", "sector", "score",
             "status", "n", "best", "worst", "last"]
 TRADE_COLS = ["symbol", "group", "side", "bar", "bar_end", "bos", "bos_set_at", "kind", "kinds",
+              "breakout_type", "intrabar",
               "late", "price", "observed", "delay_min", "first_sent", "first_kind", "first_delay_min",
               "best", "worst", "last", "is_entry", "label", "sector", "live", "dup", "stop_dist", "n"]
 SETUP = re.compile(
@@ -94,6 +102,12 @@ def _later_prices(block):
                 n=int(m.group(5)), ref=float(m.group(4)), best=float(m.group(6)),
                 worst=float(m.group(7)), last=float(m.group(8)))
     return out
+
+
+BREAKOUT_TYPE = {"DIRECT_BOS_CONFIRMED": "direct BOS",
+                 "CLOSE_CONFIRMED": "BOS close confirmed",
+                 "CLOSE_ONLY": "BOS close-only",
+                 "CLOSE_FAILED": "BOS close failed (not an entry)"}
 
 
 def _label(row):
@@ -152,6 +166,8 @@ def build(audit_path, fno_path):
         pick["first_delay_min"] = first["delay_min"]
         pick["stop_dist"] = (round((pick["price"] - pick["bos"]) / pick["bos"] * 100, 3)
                              if pick.get("bos") else "")
+        pick["breakout_type"] = BREAKOUT_TYPE.get(pick["kind"], pick["kind"])
+        pick["intrabar"] = int(any(r["kind"] == "RUNNING_BREAK" for r in rs))
         pick["label"] = _label(pick)
         trades.append(pick)
     observations.sort(key=lambda r: (r["bar"], r["symbol"], r["kind"]))
