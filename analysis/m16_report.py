@@ -23,7 +23,7 @@ def load(date):
     obs_rows = list(csv.DictReader((ROOT / f"analysis/m16-{date}-observations.csv").open()))
     obs = {(r["symbol"], r["side"], r["bar"]): r for r in obs_rows}
     for r in trades:
-        for k in ("best", "worst", "last", "price", "bos", "delay_min"):
+        for k in ("best", "worst", "last", "price", "bos", "delay_min", "stop_dist", "first_delay_min"):
             r[k] = float(r[k]) if r[k] not in ("", None) else None
         r["is_entry"] = r["is_entry"] == "1"
         r["late"] = r["late"] == "True"
@@ -117,20 +117,22 @@ def day_facts(audit_path):
 def flat_list(ents, date):
     """One scannable sheet per day: all entries by favourable move, by close, and split."""
     def rows(order, sort_key):
-        out = ["| # | symbol | grp | side | breakout type | BOS set | breakout | first alert (delay) | entry px | best | worst | close | read |",
-               "|---|--------|-----|------|---------------|---------|----------|---------------------|----------|------|-------|-------|------|"]
+        out = ["| # | symbol | grp | side | breakout type | BOS level | BOS set | breakout | first alert (delay) | entry px | vs BOS | best | worst | close | read |",
+               "|---|--------|-----|------|---------------|-----------|---------|----------|---------------------|----------|--------|------|-------|-------|------|"]
         for i, r in enumerate(sorted(ents, key=sort_key), 1):
             kind = r["breakout_type"] + (" +RB" if r["intrabar"] == "1" else "")
-            out.append("| {} | **{}** | {} | {} | {} | {} | {}–{} | {} | {:,.2f} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
-                i, r["symbol"], "F" if r["group"] == "F&O" else "N", r["side"], kind, r["bos_set_at"] or "—",
-                r["bar"], r["bar_end"], alert_cell(r), r["price"],
+            out.append("| {} | **{}** | {} | {} | {} | {:,.2f} | {} | {}–{} | {} | {:,.2f} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
+                i, r["symbol"], "F" if r["group"] == "F&O" else "N", r["side"], kind, r["bos"], r["bos_set_at"] or "—",
+                r["bar"], r["bar_end"], alert_cell(r), r["price"], r["stop_dist"],
                 r["best"], r["worst"], r["last"], r["label"]))
         return "\n".join(out)
 
     md = [f"# M16 — {date}: all {len(ents)} entries with their move after the BOS break", "",
           "Directional moves recorded by the audit's own 5-minute candles after the breakout candle. "
           "**best** = furthest in the trade's favour, **worst** = furthest against, **close** = final recorded candle. "
-          "**BOS set** = when the pre-breakout extreme was printed, **breakout** = the 5-minute candle that broke it, "
+          "**BOS level** = the frozen level that had to break, **BOS set** = when that extreme was printed, "
+          "**vs BOS** = entry price against the frozen level (positive = entered above it, negative = below), "
+          "**breakout** = the 5-minute candle that broke it, "
           "**first alert** = first message for that candle + delay against the window end (negative = intrabar). "
           "No fills, stops, targets or fees. Group: **F** = F&O, **N** = non-F&O.", "",
           f"## A. All {len(ents)}, sorted by favourable move", "",
