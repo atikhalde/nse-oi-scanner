@@ -194,8 +194,57 @@ def refresh(now, shared_bars=None):
                for sec, metrics in board.sectors.items()}
     if any(not math.isfinite(value) for metrics in sectors.values() for value in metrics.values()):
         raise ValueError('non-finite sector persistence')
+    # Telemetry: every member's own numbers and M6's stock-level score/rank for
+    # both sides, on the same board. Never fatal - the alert path only needs the
+    # persistence block above, and a missing member simply has no row.
+    day_return = {sec: metrics.get('day_ret') for sec, metrics in board.sectors.items()}
+    for sec, value in day_return.items():
+        if value is not None and isinstance(value, (int, float)) and math.isfinite(float(value)):
+            sectors[sec]['day_ret'] = round(float(value), 4)
+    stocks, coverage = stock_block(S, board, safe_bars, history, seconds=close)
     return dict(close=close.isoformat(), observed=pd.Timestamp.now(tz='Asia/Kolkata').isoformat(),
-                sectors=sectors, meta=meta, complete=not missing_sectors,
+                sectors=sectors, stocks=stocks, coverage=coverage,
+                meta=meta, complete=not missing_sectors,
                 missing_sectors=missing_sectors, missing_members=missing_members,
                 dormant_members=sorted(dormant),
                 rank_policy='known_rank + missing_sector_count <= 3')
+
+
+def stock_block(S, board, safe_bars, history, seconds=None):
+    """Per-member telemetry for one candle: raw movement + M6 score/rank, both sides."""
+    import m16_telemetry
+    stocks, covered = {}, {}
+    for sec, members in S.SEC_STOCKS.items():
+        covered[sec] = dict(members=len(members), covered=0)
+    try:
+        sec_sides = {sec: ['BUY', 'SELL'] for sec in S.SEC_STOCKS}
+        ranked = S.rank_sector_stocks(board, sec_sides, safe_bars, history, seconds)
+    except Exception as exc:
+        ranked = {}
+        for sec in covered:
+            covered[sec]['error'] = f'{type(exc).__name__}: {exc}'[:120]
+    for (sec, side), members in ranked.items():
+        for sym, row in members.items():
+            cell = stocks.setdefault(sym, dict(sector=sec))
+            cell[f'score_{side.lower()}'] = row['score']
+            cell[f'rank_{side.lower()}'] = row['rank']
+            cell[f'of_{side.lower()}'] = len(members)
+            cell.setdefault('components', dict(row['components']))
+    for sym, frame in safe_bars.items():
+        sec = S.SECTOR_OF.get(sym)
+        close_ts = pd.Timestamp(seconds)
+        if close_ts.tzinfo is None:
+            close_ts = close_ts.tz_localize('Asia/Kolkata')
+        metrics = None
+        try:
+            metrics = m16_telemetry.stock_metrics(
+                frame, (history.get(sym) or {}).get('prev_close'), close_ts)
+        except Exception:
+            metrics = None
+        if metrics is None:
+            continue
+        cell = stocks.setdefault(sym, dict(sector=sec))
+        cell.update(metrics)
+        if sec in covered:
+            covered[sec]['covered'] += 1
+    return stocks, covered

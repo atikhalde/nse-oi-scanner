@@ -51,6 +51,110 @@ def fast_poll_seconds():
     return max(.5, float(os.getenv("M16_FAST_POLL_SECONDS", str(FAST_POLL_SECONDS_DEFAULT))))
 
 
+def telemetry_enabled():
+    """Whole-session stock + sector telemetry. `M16_TELEMETRY=0` turns it off."""
+    return os.getenv("M16_TELEMETRY", "1") != "0"
+
+
+def telemetry_path(day):
+    return STATE.parent / f"telemetry_M16_{day}.jsonl"
+
+
+def telemetry_window_close():
+    """Last minute a board refresh may start: 15:20 recording, else 12:35.
+
+    The final candle of the session is the 15:10 bar, which closes at 15:15, so
+    the window has to stay open a few minutes past the bell to catch it. The
+    12:35 default is the post-cutoff for the alert path, which is unchanged.
+    """
+    return "15:20:00" if telemetry_enabled() else "12:35:00"
+
+
+def record_telemetry(st, snapshot):
+    """Append the candle to the JSONL trail, return the state-sized snapshot.
+
+    Per-stock rows are ~349 x 10 numbers per candle: keeping them in state16.json
+    would make every save megabytes wide, so they live in the JSONL only.
+    """
+    import m16_telemetry
+    try:
+        m16_telemetry.append(telemetry_path(st["date"]), m16_telemetry.record(snapshot))
+    except Exception as exc:
+        st.setdefault("telemetry_health", {})["reason"] = f"{type(exc).__name__}: {exc}"
+        return snapshot
+    label = m16_telemetry.bar_label(snapshot.get("close"))
+    labels = sorted(set(st.get("telemetry_candles") or []) | {label})
+    st["telemetry_candles"] = labels
+    st["telemetry_health"] = dict(ok=True, candles=len(labels), last=label,
+                                  at=model.stamp(snapshot.get("close")).isoformat())
+    return m16_telemetry.strip(snapshot)
+
+
+def telemetry_audit_block(st):
+    """The day's alert outcome, so a JSON read months later still explains itself."""
+    kinds = {}
+    for event in st.get("events", []):
+        kinds[event.get("kind")] = kinds.get(event.get("kind"), 0) + 1
+    setups = st.get("setups", {})
+    phases = {}
+    for setup in setups.values():
+        phases[setup.get("phase")] = phases.get(setup.get("phase"), 0) + 1
+    health = st.get("feed_health") or {}
+    return dict(date=st.get("date"), alerts=len(st.get("events", [])), kinds=kinds,
+                entries=kinds.get("CLOSE_CONFIRMED", 0) + kinds.get("CLOSE_ONLY", 0)
+                        + kinds.get("DIRECT_BOS_CONFIRMED", 0),
+                tracked_setups=len(setups), setup_phases=phases,
+                sector_snapshots=len(st.get("sector_snapshots") or []),
+                telemetry_candles=len(st.get("telemetry_candles") or []),
+                sector_mode=sector_mode(), sector_refresh_failures=len(st.get("sector_refresh_failures") or []),
+                symbols_with_feed=sum(1 for rec in health.values() if rec.get("last_ok")),
+                symbols=len(health),
+                audit_files=[f"activity_M16_{st.get('date')}.txt", f"audit_M16_{st.get('date')}.pdf",
+                             f"telemetry_M16_{st.get('date')}_stocks.json",
+                             f"telemetry_M16_{st.get('date')}_sectors.json"])
+
+
+def deliver_telemetry(st):
+    """Build and send the two EOD JSON reports; independent retry per file."""
+    import m16_telemetry
+    records = m16_telemetry.load(telemetry_path(st["date"]))
+    if not records:
+        st["telemetry_health"] = dict(ok=False, reason="no telemetry candles recorded")
+        save(st)
+        print("M16 telemetry: no candles recorded today, no JSON to send")
+        return True
+    extras = {sym for sym, _ in extra_universe()}
+    groups = {sym: ("NON-F&O" if sym in extras else "F&O") for sym in shared.L.SYMS}
+    stocks, sectors = m16_telemetry.build(st["date"], records, groups)
+    audit = telemetry_audit_block(st)
+    reports = {}
+    for payload, kind, caption in (
+            (stocks, "stocks", f"M16 telemetry {st['date']} - 349 stocks, every 5 min (JSON)"),
+            (sectors, "sectors", f"M16 telemetry {st['date']} - 30 sectors, every 5 min (JSON)")):
+        payload["audit"] = audit
+        path = telemetry_path(st["date"]).with_name(f"telemetry_M16_{st['date']}_{kind}.json")
+        try:
+            written = m16_telemetry.write(payload, path)
+            if kind == "stocks":
+                # ~10 MB of per-stock cells: the repository keeps the gzipped twin.
+                m16_telemetry.write_gzip(written)
+            reports[kind] = (written, caption)
+        except Exception as exc:
+            st.setdefault("diagnostics", []).append(
+                dict(reason=f"telemetry {kind} JSON failed: {type(exc).__name__}: {exc}"))
+            save(st)
+    ok = True
+    for kind, (path, caption) in reports.items():
+        ledger = st.setdefault(f"eod_telemetry_{kind}_deliveries", {})
+        ok = deliver_targets(st, ledger,
+                             lambda token, chat, path=path, caption=caption:
+                             tg.send_document_to(token, chat, str(path), caption=caption)) and ok
+    st["telemetry_health"] = dict(ok=ok, candles=len(records),
+                                  files=[str(path) for path, _ in reports.values()])
+    save(st)
+    return ok
+
+
 def sector_gap_seconds(advisory=None):
     """Minimum gap between sector-board refreshes.
 
@@ -755,7 +859,7 @@ def finish(st, dry_run=False):
     if st.get("eod_done"):
         return
     if dry_run:
-        print("[DRY] M16 TXT + PDF full-day review")
+        print("[DRY] M16 TXT + PDF + telemetry JSON full-day review")
         return
     import m16_audit
     text = "\n\n".join(name+"\n"+"\n".join(lines) for name,lines in m16_audit.sections(st))
@@ -773,7 +877,8 @@ def finish(st, dry_run=False):
     else:
         pdf_ok = deliver_targets(st, st.setdefault("eod_pdf_deliveries", {}), lambda token, chat: tg.send_document_to(
             token, chat, str(pdf), caption=f"M16 detailed full-day audit {st['date']} (PDF)"))
-    st["eod_done"] = txt_ok and pdf_ok
+    json_ok = deliver_telemetry(st) if telemetry_enabled() else True
+    st["eod_done"] = txt_ok and pdf_ok and json_ok
     save(st)
 
 
@@ -1314,7 +1419,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
                 try:
-                    snapshot = sector_future.result()
+                    snapshot = record_telemetry(st, sector_future.result())
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
                         if len(snapshot.get("sectors", {})) >= len(boards[-1].get("sectors", {})):
@@ -1350,7 +1455,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
             need_sector = (not has_close_board) or (not board_complete and close_age <= MAX_LAG)
             if (sector_future is None and first_close_ready and need_sector and close_age >= 1.0
                     and time.monotonic() >= sector_retry and time.monotonic() >= provider_pause_until
-                    and model.before(now, "12:35:00")):
+                    and model.before(now, telemetry_window_close())):
                 target_bar = current_close - pd.Timedelta(minutes=5)
                 sector_bars = {sym: item[0] for sym, item in latest.items()
                                if sym in basket_members and not needs_discovery_refresh(item, target_bar)}
@@ -1359,7 +1464,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 sector_retry = time.monotonic() + (sector_gap if has_close_board else 2.0)
             elif sector_future is None and not first_close_ready and st.get("sector_health", {}).get("phase") != "awaiting_first_close":
                 st["sector_health"] = dict(ok=True, active=False, phase="awaiting_first_close", at=now.isoformat())
-            elif sector_future is None and not model.before(now, "12:35:00") and st.get("sector_health", {}).get("phase") != "post_cutoff":
+            elif sector_future is None and not model.before(now, telemetry_window_close()) and st.get("sector_health", {}).get("phase") != "post_cutoff":
                 st["sector_health"] = dict(
                     ok=True, active=False, phase="post_cutoff",
                     snapshots=len(current_board),
@@ -1893,9 +1998,10 @@ def main():
             save(st, args.dry_run)
             print("M16 awaiting first 09:20 IST 5m candle close; state saved without premature feed polling")
             return
-        if model.before(now, "12:35:00"):
+        if model.before(now, telemetry_window_close()):
             try:
-                st.setdefault("sector_snapshots", []).append(m16_sector.refresh(shared.now_ist()))
+                st.setdefault("sector_snapshots", []).append(
+                    record_telemetry(st, m16_sector.refresh(shared.now_ist())))
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:

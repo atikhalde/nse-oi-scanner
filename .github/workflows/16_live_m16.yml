@@ -205,6 +205,7 @@ jobs:
             state16.json
             activity_M16_*.txt
             audit_M16_*.pdf
+            telemetry_M16_*
           if-no-files-found: ignore
           retention-days: 7
       - name: Preserve M16 state and review
@@ -212,7 +213,8 @@ jobs:
         run: |
           git config user.name paper-bot
           git config user.email paper-bot@users.noreply.github.com
-          for f in state16.json activity_M16_*.txt audit_M16_*.pdf; do
+          for f in state16.json activity_M16_*.txt audit_M16_*.pdf \
+                   telemetry_M16_*.json.gz telemetry_M16_*_sectors.json; do
             [ ! -e "$f" ] || git add -- "$f"
           done
           git diff --cached --quiet || git commit -m "m16cycle $(date -u +%F_%H%M)Z"

@@ -224,6 +224,56 @@ Measured on 2026-11-30 (`analysis/m16_day_dump.py`, identical bars, old vs new m
 
 A stricter variant was tested and rejected: requiring a ≥0.15 % retracement behind the extreme, with a closed candle between it and the signal, cut fires from 100 to 75, dropped MOTHERSON (+5.70 % to the close) and THOMASCOOK, and made the median outcome worse (+0.35 % → +0.26 %). Tight consolidations break out of the previous candle's high, so no pullback may be demanded of a first break.
 
+## Whole-session telemetry (stocks and sectors, every 5 minutes)
+
+From the next session M16 records the whole tape, not just the setups: **every one of the
+locked 349 symbols and every one of the 30 sector boards, on every closed 5-minute candle
+from 09:15 to 15:15**, and delivers both as JSON with the EOD audit.
+
+`M16_TELEMETRY` (default `1`) turns it on. While it is on, the sector board keeps being
+refreshed through **15:20** (so the 15:10 candle that closes at the bell is
+included) instead of stopping at the 12:35 post-cutoff, because the board
+is the telemetry source as well as the alert context. The extra work is one board refresh
+per 5-minute candle after 12:30 (~85 provider requests, inside the same budget guard), and
+a failed late refresh is telemetry-only: entries have stopped by 12:30, so it can never
+block or delay an alert.
+
+**What is recorded per candle.** `m16_telemetry.record()` takes the board snapshot M16
+already computed and writes one JSON line to `telemetry_M16_<date>.jsonl`, so a crashed
+shift loses nothing and nothing has to be re-fetched. Per stock: close, `chg_pct` vs the
+previous close, `mom15_pct`, `vol_part` (last ≤3 bars over the earlier-session mean),
+`range_pos` (0 at the session low, 1 at the high), `vwap_dist_pct`, the M6 composite
+`score_buy`/`score_sell` and `rank_buy`/`rank_sell` inside its sector with `of_buy`/
+`of_sell`, and its sector's `persist_bull`/`persist_bear` plus that sector's board rank.
+Scores are M6's own `rank_sector_stocks` composite (40 % sector-relative strength, 20 %
+momentum, 20 % volume, 20 % structure, within-sector percentiles), computed on the same
+board as the alerts - never a re-implementation.
+
+Per sector: `persist_bull`, `persist_bear`, `rank_bull`/`rank_bear` over the whole board,
+`slope_bull_15`/`slope_bear_15` (the score's change over the previous three boards),
+`breadth_bull`/`breadth_bear` (sectors above 70), `day_ret` and member/coverage counts.
+
+**EOD delivery.** `finish()` builds two files from the trail and sends them next to the TXT
+review and the PDF audit, each with its own retry ledger, so a failed JSON does not resend
+the documents that were already delivered:
+
+| file | contents |
+|---|---|
+| `telemetry_M16_<date>_stocks.json` | 349 symbols × 72 candles, one cell per candle |
+| `telemetry_M16_<date>_sectors.json` | 30 sectors × 72 candles, one cell per candle |
+
+Both carry `schema`, `session` (candle labels), `fields`/`units` so a file read months later
+explains itself, `coverage` (cells recorded / expected), and an `audit` block with the day's
+alerts by kind, entry count, tracked setups and their phases, board snapshots and feed
+health. A missing trail does not block the EOD review; it is reported instead.
+
+The plain per-stock JSON (~10 MB for a full day) is delivered and kept as a workflow
+artifact; the repository keeps `telemetry_M16_<date>_stocks.json.gz` and the small
+`_sectors.json`. `python -c "import m16_telemetry"`-level replay of a past day is available
+via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the same schema
+from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
+offline - those fields are omitted rather than invented).
+
 ## Timing / feed limitations
 
 Default watched-symbol poll cadence is one second (`M16_POLL_SECONDS`, minimum 1). Universe discovery is keyed to the five-minute candle that has actually closed, before 11:00, and it rotates: `M16_DISCOVERY_SLICES` (default 3) splits the sorted universe into fixed slices so each bucket fetches one slice and every symbol is revisited every 15 minutes — inside the delayed-alert window, so a late-found BOS still alerts while price is at the frozen level. Symbols never fetched wait for their slice instead of being pulled into the per-bucket retry budget; symbols that were attempted but are stale keep retrying every bucket. A bucket's discovery wave also stays queued while the sector board refresh is in flight (`M16_SECTOR_RUNWAY_SECONDS`, default 25 s cap), so the board gets the provider budget first instead of failing behind the wave; after the cap discovery proceeds regardless. Health reports one rotation window of slack for symbols outside the current slice and keeps the strict close-freshness rule for the slice that is due, so the rotation itself is never reported as a feed outage. Setting slices to 1 restores whole-universe buckets. Asynchronous fetches and separate active/discovery analysis workers prevent a whole-universe batch from holding up active setups. Late discovery bars are re-fetched within the initial freshness budget. Candle finality is evaluated against the request-start watermark, not the later processing clock: locally cached forming bars are never promoted to completed bars merely by waiting, and a request straddling the close needs a fresh post-close request before it can confirm that candle. This does not prove freshness of provider-side cached quotes.
