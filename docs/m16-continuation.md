@@ -37,8 +37,8 @@ Reason: 49% of setups produce both events on one candle, and the close variant i
 
 ## Universe
 
-Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **151 intraday-ready NSE names that have no F&O contract**
-(the list had 196 until 30-Nov; 45 were dropped, see the floors below),
+Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **139 intraday-ready NSE names that have no F&O contract**
+(the list had 196 until 30-Nov; 57 were dropped, see the floors below),
 the ones the F&O universe makes invisible (defence: GRSE, PARAS, DATAPATTNS,
 ASTRAMICRO, BEML, MTARTECH, ZENTEC, AZAD, DCXINDIA, IDEAFORGE; capital goods:
 THERMAX, HONAUT, SCHAEFFLER, TIMKEN, SKFINDIA, TRITURBINE; travel: IRCTC;
@@ -55,21 +55,22 @@ tests on the 5-minute cache (last 20 sessions); one that fails is dropped with i
 |---|---|---|
 | price | last close above **Rs 100** | 11 — EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13, TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06 |
 | liquidity | **Rs 10cr** of turnover a day | 30 — HEIDELBERG 2.01cr, METROBRAND 2.13cr, SYMPHONY 2.44cr, ATULAUTO 2.82cr, BIRLACORPN 3.33cr, HGINFRA 3.53cr, STARCEMENT 3.91cr, BAJAJELEC 3.97cr, RELAXO 4.29cr, TCIEXP 4.40cr, KOLTEPATIL 4.60cr, BLUEDART 4.64cr, SKFINDIA 5.01cr, GREENPLY 5.30cr, MAHLIFE 5.95cr, RATNAMANI 6.12cr, PRUDENT 6.56cr, KNRCON 7.48cr, HCG 7.61cr, GRINDWELL 7.61cr, CAMPUS 7.68cr, ROUTE 8.04cr, SUNTECK 8.05cr, BATAINDIA 8.11cr, CENTURYPLY 8.16cr, NOCIL 8.36cr, VINATIORGA 8.45cr, SOMANYCERA 8.84cr, MASTEK 9.63cr, JKLAKSHMI 9.97cr |
-| range | day range (high-low/close) **≥ 1.0%** | 0 — the thinnest traveller is APTUS at 1.30%, so this is a guard against a name going quiet |
+| range | day range (high-low/close) **≥ 2.5%** | 12 — ANANDRATHI 1.30%, GILLETTE 2.07%, IRCTC 2.08%, ATUL 2.08%, ATGL 2.21%, SCHAEFFLER 2.31%, HONAUT 2.32%, GICRE 2.34%, ANURAS 2.38%, NATCOPHARM 2.39%, RITES 2.45%, NH 2.47% |
 | history | committed history to seed from | 4 — ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM |
 
-196 → 151 names, scan universe 406 → **361** (210 F&O + 151). The same tests drop
-nothing from the F&O 210, which stay contract-driven (9 of them trade under Rs 100
-by design). Below Rs 10cr a retail clip is a visible part of the tape, so the fill
+196 → 139 names, scan universe 406 → **349** (210 F&O + 139). The F&O 210 stay
+contract-driven and are never pruned: 9 of them trade under Rs 100 by design and 81
+would fail the 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77%,
+COALINDIA 1.79%). Below Rs 10cr a retail clip is a visible part of the tape, so the fill
 is not the price the alert quotes; a 1% target also needs a name that travels more
 than 1% in a session. Re-check with `analysis/m16_prune_intraday.py` (dry run, then
 `--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
-Losing the 45 removed no basket (13 remain, the smallest with 2 members) and left
-31 sector labels.
+Losing the 57 removed no basket (13 remain, the smallest with 2 members) and left
+31 sector labels; BANK (KARURVYSYA) and SHIPPING (SCI) are single-name labels.
 
 Three rules make this safe:
 
-1. **Grouped, never weighted.** All 151 names are also listed with their sector
+1. **Grouped, never weighted.** All 139 names are also listed with their sector
    in `fno_sector_map.csv`, the grouping every model reads (`SECTOR_OF`,
    `SEC_STOCKS`, reports, learning log), so each name is reported under the right
    sector instead of being unmapped. They are **not** weighted into any basket:

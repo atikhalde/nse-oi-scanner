@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 90
     env:
       DHAN_TOKEN: ${{ secrets.DHAN_TOKEN }}
-      # History covers the F&O universe AND the major non-F&O names (151 today):
+      # History covers the F&O universe AND the major non-F&O names (139 today):
       # without this they have no prior-day cache and can never produce a seed.
       M16_EXTRA_UNIVERSE: "1"
     steps:

@@ -6,15 +6,17 @@ Intraday friendly means three things, all measured on the 5-minute history cache
   1. it has history at all - without a prior day it can never seed;
   2. it turns over at least Rs 10cr a day - below that a normal retail clip is a
      visible part of the tape and the fill is not the price the alert quotes;
-  3. its average day range (high-low over close) is at least 1.0% - a name that
-     only travels 0.6% a day cannot reach the 1% target before the stop.
+  3. its average day range (high-low over close) is at least 2.5% - a name that
+     cannot travel 2.5% in a session cannot clear the target plus the noise.
 
 Only the scan-only (non-F&O) universe is pruned: F&O membership is the contract,
 not a preference, and all 210 already clear both floors (checked, printed).
 
 Usage:
-    python3 analysis/m16_prune_intraday.py            # dry run, prints the cuts
-    python3 analysis/m16_prune_intraday.py --apply    # rewrite the two CSV files
+    python3 analysis/m16_prune_intraday.py                    # dry run, prints the cuts
+    python3 analysis/m16_prune_intraday.py --apply            # rewrite the two CSV files
+    python3 analysis/m16_prune_intraday.py --min-range 1.5    # override the 2.5% floor
+    python3 analysis/m16_prune_intraday.py --min-turnover 20  # override the Rs 10cr floor
 
 Idempotent: a pruned name is simply gone, so a second run finds nothing to cut.
 """
@@ -27,7 +29,7 @@ import sys
 from collections import defaultdict
 
 MIN_TURNOVER_CR = 10.0
-MIN_RANGE_PCT = 1.0
+MIN_RANGE_PCT = 2.5
 SESSIONS = 20
 HIST = "data/history"
 EXTRA = "m16_extra_universe.csv"
@@ -69,27 +71,42 @@ def stats(symbol):
                 range_pct=st.mean(ranges), sessions=len(days))
 
 
-def why_not(symbol):
+def why_not(symbol, min_turnover=None, min_range=None):
+    min_turnover = MIN_TURNOVER_CR if min_turnover is None else min_turnover
+    min_range = MIN_RANGE_PCT if min_range is None else min_range
     s = stats(symbol)
     if s is None:
         return "no history"
-    if s["turnover"] < MIN_TURNOVER_CR:
-        return f"Rs {s['turnover']:.2f}cr/day < Rs {MIN_TURNOVER_CR:.0f}cr"
-    if s["range_pct"] < MIN_RANGE_PCT:
-        return f"day range {s['range_pct']:.2f}% < {MIN_RANGE_PCT:.1f}%"
+    if s["turnover"] < min_turnover:
+        return f"Rs {s['turnover']:.2f}cr/day < Rs {min_turnover:.0f}cr"
+    if s["range_pct"] < min_range:
+        return f"day range {s['range_pct']:.2f}% < {min_range:.1f}%"
     return None
+
+
+def flag(argv, name, default):
+    for i, arg in enumerate(argv):
+        if arg == name and i + 1 < len(argv):
+            return float(argv[i + 1])
+        if arg.startswith(name + "="):
+            return float(arg.split("=", 1)[1])
+    return default
 
 
 def main(argv):
     apply = "--apply" in argv
+    min_turnover = flag(argv, "--min-turnover", MIN_TURNOVER_CR)
+    min_range = flag(argv, "--min-range", MIN_RANGE_PCT)
     extras = rows_of(EXTRA)
-    cuts = [(r[0], r[1] if len(r) > 1 else "", why_not(r[0])) for r in extras]
+    cuts = [(r[0], r[1] if len(r) > 1 else "", why_not(r[0], min_turnover, min_range)) for r in extras]
     cuts = [c for c in cuts if c[2]]
 
-    fno_fail = [s for s, *_ in rows_of(FNO) if why_not(s)]
+    fno_fail = [s for s, *_ in rows_of(FNO) if why_not(s, min_turnover, min_range)]
+    print(f"floors: Rs {min_turnover:g}cr/day turnover, {min_range:g}% day range")
     print(f"extra universe: {len(extras)} names, {len(cuts)} not intraday friendly")
-    print(f"F&O universe: {len(rows_of(FNO))} names, {len(fno_fail)} would fail the same test"
-          + (f": {fno_fail}" if fno_fail else " (all clear it)"))
+    print(f"F&O universe: {len(rows_of(FNO))} names, {len(fno_fail)} fail the same test "
+          "(left alone - F&O membership is the contract)" + (f": {', '.join(fno_fail[:12])}"
+                                                             f"{' ...' if len(fno_fail) > 12 else ''}" if fno_fail else ""))
     for sym, sec, why in sorted(cuts, key=lambda c: c[0]):
         print(f"  drop {sym:<12} {sec:<12} {why}")
 

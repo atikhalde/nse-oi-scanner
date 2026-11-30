@@ -197,17 +197,18 @@ def main(argv):
     A("|---|---|---|")
     A("| price | close above **Rs 100** | 11 removed earlier (EASEMYTRIP 6.04 ... BAJAJHFL 80.06) |")
     A("| liquidity | **Rs 10cr** of turnover a day | 30 removed (HEIDELBERG 2.01cr ... JKLAKSHMI 9.97cr) |")
-    A(f"| range | day range **>= 1.0%** | {len(dead_range)} removed; a guard only — the quietest survivor "
-      f"travels {thinnest:.2f}% a day |")
+    A(f"| range | day range **>= 2.5%** | 12 removed (ANANDRATHI 1.30% ... NH 2.47%); the quietest survivor "
+      f"now travels {thinnest:.2f}% a day |")
     A("| history | committed history to seed from | 4 removed (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM) |")
     A("")
-    A(f"406 → 395 (price) → **{len(rows)}** (liquidity, range, history): {len([r for r in rows if r['universe'] == 'F&O'])} F&O + "
-      f"{len(extra_live)} extras. The same four tests drop nothing from the F&O 210 — membership there is the "
-      "contract, and 9 of them trade under Rs 100 by design (" +
-      ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(fno_below, key=lambda r: r['last_close'])) + ").")
+    A(f"406 → 395 (price) → 361 (liquidity, history) → **{len(rows)}** (2.5% range): "
+      f"{len([r for r in rows if r['universe'] == 'F&O'])} F&O + {len(extra_live)} extras. The F&O 210 are never "
+      "pruned — membership there is the contract; 9 trade under Rs 100 by design (" +
+      ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(fno_below, key=lambda r: r['last_close'])) +
+      "), and 81 would fail the 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77%).")
     A("")
     A(f"Every check reads as zero now: {len(extra_below)} extras under Rs 100, {len(illiquid)} under Rs 10cr, "
-      f"{len(dead_range)} under a 1% day range. The tightest survivors are " +
+      f"{len(dead_range)} under a 2.5% day range. The tightest survivors are " +
       ", ".join(f"{r['symbol']} ₹{r['turnover']:,.1f}cr" for r in sorted(extra_live, key=lambda r: r['turnover'])[:5]) +
       " — a Rs 1 lakh clip is well under 0.1% of their daily tape, so the alert price is a fillable price.")
     A("")
