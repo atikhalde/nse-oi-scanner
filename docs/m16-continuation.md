@@ -37,30 +37,39 @@ Reason: 49% of setups produce both events on one candle, and the close variant i
 
 ## Universe
 
-Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **185 major liquid NSE names that have no F&O contract**
-(the list had 196 until 30-Nov; 11 sub-Rs-100 names were dropped, see below),
+Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **151 intraday-ready NSE names that have no F&O contract**
+(the list had 196 until 30-Nov; 45 were dropped, see the floors below),
 the ones the F&O universe makes invisible (defence: GRSE, PARAS, DATAPATTNS,
 ASTRAMICRO, BEML, MTARTECH, ZENTEC, AZAD, DCXINDIA, IDEAFORGE; capital goods:
 THERMAX, HONAUT, SCHAEFFLER, TIMKEN, SKFINDIA, TRITURBINE; travel: IRCTC;
 chem: NAVINFLUOR, DEEPAKNTR; cement: JKCEMENT, RAMCOCEM; pharma: ABBOTINDIA,
-AJANTPHARM; media: SUNTV, PVRINOX; textiles: KPRMILL, TRIDENT; and so on across
-32 sector labels). `M16_EXTRA_UNIVERSE=1` is the default; `0` restores the
+AJANTPHARM; media: SUNTV, PVRINOX; textiles: KPRMILL; and so on across 31 sector
+labels). `M16_EXTRA_UNIVERSE=1` is the default; `0` restores the
 F&O-only universe, and removing a line narrows it further.
 
-**Price floor.** An extra name must close above **Rs 100**. On 30-Nov 11 names were
-under it and were removed with their `fno_sector_map.csv` rows, taking the scan
-universe to 395 (210 F&O + 185): EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13,
-TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29,
-ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06. A sub-Rs-100 name moves 3-5% on a few
-thousand shares, so its 5-minute BOS and 1% target are noise. F&O names are never
-filtered on price (9 of the 210 trade under Rs 100); their membership is the
-contract. `analysis/m16_volume_report.py` prints the last close for every name and
-flags any extra that has slipped under the floor. Losing those 11 removed no
-sector from the board and left no basket with a single member.
+**Intraday floors.** An extra name has to be day-tradable, so it must clear four
+tests on the 5-minute cache (last 20 sessions); one that fails is dropped with its
+`fno_sector_map.csv` row.
+
+| floor | test | dropped on 30-Nov |
+|---|---|---|
+| price | last close above **Rs 100** | 11 — EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13, TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06 |
+| liquidity | **Rs 10cr** of turnover a day | 30 — HEIDELBERG 2.01cr, METROBRAND 2.13cr, SYMPHONY 2.44cr, ATULAUTO 2.82cr, BIRLACORPN 3.33cr, HGINFRA 3.53cr, STARCEMENT 3.91cr, BAJAJELEC 3.97cr, RELAXO 4.29cr, TCIEXP 4.40cr, KOLTEPATIL 4.60cr, BLUEDART 4.64cr, SKFINDIA 5.01cr, GREENPLY 5.30cr, MAHLIFE 5.95cr, RATNAMANI 6.12cr, PRUDENT 6.56cr, KNRCON 7.48cr, HCG 7.61cr, GRINDWELL 7.61cr, CAMPUS 7.68cr, ROUTE 8.04cr, SUNTECK 8.05cr, BATAINDIA 8.11cr, CENTURYPLY 8.16cr, NOCIL 8.36cr, VINATIORGA 8.45cr, SOMANYCERA 8.84cr, MASTEK 9.63cr, JKLAKSHMI 9.97cr |
+| range | day range (high-low/close) **≥ 1.0%** | 0 — the thinnest traveller is APTUS at 1.30%, so this is a guard against a name going quiet |
+| history | committed history to seed from | 4 — ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM |
+
+196 → 151 names, scan universe 406 → **361** (210 F&O + 151). The same tests drop
+nothing from the F&O 210, which stay contract-driven (9 of them trade under Rs 100
+by design). Below Rs 10cr a retail clip is a visible part of the tape, so the fill
+is not the price the alert quotes; a 1% target also needs a name that travels more
+than 1% in a session. Re-check with `analysis/m16_prune_intraday.py` (dry run, then
+`--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
+Losing the 45 removed no basket (13 remain, the smallest with 2 members) and left
+31 sector labels.
 
 Three rules make this safe:
 
-1. **Grouped, never weighted.** All 185 names are also listed with their sector
+1. **Grouped, never weighted.** All 151 names are also listed with their sector
    in `fno_sector_map.csv`, the grouping every model reads (`SECTOR_OF`,
    `SEC_STOCKS`, reports, learning log), so each name is reported under the right
    sector instead of being unmapped. They are **not** weighted into any basket:

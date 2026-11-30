@@ -761,17 +761,34 @@ class ExtraUniverseTests(unittest.TestCase):
                          'MET', 'PHA', 'REALTY', 'TEXTILE'} <= sectors)
         self.assertGreaterEqual(len(sectors), 25)
 
-    def test_no_extra_name_trades_under_the_rs_100_price_floor(self):
-        """A sub-Rs-100 name is 3-5% noise per candle; the floor is a membership rule."""
-        under = []
+    def test_every_extra_name_clears_the_intraday_floors(self):
+        """Price, liquidity, range and history: the four membership tests for extras."""
+        import statistics as st
+        from collections import defaultdict
+        bad = []
         for sym, _ in R.extra_universe():
             path = R.ROOT / 'data' / 'history' / f'{sym}.csv'
             if not path.exists():
-                continue                       # dormant: no history, cannot price it
-            close = [float(r['close']) for r in csv.DictReader(path.open())]
-            if close and close[-1] < 100:
-                under.append((sym, close[-1]))
-        self.assertEqual(under, [])
+                bad.append((sym, 'no history'))
+                continue
+            high, low, close, vol = defaultdict(float), defaultdict(lambda: float('inf')), {}, defaultdict(float)
+            for row in csv.DictReader(path.open()):
+                day = row['dt'][:10]
+                high[day] = max(high[day], float(row['high']))
+                low[day] = min(low[day], float(row['low']))
+                close[day] = float(row['close'])
+                vol[day] += float(row['volume'])
+            days = sorted(high)[-20:]
+            last = close[days[-1]]
+            turnover = st.mean(vol[d] for d in days) * last / 1e7
+            rng = st.mean((high[d] - low[d]) / close[d] * 100 for d in days)
+            if last < 100:
+                bad.append((sym, f'close {last:.2f}'))
+            elif turnover < 10:
+                bad.append((sym, f'Rs {turnover:.2f}cr/day'))
+            elif rng < 1.0:
+                bad.append((sym, f'range {rng:.2f}%'))
+        self.assertEqual(bad, [])
 
     def test_every_documented_sector_label_exists_in_the_sector_map(self):
         sectors = {r['sector'] for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())}

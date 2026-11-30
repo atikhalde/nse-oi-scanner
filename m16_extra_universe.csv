@@ -11,20 +11,35 @@
 # seeds. Remove a line (or set M16_EXTRA_UNIVERSE=0) to narrow the universe.
 #
 #
-# PRICE FLOOR: a name here must trade above Rs 100 (last close). One that slips
-# under it is dropped - on 30-Nov that removed 11 names (EASEMYTRIP 6.04,
-# GENSOL 9.34, IRB 17.13, TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27,
-# SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06),
-# leaving 185 names + 210 F&O = 395. Sub-Rs-100 names move 3-5% on a few thousand
-# shares, so a 5-minute BOS and a 1% target are noise, not signal.
-# Re-check the floor with analysis/m16_volume_report.py (it prints the last close
-# and the 20-day volume for every name).
+# THREE FLOORS. A name that breaks one is dropped from the file.
+#
+# 1. PRICE: last close above Rs 100. On 30-Nov that removed 11 names (EASEMYTRIP
+#    6.04, GENSOL 9.34, IRB 17.13, TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27,
+#    SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06).
+#    Sub-Rs-100 names move 3-5% on a few thousand shares: a 5-minute BOS there is
+#    noise, not signal.
+#
+# 2. LIQUIDITY: at least Rs 10cr of turnover a day (20-session mean). 30 names were
+#    under it on 30-Nov (HEIDELBERG 2.01cr ... JKLAKSHMI 9.97cr). Below that a
+#    normal retail clip is a visible part of the tape, so the fill is nothing like
+#    the price the alert quotes.
+#
+# 3. RANGE: an average day range (high-low over close) of at least 1.0%. No name in
+#    the list fails this today (the thinnest travels 1.30% a day); it is a guard
+#    against a name going quiet. A stock that cannot travel 1% in a session cannot
+#    reach a 1% target before its stop.
+#
+# 4. HISTORY: a name needs committed history to seed at all, so the 4 names with
+#    none were also dropped (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM).
+#
+# 185 -> 151 names + 210 F&O = 361 on 30-Nov. Same three tests drop nothing from
+# the F&O 210, which stay contract-driven.
+# Re-run analysis/m16_prune_intraday.py (dry run, then --apply) to re-check, and
+# analysis/m16_volume_report.py for the volume/price table behind each decision.
 #   symbol,sector
 
 # Auto & ancillaries
 ESCORTS,AUTO
-ATULAUTO,AUTO
-ATHERENERGY,AUTO
 JBMA,AUTO
 ENDURANCE,AUTO
 LUMAXTECH,AUTO
@@ -38,8 +53,6 @@ THERMAX,CAPGOODS
 HONAUT,CAPGOODS
 SCHAEFFLER,CAPGOODS
 TIMKEN,CAPGOODS
-SKFINDIA,CAPGOODS
-GRINDWELL,CAPGOODS
 TRITURBINE,CAPGOODS
 AIAENG,CAPGOODS
 CARBORUNIV,CAPGOODS
@@ -49,19 +62,14 @@ ELECON,CAPGOODS
 # Cement
 JKCEMENT,CEMENT
 RAMCOCEM,CEMENT
-JKLAKSHMI,CEMENT
 INDIACEM,CEMENT
 NUVOCO,CEMENT
-HEIDELBERG,CEMENT
-BIRLACORPN,CEMENT
-STARCEMENT,CEMENT
 
 # Chemicals, fertiliser, specialty
 NAVINFLUOR,CHEMICALS
 DEEPAKNTR,CHEMICALS
 AARTIIND,CHEMICALS
 ATUL,CHEMICALS
-VINATIORGA,CHEMICALS
 TATACHEM,CHEMICALS
 FLUOROCHEM,CHEMICALS
 CLEAN,CHEMICALS
@@ -70,16 +78,13 @@ GNFC,CHEMICALS
 RCF,CHEMICALS
 CHAMBLFERT,CHEMICALS
 ALKYLAMINE,CHEMICALS
-NOCIL,CHEMICALS
 ANURAS,CHEMICALS
 
 # Consumer durables
 WHIRLPOOL,CDUR
-SYMPHONY,CDUR
 CERA,CDUR
 KAJARIACER,CDUR
 VGUARD,CDUR
-BAJAJELEC,CDUR
 TTKPRESTIG,CDUR
 
 # Defence & aerospace
@@ -130,14 +135,11 @@ NH,HOSPITALS
 KIMS,HOSPITALS
 RAINBOW,HOSPITALS
 ASTERDM,HOSPITALS
-HCG,HOSPITALS
 YATHARTH,HOSPITALS
 
 # Infrastructure & construction
 NCC,INFRA
-KNRCON,INFRA
 PNCINFRA,INFRA
-HGINFRA,INFRA
 GPPL,INFRA
 
 # Insurance
@@ -150,7 +152,6 @@ TATATECH,IT
 CYIENT,IT
 SONATSOFTW,IT
 ZENSARTECH,IT
-MASTEK,IT
 NEWGEN,IT
 BSOFT,IT
 HAPPSTMNDS,IT
@@ -161,13 +162,10 @@ IIFL,CAPMKTS
 JMFINANCIL,CAPMKTS
 EDELWEISS,CAPMKTS
 ANANDRATHI,CAPMKTS
-PRUDENT,CAPMKTS
 
 # Logistics & ports
-BLUEDART,LOGISTICS
 MAHLOG,LOGISTICS
 VRLLOG,LOGISTICS
-TCIEXP,LOGISTICS
 JSWINFRA,LOGISTICS
 AEGISLOG,LOGISTICS
 
@@ -176,7 +174,6 @@ JSL,MET
 HINDCOPPER,MET
 JINDALSAW,MET
 WELCORP,MET
-RATNAMANI,MET
 MOIL,MET
 GRAPHITE,MET
 HEG,MET
@@ -192,8 +189,6 @@ URBANCO,NEWAGE
 IGL,OIL
 MGL,OIL
 ATGL,OIL
-GUJGASLTD,OIL
-GSPL,OIL
 MRPL,OIL
 CHENNPETRO,OIL
 
@@ -204,7 +199,6 @@ NATCOPHARM,PHA
 GRANULES,PHA
 WOCKPHARMA,PHA
 APLLTD,PHA
-JBCHEPHARM,PHA
 CAPLIPOINT,PHA
 GLAND,PHA
 SYNGENE,PHA
@@ -220,10 +214,7 @@ RAILTEL,RAILWAYS
 # Realty
 BRIGADE,REALTY
 SOBHA,REALTY
-MAHLIFE,REALTY
 ANANTRAJ,REALTY
-SUNTECK,REALTY
-KOLTEPATIL,REALTY
 
 # Telecom equipment & services
 TATACOMM,TELECOM
@@ -231,7 +222,6 @@ HFCL,TELECOM
 TEJASNET,TELECOM
 STLTECH,TELECOM
 ITI,TELECOM
-ROUTE,TELECOM
 
 # Travel, hotels & ticketing
 IRCTC,TRAVEL
@@ -240,10 +230,6 @@ LEMONTREE,TRAVEL
 CHALET,TRAVEL
 
 # Retail & discretionary consumption
-BATAINDIA,CONSUMPTION
-RELAXO,CONSUMPTION
-METROBRAND,CONSUMPTION
-CAMPUS,CONSUMPTION
 DOMS,CONSUMPTION
 SENCO,CONSUMPTION
 
@@ -252,9 +238,6 @@ HUDCO,PSE
 MSTCLTD,PSE
 
 # Building materials
-CENTURYPLY,BUILDMAT
-GREENPLY,BUILDMAT
-SOMANYCERA,BUILDMAT
 
 # Textiles & apparel
 KPRMILL,TEXTILE

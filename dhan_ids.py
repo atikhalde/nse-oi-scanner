@@ -1,6 +1,6 @@
 """Dhan instrument master -> securityId map for the names fno_universe.csv lacks.
 
-`fno_universe.csv` carries an id for the 210 F&O names only, so the 185
+`fno_universe.csv` carries an id for the 210 F&O names only, so the 151
 extra/mapped scan names have no Dhan id: the bootstrap cannot fall back to Dhan
 candles for them and their chart link can only use the `NSE:<SYMBOL>` form.
 Dhan's public instrument master has every NSE equity, so one best-effort refresh

@@ -39,14 +39,16 @@ def symbols(path):
 
 
 def daily(path):
-    vol = defaultdict(float)
+    vol, high, low = defaultdict(float), defaultdict(float), defaultdict(lambda: float("inf"))
     close = {}
     with open(path) as fh:
         for row in csv.DictReader(fh):
             day = row["dt"][:10]
             vol[day] += float(row["volume"])
+            high[day] = max(high[day], float(row["high"]))
+            low[day] = min(low[day], float(row["low"]))
             close[day] = float(row["close"])
-    return dict(vol), close
+    return dict(vol), close, dict(high), dict(low)
 
 
 def sector_of(path=EXTRA):
@@ -80,9 +82,9 @@ def main(argv):
         if not os.path.exists(path):
             rows.append(dict(symbol=sym, universe=grp, sessions=0, v5=None, v20=None, v60=None,
                              median=None, last_vol=None, last_close=None, turnover=None,
-                             zero=0, tier="dormant (no data)"))
+                             zero=0, rng20=None, tier="dormant (no data)"))
             continue
-        vol, close = daily(path)
+        vol, close, high, low = daily(path)
         days = sorted(vol)
         v20 = st.mean(vol[d] for d in days[-20:])
         last_close = close[days[-1]]
@@ -95,6 +97,7 @@ def main(argv):
                          last_close=last_close,
                          turnover=v20 * last_close / 1e7,
                          zero=sum(1 for d in days if vol[d] == 0),
+                         rng20=st.mean((high[d] - low[d]) / close[d] * 100 for d in days[-20:] if close[d]),
                          tier=tier(v20)))
     rows.sort(key=lambda r: (-(r["v20"] or -1), r["symbol"]))
 
@@ -166,35 +169,47 @@ def main(argv):
         A("")
     thin = [r for r in live if r["v20"] < 100_000]
     fno_thin = [r for r in thin if r["universe"] == "F&O"]
-    cheap = [r for r in live if r["turnover"] < 5]
+    rich = [r for r in live if r["v20"] < 100_000 and r["turnover"] >= 50]
+    cheapest = sorted(live, key=lambda r: r["turnover"])[:3]
     A(f"**{len(thin)} names trade under 100,000 shares a day**, {len(fno_thin)} of them F&O "
       f"({', '.join(r['symbol'] + ' ' + format(r['v20'], ',.0f') for r in sorted(fno_thin, key=lambda r: r['v20']))}). "
       "A 5-minute candle there can print on a few thousand shares, so a BOS is close to noise.")
     A("")
-    A("Share count alone is the wrong liquidity test: HONAUT turns just 4,284 shares but ₹12.8cr a day because it "
-      "trades near ₹30,000, and BLUEDART 9,913 shares for ₹4.6cr. Ranked by **₹ turnover**, only GENSOL "
-      f"(₹0.08cr/day) is under ₹1cr, and only {len(cheap)} names are under ₹5cr/day: "
-      f"{', '.join(r['symbol'] for r in cheap)}.")
+    A("Share count alone is the wrong liquidity test — " +
+      ", ".join(f"{r['symbol']} turns only {r['v20']:,.0f} shares but ₹{r['turnover']:,.1f}cr a day" for r in rich[:3]) +
+      " — so the extra universe is filtered on **turnover**, not share count. The thinnest names left are " +
+      ", ".join(f"{r['symbol']} ₹{r['turnover']:,.1f}cr" for r in cheapest) +
+      f"; nothing in the universe is under ₹10cr a day.")
     A("")
-    extra_below = [r for r in live if r["universe"] == "extra" and r["last_close"] < 100]
+    extra_live = [r for r in live if r["universe"] == "extra"]
+    extra_below = [r for r in extra_live if r["last_close"] < 100]
+    illiquid = sorted([r for r in extra_live if r["turnover"] < 10], key=lambda r: r["turnover"])
+    dead_range = sorted([r for r in extra_live if r["rng20"] < 1.0], key=lambda r: r["rng20"])
     fno_below = [r for r in live if r["universe"] == "F&O" and r["last_close"] < 100]
-    A("## Rs 100 price floor")
+    thinnest = min(r["rng20"] for r in extra_live)
+    A("## Intraday floors")
     A("")
-    A("The extra universe only keeps names trading above **Rs 100**: on 30-Nov 11 fell under it and "
-      "were removed from `m16_extra_universe.csv` (EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13, TRIDENT 23.71, "
-      "OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, "
-      "BAJAJHFL 80.06), taking the universe from 406 to 395. F&O names are never filtered: the 210 are "
-      "contract-driven.")
+    A("An extra name has to be day-tradable, so it clears four tests on this same 20-session window. "
+      "Anything that fails is dropped from `m16_extra_universe.csv` and from the sector map — "
+      "`analysis/m16_prune_intraday.py` does the check (dry run, then `--apply`).")
     A("")
-    if extra_below:
-        A(f"**{len(extra_below)} extra name(s) are now under Rs 100 and must be dropped:** " +
-          ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(extra_below, key=lambda r: r['last_close'])) + ".")
-    else:
-        A(f"No extra name is under the floor — all {len([r for r in live if r['universe'] == 'extra'])} live extras "
-          "close above Rs 100.")
+    A("| floor | test | state on 30-Nov |")
+    A("|---|---|---|")
+    A("| price | close above **Rs 100** | 11 removed earlier (EASEMYTRIP 6.04 ... BAJAJHFL 80.06) |")
+    A("| liquidity | **Rs 10cr** of turnover a day | 30 removed (HEIDELBERG 2.01cr ... JKLAKSHMI 9.97cr) |")
+    A(f"| range | day range **>= 1.0%** | {len(dead_range)} removed; a guard only — the quietest survivor "
+      f"travels {thinnest:.2f}% a day |")
+    A("| history | committed history to seed from | 4 removed (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM) |")
     A("")
-    A(f"{len(fno_below)} F&O names do trade under Rs 100 and stay, because their membership is the contract, not "
-      "the price: " + ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(fno_below, key=lambda r: r['last_close'])) + ".")
+    A(f"406 → 395 (price) → **{len(rows)}** (liquidity, range, history): {len([r for r in rows if r['universe'] == 'F&O'])} F&O + "
+      f"{len(extra_live)} extras. The same four tests drop nothing from the F&O 210 — membership there is the "
+      "contract, and 9 of them trade under Rs 100 by design (" +
+      ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(fno_below, key=lambda r: r['last_close'])) + ").")
+    A("")
+    A(f"Every check reads as zero now: {len(extra_below)} extras under Rs 100, {len(illiquid)} under Rs 10cr, "
+      f"{len(dead_range)} under a 1% day range. The tightest survivors are " +
+      ", ".join(f"{r['symbol']} ₹{r['turnover']:,.1f}cr" for r in sorted(extra_live, key=lambda r: r['turnover'])[:5]) +
+      " — a Rs 1 lakh clip is well under 0.1% of their daily tape, so the alert price is a fillable price.")
     A("")
     A("## What the scan actually traded on 30-Nov")
     A("")
@@ -220,14 +235,14 @@ def main(argv):
         A("")
         A(note)
         A("")
-        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | avg vol (60d) | median day | tier |")
-        A("|---|---|---|---|---|---|---|---|")
+        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | day range | avg vol (60d) | median day | tier |")
+        A("|---|---|---|---|---|---|---|---|---|")
         for i, r in enumerate(rs, 1):
             if r["v20"]:
                 A(f"| {i} | **{r['symbol']}** | {r['last_close']:,.2f} | {r['v20']:,.0f} | {r['turnover']:,.2f} | "
-                  f"{r['v60']:,.0f} | {r['median']:,.0f} | {r['tier']} |")
+                  f"{r['rng20']:.2f}% | {r['v60']:,.0f} | {r['median']:,.0f} | {r['tier']} |")
             else:
-                A(f"| {i} | **{r['symbol']}** | — | — | — | — | — | dormant (no data) |")
+                A(f"| {i} | **{r['symbol']}** | — | — | — | — | — | — | dormant (no data) |")
         A("")
     # ---- the 185 extras, grouped by the sector label they declare -------------------
     sec_of = sector_of()
@@ -264,25 +279,27 @@ def main(argv):
             head += f" (median {st.median([r['v20'] for r in live]):,.0f} a day, ₹{st.median([r['turnover'] for r in live]):,.1f}cr)"
         A(head)
         A("")
-        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |")
-        A("|---|---|---|---|---|---|")
+        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | day range | tier |")
+        A("|---|---|---|---|---|---|---|")
         for i, r in enumerate(grp, 1):
             if r["v20"]:
-                A(f"| {i} | **{r['symbol']}** | {r['last_close']:,.2f} | {r['v20']:,.0f} | {r['turnover']:,.2f} | {r['tier']} |")
+                A(f"| {i} | **{r['symbol']}** | {r['last_close']:,.2f} | {r['v20']:,.0f} | {r['turnover']:,.2f} | {r['rng20']:.2f}% | {r['tier']} |")
             else:
-                A(f"| {i} | **{r['symbol']}** | — | — | — | dormant (no data) |")
+                A(f"| {i} | **{r['symbol']}** | — | — | — | — | dormant (no data) |")
         A("")
     by_sector_csv = os.path.join(outdir, f"m16-extra-{len(extras)}-by-sector.csv")
     with open(by_sector_csv, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["sector", "rank_in_sector", "symbol", "last_close", "avg_vol_20d", "avg_vol_60d", "turnover_cr_20d"])
+        w.writerow(["sector", "rank_in_sector", "symbol", "last_close", "avg_vol_20d", "avg_vol_60d",
+                    "turnover_cr_20d", "day_range_pct"])
         for sec, grp in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
             for i, r in enumerate(grp, 1):
                 w.writerow([sec, i, r["symbol"],
                             round(r["last_close"], 2) if r["last_close"] else "",
                             round(r["v20"]) if r["v20"] else "",
                             round(r["v60"]) if r["v60"] else "",
-                            round(r["turnover"], 2) if r["turnover"] else ""])
+                            round(r["turnover"], 2) if r["turnover"] else "",
+                            round(r["rng20"], 2) if r["rng20"] else ""])
     print(f"wrote {by_sector_csv}")
 
     A("Legend: **avg vol (20d)** = mean shares traded per session over the last 20 sessions; "
