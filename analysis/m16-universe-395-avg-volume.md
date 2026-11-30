@@ -455,4 +455,388 @@ Everything here has no F&O contract, trades above Rs 100, and is scanned for sto
 | 184 | **GUJGASLTD** | — | — | — | — | — | dormant (no data) |
 | 185 | **JBCHEPHARM** | — | — | — | — | — | dormant (no data) |
 
+## Extra non-F&O by sector
+
+The 185 scan-only names split across **32 sector labels**, exactly as `m16_extra_universe.csv` declares them. The label decides what the alert prints: an official index sector (AUTO, IT, DEF, MET, PHA, FMCG, MEDIA, ...) shows the published index score, one of the 13 synthetic baskets shows that basket, and TEXTILE / SUGAR / SHIPPING have no score at all ("sector unverified"). None of these names is weighted into a basket: baskets stay F&O-only.
+
+| sector | names | median vol (20d) | median ₹cr/day | thinnest name |
+|---|---|---|---|---|
+| CHEMICALS | 15 | 418,458 | 21.34 | ATUL 33,638 |
+| CAPGOODS | 11 | 144,260 | 20.08 | HONAUT 4,284 |
+| PHA | 11 | 549,749 | 62.14 | ABBOTINDIA 10,213 |
+| DEF | 10 | 660,098 | 120.05 | MTARTECH 251,988 |
+| MET | 10 | 623,167 | 49.01 | RATNAMANI 27,237 |
+| IT | 9 | 869,369 | 49.24 | MASTEK 65,997 |
+| CEMENT | 8 | 202,554 | 13.90 | BIRLACORPN 40,628 |
+| FIN | 8 | 386,349 | 32.55 | SUNDARMFIN 76,736 |
+| AUTO | 7 | 163,861 | 31.03 | ATULAUTO 70,223 |
+| CDUR | 7 | 323,705 | 26.19 | CERA 20,334 |
+| OIL | 7 | 1,152,239 | 23.40 | MGL 217,366 |
+| CONSUMPTION | 6 | 145,042 | 7.89 | METROBRAND 26,131 |
+| HOSPITALS | 6 | 252,751 | 33.07 | HCG 121,085 |
+| LOGISTICS | 6 | 897,083 | 38.32 | BLUEDART 9,913 |
+| REALTY | 6 | 232,972 | 19.22 | KOLTEPATIL 104,093 |
+| TELECOM | 6 | 1,539,000 | 97.98 | ROUTE 185,230 |
+| CAPMKTS | 5 | 1,823,170 | 48.42 | PRUDENT 22,801 |
+| FMCG | 5 | 698,788 | 25.02 | GILLETTE 19,017 |
+| INFRA | 5 | 1,142,128 | 13.93 | HGINFRA 89,413 |
+| RAILWAYS | 5 | 864,504 | 33.06 | RITES 691,772 |
+| MEDIA | 4 | 913,185 | 93.27 | PVRINOX 800,405 |
+| TRAVEL | 4 | 2,887,379 | 55.57 | CHALET 147,128 |
+| BUILDMAT | 3 | 160,345 | 8.16 | CENTURYPLY 124,510 |
+| ENE | 3 | 2,324,183 | 31.18 | TORNTPOWER 265,978 |
+| GREEN | 3 | 1,655,869 | 27.36 | BORORENEW 648,983 |
+| INSURANCE | 3 | 709,445 | 21.66 | STARHEALTH 377,256 |
+| NEWAGE | 3 | 10,055,135 | 169.61 | IXIGO 2,033,080 |
+| TEXTILE | 3 | 456,965 | 55.49 | ARVIND 429,370 |
+| PSE | 2 | 2,439,665 | 55.34 | MSTCLTD 664,756 |
+| SUGAR | 2 | 1,051,679 | 50.45 | TRIVENI 914,603 |
+| BANK | 1 | 3,525,481 | 123.92 | KARURVYSYA 3,525,481 |
+| SHIPPING | 1 | 2,345,523 | 58.46 | SCI 2,345,523 |
+
+### CHEMICALS — 15 names (median 418,458 a day, ₹21.3cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **TATACHEM** | 670.40 | 1,721,042 | 115.38 | T3 0.5–2M |
+| 2 | **RCF** | 103.87 | 1,018,524 | 10.58 | T3 0.5–2M |
+| 3 | **AARTIIND** | 435.90 | 736,897 | 32.12 | T3 0.5–2M |
+| 4 | **NOCIL** | 140.11 | 597,020 | 8.36 | T3 0.5–2M |
+| 5 | **ANURAS** | 1,354.40 | 562,110 | 76.13 | T3 0.5–2M |
+| 6 | **GNFC** | 448.25 | 476,068 | 21.34 | T4 100–500k |
+| 7 | **CHAMBLFERT** | 365.75 | 426,525 | 15.60 | T4 100–500k |
+| 8 | **DEEPAKNTR** | 1,534.10 | 418,458 | 64.20 | T4 100–500k |
+| 9 | **COROMANDEL** | 1,990.00 | 278,414 | 55.40 | T4 100–500k |
+| 10 | **NAVINFLUOR** | 10,390.50 | 256,908 | 266.94 | T4 100–500k |
+| 11 | **CLEAN** | 670.75 | 238,767 | 16.02 | T4 100–500k |
+| 12 | **FLUOROCHEM** | 4,921.70 | 118,632 | 58.39 | T4 100–500k |
+| 13 | **ALKYLAMINE** | 1,581.00 | 97,558 | 15.42 | T5 under 100k |
+| 14 | **VINATIORGA** | 1,155.30 | 73,150 | 8.45 | T5 under 100k |
+| 15 | **ATUL** | 5,057.00 | 33,638 | 17.01 | T5 under 100k |
+
+### CAPGOODS — 11 names (median 144,260 a day, ₹20.1cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **TRITURBINE** | 458.65 | 617,276 | 28.31 | T3 0.5–2M |
+| 2 | **ELECON** | 453.65 | 442,644 | 20.08 | T4 100–500k |
+| 3 | **THERMAX** | 2,741.80 | 352,294 | 96.59 | T4 100–500k |
+| 4 | **CARBORUNIV** | 1,031.60 | 233,884 | 24.13 | T4 100–500k |
+| 5 | **KSB** | 637.85 | 206,224 | 13.15 | T4 100–500k |
+| 6 | **AIAENG** | 3,340.60 | 144,260 | 48.19 | T4 100–500k |
+| 7 | **SCHAEFFLER** | 3,659.20 | 115,568 | 42.29 | T4 100–500k |
+| 8 | **TIMKEN** | 3,115.50 | 45,038 | 14.03 | T5 under 100k |
+| 9 | **GRINDWELL** | 1,776.20 | 42,863 | 7.61 | T5 under 100k |
+| 10 | **SKFINDIA** | 1,424.90 | 35,129 | 5.01 | T5 under 100k |
+| 11 | **HONAUT** | 29,785.00 | 4,284 | 12.76 | T5 under 100k |
+
+### PHA — 11 names (median 549,749 a day, ₹62.1cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **GRANULES** | 812.40 | 1,831,406 | 148.78 | T3 0.5–2M |
+| 2 | **SYNGENE** | 450.95 | 948,868 | 42.79 | T3 0.5–2M |
+| 3 | **WOCKPHARMA** | 2,304.10 | 813,783 | 187.50 | T3 0.5–2M |
+| 4 | **NATCOPHARM** | 805.35 | 783,404 | 63.09 | T3 0.5–2M |
+| 5 | **APLLTD** | 1,013.30 | 687,891 | 69.70 | T3 0.5–2M |
+| 6 | **GLAND** | 3,468.80 | 411,607 | 142.78 | T4 100–500k |
+| 7 | **IPCALAB** | 1,756.60 | 308,620 | 54.21 | T4 100–500k |
+| 8 | **AJANTPHARM** | 3,384.30 | 180,794 | 61.19 | T4 100–500k |
+| 9 | **CAPLIPOINT** | 2,049.50 | 164,111 | 33.63 | T4 100–500k |
+| 10 | **ABBOTINDIA** | 27,745.00 | 10,213 | 28.34 | T5 under 100k |
+| 11 | **JBCHEPHARM** | — | — | — | dormant (no data) |
+
+### DEF — 10 names (median 660,098 a day, ₹120.1cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **DCXINDIA** | 142.96 | 3,693,940 | 52.81 | T2 2–10M |
+| 2 | **BEML** | 2,370.80 | 1,067,636 | 253.12 | T3 0.5–2M |
+| 3 | **AZAD** | 2,439.60 | 813,079 | 198.36 | T3 0.5–2M |
+| 4 | **GRSE** | 2,192.10 | 752,880 | 165.04 | T3 0.5–2M |
+| 5 | **DATAPATTNS** | 4,295.20 | 716,271 | 307.65 | T3 0.5–2M |
+| 6 | **PARAS** | 1,399.90 | 603,926 | 84.54 | T3 0.5–2M |
+| 7 | **ZENTEC** | 1,801.10 | 511,408 | 92.11 | T3 0.5–2M |
+| 8 | **IDEAFORGE** | 827.65 | 445,446 | 36.87 | T4 100–500k |
+| 9 | **ASTRAMICRO** | 1,742.30 | 401,760 | 70.00 | T4 100–500k |
+| 10 | **MTARTECH** | 5,873.00 | 251,988 | 147.99 | T4 100–500k |
+
+### MET — 10 names (median 623,167 a day, ₹49.0cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **HINDCOPPER** | 418.25 | 5,115,638 | 213.96 | T2 2–10M |
+| 2 | **HEG** | 248.50 | 1,985,806 | 49.35 | T3 0.5–2M |
+| 3 | **JINDALSAW** | 240.01 | 984,582 | 23.63 | T3 0.5–2M |
+| 4 | **WELCORP** | 2,319.80 | 954,702 | 221.47 | T3 0.5–2M |
+| 5 | **GRAPHITE** | 807.60 | 669,914 | 54.10 | T3 0.5–2M |
+| 6 | **MOIL** | 220.31 | 576,420 | 12.70 | T3 0.5–2M |
+| 7 | **JSL** | 735.80 | 475,901 | 35.02 | T4 100–500k |
+| 8 | **LLOYDSME** | 1,531.80 | 397,822 | 60.94 | T4 100–500k |
+| 9 | **SHYAMMETL** | 1,319.00 | 368,967 | 48.67 | T4 100–500k |
+| 10 | **RATNAMANI** | 2,246.70 | 27,237 | 6.12 | T5 under 100k |
+
+### IT — 9 names (median 869,369 a day, ₹49.2cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **BSOFT** | 296.65 | 2,157,287 | 64.00 | T2 2–10M |
+| 2 | **TATATECH** | 707.80 | 1,170,502 | 82.85 | T3 0.5–2M |
+| 3 | **INTELLECT** | 566.15 | 1,116,686 | 63.22 | T3 0.5–2M |
+| 4 | **ZENSARTECH** | 523.05 | 941,385 | 49.24 | T3 0.5–2M |
+| 5 | **SONATSOFTW** | 226.60 | 869,369 | 19.70 | T3 0.5–2M |
+| 6 | **HAPPSTMNDS** | 281.65 | 676,816 | 19.06 | T3 0.5–2M |
+| 7 | **NEWGEN** | 414.60 | 516,755 | 21.42 | T3 0.5–2M |
+| 8 | **CYIENT** | 1,208.80 | 411,698 | 49.77 | T4 100–500k |
+| 9 | **MASTEK** | 1,459.40 | 65,997 | 9.63 | T5 under 100k |
+
+### CEMENT — 8 names (median 202,554 a day, ₹13.9cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **INDIACEM** | 314.65 | 719,756 | 22.65 | T3 0.5–2M |
+| 2 | **NUVOCO** | 367.65 | 712,341 | 26.19 | T3 0.5–2M |
+| 3 | **STARCEMENT** | 174.36 | 224,174 | 3.91 | T4 100–500k |
+| 4 | **RAMCOCEM** | 820.80 | 217,098 | 17.82 | T4 100–500k |
+| 5 | **JKLAKSHMI** | 530.50 | 188,010 | 9.97 | T4 100–500k |
+| 6 | **HEIDELBERG** | 118.81 | 169,241 | 2.01 | T4 100–500k |
+| 7 | **JKCEMENT** | 5,509.50 | 59,044 | 32.53 | T5 under 100k |
+| 8 | **BIRLACORPN** | 819.60 | 40,628 | 3.33 | T5 under 100k |
+
+### FIN — 8 names (median 386,349 a day, ₹32.6cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **APTUS** | 184.18 | 6,301,986 | 116.07 | T2 2–10M |
+| 2 | **POONAWALLA** | 503.90 | 2,617,693 | 131.91 | T2 2–10M |
+| 3 | **FIVESTAR** | 394.25 | 702,366 | 27.69 | T3 0.5–2M |
+| 4 | **CREDITACC** | 982.00 | 481,510 | 47.28 | T4 100–500k |
+| 5 | **AAVAS** | 1,101.40 | 291,188 | 32.07 | T4 100–500k |
+| 6 | **HOMEFIRST** | 980.20 | 238,928 | 23.42 | T4 100–500k |
+| 7 | **CANFINHOME** | 780.20 | 192,475 | 15.02 | T4 100–500k |
+| 8 | **SUNDARMFIN** | 4,305.30 | 76,736 | 33.04 | T5 under 100k |
+
+### AUTO — 7 names (median 163,861 a day, ₹31.0cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **SUBROS** | 657.50 | 425,190 | 27.96 | T4 100–500k |
+| 2 | **JBMA** | 468.40 | 298,076 | 13.96 | T4 100–500k |
+| 3 | **LUMAXTECH** | 2,499.30 | 193,080 | 48.26 | T4 100–500k |
+| 4 | **ESCORTS** | 2,602.20 | 134,641 | 35.04 | T4 100–500k |
+| 5 | **ENDURANCE** | 2,617.50 | 130,321 | 34.11 | T4 100–500k |
+| 6 | **ATULAUTO** | 401.55 | 70,223 | 2.82 | T5 under 100k |
+| 7 | **ATHERENERGY** | — | — | — | dormant (no data) |
+
+### CDUR — 7 names (median 323,705 a day, ₹26.2cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **VGUARD** | 303.65 | 1,119,990 | 34.01 | T3 0.5–2M |
+| 2 | **TTKPRESTIG** | 515.35 | 565,986 | 29.17 | T3 0.5–2M |
+| 3 | **KAJARIACER** | 1,217.90 | 338,334 | 41.21 | T4 100–500k |
+| 4 | **WHIRLPOOL** | 809.15 | 323,705 | 26.19 | T4 100–500k |
+| 5 | **BAJAJELEC** | 277.80 | 142,884 | 3.97 | T4 100–500k |
+| 6 | **SYMPHONY** | 531.20 | 45,876 | 2.44 | T5 under 100k |
+| 7 | **CERA** | 5,112.50 | 20,334 | 10.40 | T5 under 100k |
+
+### OIL — 7 names (median 1,152,239 a day, ₹23.4cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **MRPL** | 164.90 | 5,772,321 | 95.19 | T2 2–10M |
+| 2 | **IGL** | 147.37 | 1,510,200 | 22.26 | T3 0.5–2M |
+| 3 | **CHENNPETRO** | 1,316.00 | 1,152,239 | 151.63 | T3 0.5–2M |
+| 4 | **ATGL** | 554.70 | 402,467 | 22.32 | T4 100–500k |
+| 5 | **MGL** | 1,076.70 | 217,366 | 23.40 | T4 100–500k |
+| 6 | **GSPL** | — | — | — | dormant (no data) |
+| 7 | **GUJGASLTD** | — | — | — | dormant (no data) |
+
+### CONSUMPTION — 6 names (median 145,042 a day, ₹7.9cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **SENCO** | 297.10 | 1,581,042 | 46.97 | T3 0.5–2M |
+| 2 | **CAMPUS** | 190.88 | 402,168 | 7.68 | T4 100–500k |
+| 3 | **RELAXO** | 267.85 | 160,096 | 4.29 | T4 100–500k |
+| 4 | **BATAINDIA** | 624.05 | 129,988 | 8.11 | T4 100–500k |
+| 5 | **DOMS** | 2,325.40 | 57,942 | 13.47 | T5 under 100k |
+| 6 | **METROBRAND** | 815.60 | 26,131 | 2.13 | T5 under 100k |
+
+### HOSPITALS — 6 names (median 252,751 a day, ₹33.1cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **ASTERDM** | 764.60 | 1,188,364 | 90.86 | T3 0.5–2M |
+| 2 | **KIMS** | 779.50 | 448,178 | 34.94 | T4 100–500k |
+| 3 | **YATHARTH** | 1,107.60 | 281,680 | 31.20 | T4 100–500k |
+| 4 | **NH** | 1,998.00 | 223,822 | 44.72 | T4 100–500k |
+| 5 | **RAINBOW** | 1,261.40 | 154,032 | 19.43 | T4 100–500k |
+| 6 | **HCG** | 628.20 | 121,085 | 7.61 | T4 100–500k |
+
+### LOGISTICS — 6 names (median 897,083 a day, ₹38.3cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **VRLLOG** | 314.50 | 2,073,144 | 65.20 | T2 2–10M |
+| 2 | **JSWINFRA** | 356.50 | 1,947,265 | 69.42 | T3 0.5–2M |
+| 3 | **AEGISLOG** | 1,286.50 | 1,473,532 | 189.57 | T3 0.5–2M |
+| 4 | **MAHLOG** | 356.95 | 320,634 | 11.45 | T4 100–500k |
+| 5 | **TCIEXP** | 379.95 | 115,904 | 4.40 | T4 100–500k |
+| 6 | **BLUEDART** | 4,685.70 | 9,913 | 4.64 | T5 under 100k |
+
+### REALTY — 6 names (median 232,972 a day, ₹19.2cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **ANANTRAJ** | 447.15 | 1,439,193 | 64.35 | T3 0.5–2M |
+| 2 | **BRIGADE** | 626.65 | 752,225 | 47.14 | T3 0.5–2M |
+| 3 | **SUNTECK** | 332.65 | 241,967 | 8.05 | T4 100–500k |
+| 4 | **SOBHA** | 1,357.00 | 223,977 | 30.39 | T4 100–500k |
+| 5 | **MAHLIFE** | 303.85 | 195,778 | 5.95 | T4 100–500k |
+| 6 | **KOLTEPATIL** | 442.05 | 104,093 | 4.60 | T4 100–500k |
+
+### TELECOM — 6 names (median 1,539,000 a day, ₹98.0cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **HFCL** | 180.74 | 7,960,022 | 143.87 | T2 2–10M |
+| 2 | **ITI** | 255.19 | 6,292,273 | 160.57 | T2 2–10M |
+| 3 | **STLTECH** | 643.00 | 2,286,030 | 146.99 | T2 2–10M |
+| 4 | **TEJASNET** | 400.80 | 791,970 | 31.74 | T3 0.5–2M |
+| 5 | **TATACOMM** | 1,749.10 | 297,842 | 52.10 | T4 100–500k |
+| 6 | **ROUTE** | 433.90 | 185,230 | 8.04 | T4 100–500k |
+
+### CAPMKTS — 5 names (median 1,823,170 a day, ₹48.4cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **IIFL** | 577.95 | 7,510,761 | 434.08 | T2 2–10M |
+| 2 | **EDELWEISS** | 120.93 | 4,004,310 | 48.42 | T2 2–10M |
+| 3 | **JMFINANCIL** | 110.90 | 1,823,170 | 20.22 | T3 0.5–2M |
+| 4 | **ANANDRATHI** | 2,440.00 | 239,754 | 58.50 | T4 100–500k |
+| 5 | **PRUDENT** | 2,879.00 | 22,801 | 6.56 | T5 under 100k |
+
+### FMCG — 5 names (median 698,788 a day, ₹25.0cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **DEVYANI** | 129.05 | 1,938,975 | 25.02 | T3 0.5–2M |
+| 2 | **HONASA** | 531.90 | 1,850,624 | 98.43 | T3 0.5–2M |
+| 3 | **EMAMILTD** | 420.20 | 698,788 | 29.36 | T3 0.5–2M |
+| 4 | **BIKAJI** | 531.00 | 268,369 | 14.25 | T4 100–500k |
+| 5 | **GILLETTE** | 7,249.00 | 19,017 | 13.79 | T5 under 100k |
+
+### INFRA — 5 names (median 1,142,128 a day, ₹13.9cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **NCC** | 128.45 | 2,181,055 | 28.02 | T2 2–10M |
+| 2 | **GPPL** | 170.75 | 1,398,100 | 23.87 | T3 0.5–2M |
+| 3 | **PNCINFRA** | 121.95 | 1,142,128 | 13.93 | T3 0.5–2M |
+| 4 | **KNRCON** | 101.52 | 736,468 | 7.48 | T3 0.5–2M |
+| 5 | **HGINFRA** | 394.35 | 89,413 | 3.53 | T5 under 100k |
+
+### RAILWAYS — 5 names (median 864,504 a day, ₹33.1cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **TEXRAIL** | 121.84 | 3,096,265 | 37.72 | T2 2–10M |
+| 2 | **IRCON** | 109.02 | 3,032,492 | 33.06 | T2 2–10M |
+| 3 | **TITAGARH** | 749.70 | 864,504 | 64.81 | T3 0.5–2M |
+| 4 | **RAILTEL** | 246.30 | 795,036 | 19.58 | T3 0.5–2M |
+| 5 | **RITES** | 186.12 | 691,772 | 12.88 | T3 0.5–2M |
+
+### MEDIA — 4 names (median 913,185 a day, ₹93.3cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **SAREGAMA** | 604.40 | 2,295,538 | 138.74 | T2 2–10M |
+| 2 | **NAZARA** | 390.15 | 972,980 | 37.96 | T3 0.5–2M |
+| 3 | **SUNTV** | 642.95 | 853,389 | 54.87 | T3 0.5–2M |
+| 4 | **PVRINOX** | 1,645.10 | 800,405 | 131.67 | T3 0.5–2M |
+
+### TRAVEL — 4 names (median 2,887,379 a day, ₹55.6cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **THOMASCOOK** | 124.40 | 10,163,484 | 126.43 | T1 10M+ |
+| 2 | **LEMONTREE** | 125.44 | 4,611,094 | 57.84 | T2 2–10M |
+| 3 | **IRCTC** | 457.95 | 1,163,664 | 53.29 | T3 0.5–2M |
+| 4 | **CHALET** | 853.70 | 147,128 | 12.56 | T4 100–500k |
+
+### BUILDMAT — 3 names (median 160,345 a day, ₹8.2cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **GREENPLY** | 268.75 | 197,278 | 5.30 | T4 100–500k |
+| 2 | **SOMANYCERA** | 551.50 | 160,345 | 8.84 | T4 100–500k |
+| 3 | **CENTURYPLY** | 655.55 | 124,510 | 8.16 | T4 100–500k |
+
+### ENE — 3 names (median 2,324,183 a day, ₹31.2cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **NLCINDIA** | 234.17 | 2,433,331 | 56.98 | T2 2–10M |
+| 2 | **CESC** | 126.67 | 2,324,183 | 29.44 | T2 2–10M |
+| 3 | **TORNTPOWER** | 1,172.10 | 265,978 | 31.18 | T4 100–500k |
+
+### GREEN — 3 names (median 1,655,869 a day, ₹27.4cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **KPIGREEN** | 305.80 | 4,364,034 | 133.45 | T2 2–10M |
+| 2 | **SWSOLAR** | 165.25 | 1,655,869 | 27.36 | T3 0.5–2M |
+| 3 | **BORORENEW** | 370.10 | 648,983 | 24.02 | T3 0.5–2M |
+
+### INSURANCE — 3 names (median 709,445 a day, ₹21.7cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **GICRE** | 344.35 | 783,351 | 26.97 | T3 0.5–2M |
+| 2 | **NIACL** | 148.60 | 709,445 | 10.54 | T3 0.5–2M |
+| 3 | **STARHEALTH** | 574.20 | 377,256 | 21.66 | T4 100–500k |
+
+### NEWAGE — 3 names (median 10,055,135 a day, ₹169.6cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **URBANCO** | 187.86 | 11,929,424 | 224.11 | T1 10M+ |
+| 2 | **FIRSTCRY** | 168.68 | 10,055,135 | 169.61 | T1 10M+ |
+| 3 | **IXIGO** | 166.43 | 2,033,080 | 33.84 | T2 2–10M |
+
+### TEXTILE — 3 names (median 456,965 a day, ₹55.5cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **WELSPUNLIV** | 286.78 | 12,859,252 | 368.78 | T1 10M+ |
+| 2 | **KPRMILL** | 1,214.30 | 456,965 | 55.49 | T4 100–500k |
+| 3 | **ARVIND** | 519.15 | 429,370 | 22.29 | T4 100–500k |
+
+### PSE — 2 names (median 2,439,665 a day, ₹55.3cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **HUDCO** | 155.59 | 4,214,575 | 65.57 | T2 2–10M |
+| 2 | **MSTCLTD** | 678.45 | 664,756 | 45.10 | T3 0.5–2M |
+
+### SUGAR — 2 names (median 1,051,679 a day, ₹50.4cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **BALRAMCHIN** | 669.10 | 1,188,756 | 79.54 | T3 0.5–2M |
+| 2 | **TRIVENI** | 233.44 | 914,603 | 21.35 | T3 0.5–2M |
+
+### BANK — 1 name (median 3,525,481 a day, ₹123.9cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **KARURVYSYA** | 351.50 | 3,525,481 | 123.92 | T2 2–10M |
+
+### SHIPPING — 1 name (median 2,345,523 a day, ₹58.5cr)
+
+| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |
+|---|---|---|---|---|---|
+| 1 | **SCI** | 249.22 | 2,345,523 | 58.46 | T2 2–10M |
+
 Legend: **avg vol (20d)** = mean shares traded per session over the last 20 sessions; **avg vol (60d)** = the same over the whole cached window; **median day** = typical session, ignores the few expiry-day spikes; **₹cr/day** = 20-day volume × last close. Full numbers, both rankings and the last session's own volume are in the companion CSV (`rank` overall, `rank_in_group` inside F&O or extra).

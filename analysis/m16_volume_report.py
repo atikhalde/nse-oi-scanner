@@ -49,6 +49,19 @@ def daily(path):
     return dict(vol), close
 
 
+def sector_of(path=EXTRA):
+    """symbol -> sector label, as m16_extra_universe.csv declares it."""
+    out = {}
+    for line in open(path):
+        line = line.split("#", 1)[0].strip()
+        if not line or line.lower().startswith("symbol"):
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) >= 2 and parts[1]:
+            out[parts[0]] = parts[1]
+    return out
+
+
 def tier(v):
     for cut, name in TIERS:
         if v >= cut:
@@ -216,6 +229,62 @@ def main(argv):
             else:
                 A(f"| {i} | **{r['symbol']}** | — | — | — | — | — | dormant (no data) |")
         A("")
+    # ---- the 185 extras, grouped by the sector label they declare -------------------
+    sec_of = sector_of()
+    extras = [r for r in rows if r["universe"] == "extra"]
+    groups = {}
+    for r in extras:
+        groups.setdefault(sec_of.get(r["symbol"], "UNMAPPED"), []).append(r)
+    for grp in groups.values():
+        grp.sort(key=lambda r: (-(r["v20"] or -1), r["symbol"]))
+
+    A("## Extra non-F&O by sector")
+    A("")
+    A(f"The {len(extras)} scan-only names split across **{len(groups)} sector labels**, exactly as "
+      "`m16_extra_universe.csv` declares them. The label decides what the alert prints: an official index "
+      "sector (AUTO, IT, DEF, MET, PHA, FMCG, MEDIA, ...) shows the published index score, one of the 13 "
+      "synthetic baskets shows that basket, and TEXTILE / SUGAR / SHIPPING have no score at all "
+      "(\"sector unverified\"). None of these names is weighted into a basket: baskets stay F&O-only.")
+    A("")
+    A("| sector | names | median vol (20d) | median ₹cr/day | thinnest name |")
+    A("|---|---|---|---|---|")
+    for sec, grp in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        live = [r for r in grp if r["v20"]]
+        if live:
+            thin = min(live, key=lambda r: r["v20"])
+            A(f"| {sec} | {len(grp)} | {st.median([r['v20'] for r in live]):,.0f} | "
+              f"{st.median([r['turnover'] for r in live]):,.2f} | {thin['symbol']} {thin['v20']:,.0f} |")
+        else:
+            A(f"| {sec} | {len(grp)} | — | — | — |")
+    A("")
+    for sec, grp in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        live = [r for r in grp if r["v20"]]
+        head = f"### {sec} — {len(grp)} name{'s' if len(grp) != 1 else ''}"
+        if live:
+            head += f" (median {st.median([r['v20'] for r in live]):,.0f} a day, ₹{st.median([r['turnover'] for r in live]):,.1f}cr)"
+        A(head)
+        A("")
+        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | tier |")
+        A("|---|---|---|---|---|---|")
+        for i, r in enumerate(grp, 1):
+            if r["v20"]:
+                A(f"| {i} | **{r['symbol']}** | {r['last_close']:,.2f} | {r['v20']:,.0f} | {r['turnover']:,.2f} | {r['tier']} |")
+            else:
+                A(f"| {i} | **{r['symbol']}** | — | — | — | dormant (no data) |")
+        A("")
+    by_sector_csv = os.path.join(outdir, f"m16-extra-{len(extras)}-by-sector.csv")
+    with open(by_sector_csv, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["sector", "rank_in_sector", "symbol", "last_close", "avg_vol_20d", "avg_vol_60d", "turnover_cr_20d"])
+        for sec, grp in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            for i, r in enumerate(grp, 1):
+                w.writerow([sec, i, r["symbol"],
+                            round(r["last_close"], 2) if r["last_close"] else "",
+                            round(r["v20"]) if r["v20"] else "",
+                            round(r["v60"]) if r["v60"] else "",
+                            round(r["turnover"], 2) if r["turnover"] else ""])
+    print(f"wrote {by_sector_csv}")
+
     A("Legend: **avg vol (20d)** = mean shares traded per session over the last 20 sessions; "
       "**avg vol (60d)** = the same over the whole cached window; **median day** = typical session, ignores the "
       "few expiry-day spikes; **₹cr/day** = 20-day volume × last close. Full numbers, both rankings and the last "
