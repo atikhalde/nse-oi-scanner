@@ -180,7 +180,7 @@ jobs:
           # Regression fixtures must never overwrite the live checkout state.
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
-          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit
+          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry
       - name: M16 dedicated session
         if: steps.market.outputs.should_run == 'true'
         env:
