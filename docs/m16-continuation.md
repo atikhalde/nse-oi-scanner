@@ -240,7 +240,10 @@ block or delay an alert.
 
 **What is recorded per candle.** `m16_telemetry.record()` takes the board snapshot M16
 already computed and writes one JSON line to `telemetry_M16_<date>.jsonl`, so a crashed
-shift loses nothing and nothing has to be re-fetched. Per stock: close, `chg_pct` vs the
+shift loses nothing and nothing has to be re-fetched. A candle is written once: the board
+is refreshed several times inside the same five minutes, so the recorder keeps the first
+line and only replaces it when a later board has *more* sectors - a retry that lost half
+the board can never overwrite the complete candle the file will be read from. Per stock: close, `chg_pct` vs the
 previous close, `mom15_pct`, `vol_part` (last ≤3 bars over the earlier-session mean),
 `range_pos` (0 at the session low, 1 at the high), `vwap_dist_pct`, the M6 composite
 `score_buy`/`score_sell` and `rank_buy`/`rank_sell` inside its sector with `of_buy`/
@@ -351,6 +354,28 @@ alert for a few sessions before any of it becomes binding.
 
 Probe the feed from anywhere with `python m16_movers.py MOTHERSON`.
 
+## Pre-session readiness
+
+The session is checked before it trades, in three places:
+
+- `2_bootstrap.yml` runs `m16_runner.py --readiness-check` at 08:45 IST, right after
+  the history refresh, and raises a warning annotation when `ready` is false. That is
+  the earliest notice of a stale history day, a missing basket member or a state that
+  cannot roll over.
+- `16_live_m16.yml` runs the same check on every start (read-only, never blocks the
+  shift) and uploads `m16_readiness.log` with the artifacts, so each run's log says
+  whether the session began clean.
+- `1_test.yml` adds it as a diagnostic step beside the unit tests.
+
+The check itself reports, as JSON: the calendar verdict for the target session, the
+prior session it expects history from, per-symbol history freshness (dormant names
+listed separately, extras reported but never blocking), sector baskets, the state
+rollover (today's date, `eod_done`, automatic starts used vs cap), the live workflow's
+own structure (checkout ref, concurrency, cron, gate window, shift budget, handoff
+guard) and whether the Telegram env is present. `ready` requires every one of those.
+`python m16_movers.py` answers the other pre-open question - can this runner reach
+NSE's lists at all.
+
 ## Timing / feed limitations
 
 Default watched-symbol poll cadence is one second (`M16_POLL_SECONDS`, minimum 1). Universe discovery is keyed to the five-minute candle that has actually closed, before 11:00, and it rotates: `M16_DISCOVERY_SLICES` (default 3) splits the sorted universe into fixed slices so each bucket fetches one slice and every symbol is revisited every 15 minutes — inside the delayed-alert window, so a late-found BOS still alerts while price is at the frozen level. Symbols never fetched wait for their slice instead of being pulled into the per-bucket retry budget; symbols that were attempted but are stale keep retrying every bucket. A bucket's discovery wave also stays queued while the sector board refresh is in flight (`M16_SECTOR_RUNWAY_SECONDS`, default 25 s cap), so the board gets the provider budget first instead of failing behind the wave; after the cap discovery proceeds regardless. Health reports one rotation window of slack for symbols outside the current slice and keeps the strict close-freshness rule for the slice that is due, so the rotation itself is never reported as a feed outage. Setting slices to 1 restores whole-universe buckets. Asynchronous fetches and separate active/discovery analysis workers prevent a whole-universe batch from holding up active setups. Late discovery bars are re-fetched within the initial freshness budget. Candle finality is evaluated against the request-start watermark, not the later processing clock: locally cached forming bars are never promoted to completed bars merely by waiting, and a request straddling the close needs a fresh post-close request before it can confirm that candle. This does not prove freshness of provider-side cached quotes.
@@ -381,10 +406,16 @@ The session refuses stale, outside-window and weekend starts. A continuous sessi
 
 - `m16_model.py`: causal setup state machine, cutoffs and event creation.
 - `m16_runner.py`: feed/indicator integration, independent session and outbox.
+- `m16_sector.py`: the persistence board, its dedicated worker, and the per-stock
+  block that feeds telemetry (never able to block an alert).
+- `m16_telemetry.py`: candle grid, the JSONL trail, and the three EOD reports
+  (stocks, sectors, NSE movers) plus an offline `replay`.
+- `m16_movers.py`: NSE top-gainers/losers lists - one stamped line per alert, the
+  per-candle capture in the trail, and a `python m16_movers.py` probe.
 - `state16.json`: daily seeds, cursors, phases, observations, outbox and diagnostics. Atomic writes; corrupt state fails closed. Date rollover starts a new ledger.
 - `activity_M16_YYYY-MM-DD.txt`: attachment-only full-day review. Existing TXT delivery is retained.
 - `audit_M16_YYYY-MM-DD.pdf`: detailed, paginated PDF audit with all saved data in an appendix, sent to both configured bots. TXT and PDF have independent per-bot delivery acknowledgements, so a failed PDF retry does not duplicate a successful TXT. Report-generation or delivery failure leaves EOD incomplete for retry; uncertain crash-sends remain available for manual review.
-- `.github/workflows/16_live_m16.yml`: isolated workflow/concurrency; saves only M16 state/reports. Modes: `session`, `once`, `dry-run`, `test-alert` (ping + labelled sample with both links), `app-link-probe` (Dhan app deep-link candidates), `feed-probe`, `sector-probe`, `readiness-check`.
+- `.github/workflows/16_live_m16.yml`: isolated workflow/concurrency; saves only M16 state/reports. Modes: `session`, `once`, `dry-run`, `test-alert` (ping + labelled sample with both links), `app-link-probe` (Dhan app deep-link candidates), `feed-probe`, `sector-probe`, `movers-probe`, `readiness-check`.
 - `dhan_ids.py` + `dhan_security_ids.csv`: Dhan instrument-master refresh for the extra/mapped names (self-validating; `live_runner.py --refresh-dhan-ids`), so every name has a pinned chart key and a Dhan candle fallback.
 
 ```sh
@@ -394,6 +425,8 @@ python m16_runner.py --test-alert
 python m16_runner.py --probe-app-links --dry-run
 python live_runner.py --refresh-dhan-ids
 python m16_runner.py --readiness-check
+python m16_movers.py                     # probe NSE's lists from this machine
+python m16_telemetry.py 2026-11-30 --replay --state state16.json --out /tmp/t
 python m16_runner.py --session
 python m16_runner.py --replay-date 2026-11-20 --symbols AXISBANK
 ```

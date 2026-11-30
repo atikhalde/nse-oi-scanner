@@ -24,9 +24,13 @@ jobs:
                    test_fast_feed.py test_m15_runner.py test_m15_data_feed.py \
                    test_m16_runner.py test_m16_sector.py test_m16_feed.py \
                    test_m16_rally.py test_m16_audit.py test_m16_calendar.py \
-                   test_m16_transport.py test_m6_runner.py; do
+                   test_m16_transport.py test_m16_telemetry.py \
+                   test_m16_movers.py test_m6_runner.py; do
             echo "=== $t"; python -u "$t" || exit 1
           done
       - name: scan universe is the locked 349
         run: python -u analysis/m16_verify_universe.py
+      - name: M16 next-session readiness (diagnostic)
+        continue-on-error: true
+        run: python -u m16_runner.py --readiness-check | tee readiness.log || true
       - run: python -u live_runner.py --test

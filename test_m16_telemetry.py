@@ -267,6 +267,32 @@ class RunnerTelemetryTests(unittest.TestCase):
         R.record_telemetry(state, snapshot(stocks={"BDL": dict(sector="DEF", score_buy=1.0)}))
         self.assertEqual(len(T.load(R.telemetry_path(DAY))), 1)
 
+    def test_a_candle_is_written_once_and_never_downgraded(self):
+        state = dict(date=DAY)
+        full = snapshot()
+        full["sectors"] = {f"S{i}": {"persist_bull": 50.0, "persist_bear": 50.0} for i in range(30)}
+        R.record_telemetry(state, full)
+        self.assertEqual(len(T.load(R.telemetry_path(DAY))), 1)
+        R.record_telemetry(state, full)                       # same board again: no new line
+        self.assertEqual(len(T.load(R.telemetry_path(DAY))), 1)
+        partial = snapshot()                                   # a retry that lost sectors
+        partial["sectors"] = {"AUTO": {"persist_bull": 50.0, "persist_bear": 50.0}}
+        R.record_telemetry(state, partial)
+        self.assertEqual(len(T.load(R.telemetry_path(DAY))), 1)
+        self.assertEqual(len(T.load(R.telemetry_path(DAY))[0]["sectors"]), 30)
+        richer = snapshot()
+        richer["sectors"] = {f"S{i}": {"persist_bull": 50.0, "persist_bear": 50.0} for i in range(33)}
+        R.record_telemetry(state, richer)                      # more sectors: replace
+        self.assertEqual(len(T.load(R.telemetry_path(DAY))[0]["sectors"]), 33)
+
+    def test_a_failed_append_still_strips_the_state(self):
+        state = dict(date=DAY)
+        with patch.object(T, "append", side_effect=OSError("disk full")):
+            stripped = R.record_telemetry(state, snapshot())
+        self.assertNotIn("stocks", stripped)
+        self.assertNotIn("movers", stripped)
+        self.assertIn("disk full", state["telemetry_health"]["reason"])
+
     def test_window_extends_only_while_recording(self):
         # 15:20 leaves room for the 15:10 bar, which closes at the bell.
         self.assertEqual(R.telemetry_window_close(), "15:20:00")
@@ -293,6 +319,17 @@ class RunnerTelemetryTests(unittest.TestCase):
         payload = json.loads((self.state.parent / f"telemetry_M16_{DAY}_stocks.json").read_text())
         self.assertEqual(payload["audit"]["date"], DAY)
         self.assertIn("eod_telemetry_stocks_deliveries", state)
+
+    def test_a_telemetry_bug_never_takes_the_eod_review_down(self):
+        state = dict(date=DAY, events=[], setups={}, diagnostics=[],
+                     eod_deliveries={}, eod_pdf_deliveries={})
+        with patch.object(R, "telegram_targets", return_value=[("token", "chat")]), \
+             patch.object(R.tg, "send_document_to", return_value=True), \
+             patch.object(R, "deliver_telemetry", side_effect=RuntimeError("boom")):
+            R.finish(state)
+        self.assertFalse(state["eod_done"])
+        self.assertIn("telemetry delivery failed", state["diagnostics"][-1]["reason"])
+        self.assertFalse(state["telemetry_health"]["ok"])
 
     def test_no_trail_does_not_block_the_eod_review(self):
         state = dict(date=DAY, events=[], setups={}, diagnostics=[])

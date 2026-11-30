@@ -77,6 +77,14 @@ def record_telemetry(st, snapshot):
     would make every save megabytes wide, so they live in the JSONL only.
     """
     import m16_telemetry
+    health = st.setdefault("telemetry_health", {})
+    label = m16_telemetry.bar_label(snapshot.get("close"))
+    # One line per candle is enough: the board is refreshed several times inside
+    # the same 5-minute candle, and a later, *smaller* board (a retry that lost
+    # sectors) must never replace the complete one on read-back.
+    size = len(snapshot.get("sectors") or {})
+    if health.get("last") == label and size <= int(health.get("last_size") or -1):
+        return m16_telemetry.strip(snapshot)
     try:
         import m16_movers
         movers = m16_movers.block() if m16_movers.enabled() else {"status": "disabled"}
@@ -86,13 +94,13 @@ def record_telemetry(st, snapshot):
         m16_telemetry.append(telemetry_path(st["date"]),
                              m16_telemetry.record(snapshot, movers=movers))
     except Exception as exc:
-        st.setdefault("telemetry_health", {})["reason"] = f"{type(exc).__name__}: {exc}"
-        return snapshot
-    label = m16_telemetry.bar_label(snapshot.get("close"))
+        # Even a failed append must not leave the per-stock block in the state.
+        health["reason"] = f"{type(exc).__name__}: {exc}"
+        return m16_telemetry.strip(snapshot)
     labels = sorted(set(st.get("telemetry_candles") or []) | {label})
     st["telemetry_candles"] = labels
-    st["telemetry_health"] = dict(ok=True, candles=len(labels), last=label,
-                                  at=model.stamp(snapshot.get("close")).isoformat())
+    health.update(ok=True, candles=len(labels), last=label, last_size=size,
+                  at=model.stamp(snapshot.get("close")).isoformat())
     return m16_telemetry.strip(snapshot)
 
 
@@ -908,7 +916,18 @@ def finish(st, dry_run=False):
     else:
         pdf_ok = deliver_targets(st, st.setdefault("eod_pdf_deliveries", {}), lambda token, chat: tg.send_document_to(
             token, chat, str(pdf), caption=f"M16 detailed full-day audit {st['date']} (PDF)"))
-    json_ok = deliver_telemetry(st) if telemetry_enabled() else True
+    json_ok = True
+    if telemetry_enabled():
+        try:
+            json_ok = deliver_telemetry(st)
+        except Exception as exc:
+            # The TXT and PDF are already out; a telemetry bug must not take the
+            # EOD review down with it, and must not mark the day done either.
+            st.setdefault("diagnostics", []).append(
+                dict(reason=f"telemetry delivery failed: {type(exc).__name__}: {exc}"[:160]))
+            st.setdefault("telemetry_health", {}).update(
+                ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
+            json_ok = False
     st["eod_done"] = txt_ok and pdf_ok and json_ok
     save(st)
 
