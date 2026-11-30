@@ -2237,6 +2237,100 @@ class MirrorTests(unittest.TestCase):
         self.assertGreater(len(attempts), 6)
 
 
+class AlertLatencyTests(unittest.TestCase):
+    """The post-close sweep: a live setup must not wait for its discovery slice."""
+
+    def test_a_live_setup_is_swept_once_per_candle_after_the_close(self):
+        setups = {'A': {'symbol': 'A', 'phase': 'rally'},
+                  'B': {'symbol': 'B', 'phase': 'armed'},
+                  'C': {'symbol': 'C', 'phase': 'confirmed'},   # terminal: no sweep
+                  'D': {'symbol': 'D', 'phase': 'invalid'}}
+        now = pd.Timestamp('2026-11-26 09:55:02', tz='Asia/Kolkata')
+        due, key, live = R.candle_sweep(setups, now, 2.0, {}, (2., 120.))
+        self.assertEqual(due, {'A', 'B', 'C', 'D'})           # every tracked setup, once
+        self.assertEqual(live, {'A', 'B'})                    # non-terminal first
+        self.assertEqual(key.strftime('%H:%M'), '09:50')      # the candle that closed
+        again, _, again_live = R.candle_sweep(setups, now, 2.0, {k: key for k in due}, (2., 120.))
+        self.assertEqual((again, again_live), (set(), set()))  # never twice per candle
+
+    def test_the_sweep_waits_for_the_candle_to_be_published(self):
+        setups = {'A': {'symbol': 'A', 'phase': 'rally'}}
+        now = pd.Timestamp('2026-11-26 09:55:00.400', tz='Asia/Kolkata')
+        self.assertEqual(R.candle_sweep(setups, now, 0.4, {}, (2., 120.))[0], set())  # too early
+        later = pd.Timestamp('2026-11-26 09:57:30', tz='Asia/Kolkata')
+        self.assertEqual(R.candle_sweep(setups, later, 150., {}, (2., 120.))[0], set())  # window shut
+
+    def test_the_next_candle_sweeps_again(self):
+        setups = {'A': {'symbol': 'A', 'phase': 'rally'}}
+        first = pd.Timestamp('2026-11-26 09:55:02', tz='Asia/Kolkata')
+        second = pd.Timestamp('2026-11-26 10:00:02', tz='Asia/Kolkata')
+        _, key1, _ = R.candle_sweep(setups, first, 2.0, {}, (2., 120.))
+        due, key2, _ = R.candle_sweep(setups, second, 2.0, {'A': key1}, (2., 120.))
+        self.assertEqual(due, {'A'})
+        self.assertNotEqual(key1, key2)
+
+    def test_fast_poll_and_board_refresh_defaults_are_provider_safe(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('M16_FAST_POLL_SECONDS', None)
+            os.environ.pop('M16_SECTOR_REFRESH_SECONDS', None)
+            self.assertEqual(R.fast_poll_seconds(), 3.0)          # was 1s: 429 fuel
+            self.assertEqual(R.sector_gap_seconds(True), 30.0)     # advisory board
+            self.assertEqual(R.sector_gap_seconds(False), 2.5)     # gate mode keeps up
+        with patch.dict(os.environ, {'M16_FAST_POLL_SECONDS': '2', 'M16_SECTOR_REFRESH_SECONDS': '45'}):
+            self.assertEqual(R.fast_poll_seconds(), 2.0)
+            self.assertEqual(R.sector_gap_seconds(True), 45.0)
+
+    def test_a_tracked_symbol_outside_the_slice_is_fetched_right_after_the_close(self):
+        from concurrent.futures import Future
+        class ImmediateExecutor:
+            def __init__(self, **kw):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                pass
+            def submit(self, fn, *args):
+                f = Future()
+                try:
+                    f.set_result(fn(*args))
+                except Exception as exc:
+                    f.set_exception(exc)
+                return f
+        syms = [f'S{i}' for i in range(9)]
+        st = M.fresh_state(DAY)
+        # S2 is in neither the 09:45 nor the 09:50 discovery slice, so only the
+        # post-close sweep can fetch it.
+        st['setups']['S2:2026-11-26T09:45:00+05:30:1'] = dict(
+            id='S2:2026-11-26T09:45:00+05:30:1', symbol='S2', side='BUY', signal='BUY-EX3',
+            signal_bar=at('09:45').isoformat(), signal_price=100., anchor=99., peak=101.,
+            peak_bar=at('09:45').isoformat(), phase='rally', bos=None,
+            rally_evidence={'ready': True, 'bars': 6, 'progress_pct': .4, 'efficiency': .8,
+                            'directional_steps': 4, 'ema_slopes_ok': True})
+        clock, elapsed = [at('09:55:02')], [0.]      # the 09:50 candle just closed
+        fetched = []
+        steps = iter([at('09:55:03'), at('15:31:01')])
+        frame = R.normalize(pd.DataFrame([bar('09:45'), bar('09:50')]), DAY)
+        def fetch(sym):
+            fetched.append((sym, clock[0]))
+            return frame, clock[0]
+        def sleep(_):
+            clock[0] = next(steps)
+            elapsed[0] += 2.
+        with patch.object(R.m16_sector, 'warm', return_value=(64, 19)), patch.object(
+                R.m16_sector, 'refresh', side_effect=ValueError('offline test')), patch.object(
+                R, 'ThreadPoolExecutor', ImmediateExecutor), patch.object(
+                R, 'ProcessPoolExecutor', ImmediateExecutor), patch.object(
+                R.shared, 'now_ist', side_effect=lambda: clock[0]), patch.object(
+                R, 'timed_fetch', side_effect=fetch), patch.object(
+                R, 'analyze', side_effect=lambda job: (job[0], [])), patch.object(
+                R.shared.L, 'SYMS', syms), patch.object(R.time, 'sleep', side_effect=sleep), patch.object(
+                R.time, 'monotonic', side_effect=lambda: elapsed[0]), patch.object(R, 'save'):
+            R.live_session(st, {sym: {'ok': True} for sym in syms}, 1, dry_run=True)
+        swept = [t for sym, t in fetched if sym == 'S2']
+        self.assertTrue(swept, fetched)
+        self.assertGreaterEqual(swept[0], at('09:55:02'))
+        self.assertGreater(st.get('sweep_reads', 0), 0)
+
 class LateDiscoveryTests(unittest.TestCase):
     """A BOS found minutes late still alerts, priced at discovery, clearly labelled."""
 

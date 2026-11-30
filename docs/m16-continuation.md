@@ -66,6 +66,24 @@ is not the price the alert quotes, and a 1% target needs a name that travels 2.5
 a session before the entry noise. Re-check with `analysis/m16_prune_intraday.py` (dry
 run, then `--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
 
+**Alert latency.** A tracked setup is re-read once per candle, 2 s after the close
+(`candle_sweep`, one request per setup per candle). Before this, a symbol only got
+fresh bars when its 1-in-3 discovery slice came round, so a CLOSE_CONFIRMED or
+DIRECT_BOS alert could land two candles after the break it described: on 30-Nov
+DMART +11.5 m, ARVIND +11.3 m, TORNTPHARM +6.9 m; on 26-Nov 7 of 23 alerts were a
+candle or more late and the worst was +43 m. Three request sources fed the 429
+storms that caused the rest (1742 of 2001 diagnostics on 26-Nov, 128 of 210 symbols
+with feed failures, 13 automatic restarts): a 1 s fast lane, a board refreshed
+every 2.5 s (≈8 requests/s of index series in advisory mode, where it cannot block
+anything) and an audit path that re-fetched every stale setup every 5 s. Now: fast
+lane 3 s (`M16_FAST_POLL_SECONDS`), board 30 s (`M16_SECTOR_REFRESH_SECONDS`),
+terminal setups 300 s, live setups once per candle (`M16_SWEEP_MIN_AGE_SECONDS` 2,
+`M16_SWEEP_MAX_AGE_SECONDS` 120). A read only counts as swept when the response
+actually carries the closed candle, so a failed fetch stays due for a retry.
+`python analysis/m16_latency.py state16.json` prints the per-alert delay and its
+attribution (intrabar / on-close / late-1 / late-2+ / stalled) plus the session's
+429 count, as the before/after measure.
+
 **Locked at 349.** `210 F&O + 139 extras = 349 scanned symbols`, frozen on 30-Nov
 2026 together with the four floors (Rs 100, Rs 10cr/day, 2.5% day range, history).
 `python3 analysis/m16_verify_universe.py` is the single gate: it prints the counts,
