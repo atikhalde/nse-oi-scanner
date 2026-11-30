@@ -10,13 +10,21 @@
 # (08:45 IST weekdays). Until a name has history it is not polled and produces no
 # seeds. Remove a line (or set M16_EXTRA_UNIVERSE=0) to narrow the universe.
 #
+#
+# PRICE FLOOR: a name here must trade above Rs 100 (last close). One that slips
+# under it is dropped - on 30-Nov that removed 11 names (EASEMYTRIP 6.04,
+# GENSOL 9.34, IRB 17.13, TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27,
+# SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06),
+# leaving 185 names + 210 F&O = 395. Sub-Rs-100 names move 3-5% on a few thousand
+# shares, so a 5-minute BOS and a 1% target are noise, not signal.
+# Re-check the floor with analysis/m16_volume_report.py (it prints the last close
+# and the 20-day volume for every name).
 #   symbol,sector
 
 # Auto & ancillaries
 ESCORTS,AUTO
 ATULAUTO,AUTO
 ATHERENERGY,AUTO
-OLAELEC,AUTO
 JBMA,AUTO
 ENDURANCE,AUTO
 LUMAXTECH,AUTO
@@ -24,8 +32,6 @@ SUBROS,AUTO
 
 # Private banks & small finance banks
 KARURVYSYA,BANK
-UJJIVANSFB,BANK
-EQUITASBNK,BANK
 
 # Capital goods & industrials
 THERMAX,CAPGOODS
@@ -95,11 +101,9 @@ IDEAFORGE,DEF
 # Power generation
 TORNTPOWER,ENE
 CESC,ENE
-SJVN,ENE
 NLCINDIA,ENE
 
 # NBFC, housing finance, fintech lenders
-BAJAJHFL,FIN
 POONAWALLA,FIN
 SUNDARMFIN,FIN
 AAVAS,FIN
@@ -119,7 +123,6 @@ DEVYANI,FMCG
 # Renewables
 KPIGREEN,GREEN
 SWSOLAR,GREEN
-GENSOL,GREEN
 BORORENEW,GREEN
 
 # Hospitals & diagnostics
@@ -135,7 +138,6 @@ NCC,INFRA
 KNRCON,INFRA
 PNCINFRA,INFRA
 HGINFRA,INFRA
-IRB,INFRA
 GPPL,INFRA
 
 # Insurance
@@ -160,7 +162,6 @@ JMFINANCIL,CAPMKTS
 EDELWEISS,CAPMKTS
 ANANDRATHI,CAPMKTS
 PRUDENT,CAPMKTS
-GEOJITFSL,CAPMKTS
 
 # Logistics & ports
 BLUEDART,LOGISTICS
@@ -234,7 +235,6 @@ ROUTE,TELECOM
 
 # Travel, hotels & ticketing
 IRCTC,TRAVEL
-EASEMYTRIP,TRAVEL
 THOMASCOOK,TRAVEL
 LEMONTREE,TRAVEL
 CHALET,TRAVEL
@@ -258,14 +258,12 @@ SOMANYCERA,BUILDMAT
 
 # Textiles & apparel
 KPRMILL,TEXTILE
-TRIDENT,TEXTILE
 ARVIND,TEXTILE
 WELSPUNLIV,TEXTILE
 
 # Media & entertainment
 SUNTV,MEDIA
 PVRINOX,MEDIA
-ZEEL,MEDIA
 NAZARA,MEDIA
 SAREGAMA,MEDIA
 

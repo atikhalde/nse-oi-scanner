@@ -37,7 +37,8 @@ Reason: 49% of setups produce both events on one candle, and the close variant i
 
 ## Universe
 
-Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **196 major liquid NSE names that have no F&O contract**,
+Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv`: **185 major liquid NSE names that have no F&O contract**
+(the list had 196 until 30-Nov; 11 sub-Rs-100 names were dropped, see below),
 the ones the F&O universe makes invisible (defence: GRSE, PARAS, DATAPATTNS,
 ASTRAMICRO, BEML, MTARTECH, ZENTEC, AZAD, DCXINDIA, IDEAFORGE; capital goods:
 THERMAX, HONAUT, SCHAEFFLER, TIMKEN, SKFINDIA, TRITURBINE; travel: IRCTC;
@@ -46,9 +47,20 @@ AJANTPHARM; media: SUNTV, PVRINOX; textiles: KPRMILL, TRIDENT; and so on across
 32 sector labels). `M16_EXTRA_UNIVERSE=1` is the default; `0` restores the
 F&O-only universe, and removing a line narrows it further.
 
+**Price floor.** An extra name must close above **Rs 100**. On 30-Nov 11 names were
+under it and were removed with their `fno_sector_map.csv` rows, taking the scan
+universe to 395 (210 F&O + 185): EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13,
+TRIDENT 23.71, OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29,
+ZEEL 67.19, GEOJITFSL 77.37, BAJAJHFL 80.06. A sub-Rs-100 name moves 3-5% on a few
+thousand shares, so its 5-minute BOS and 1% target are noise. F&O names are never
+filtered on price (9 of the 210 trade under Rs 100); their membership is the
+contract. `analysis/m16_volume_report.py` prints the last close for every name and
+flags any extra that has slipped under the floor. Losing those 11 removed no
+sector from the board and left no basket with a single member.
+
 Three rules make this safe:
 
-1. **Grouped, never weighted.** All 196 names are also listed with their sector
+1. **Grouped, never weighted.** All 185 names are also listed with their sector
    in `fno_sector_map.csv`, the grouping every model reads (`SECTOR_OF`,
    `SEC_STOCKS`, reports, learning log), so each name is reported under the right
    sector instead of being unmapped. They are **not** weighted into any basket:

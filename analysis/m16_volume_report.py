@@ -1,4 +1,4 @@
-"""Average daily volume for the whole M16 scan universe (F&O 210 + extra 196).
+"""Average daily volume for the whole M16 scan universe (F&O + the extra names).
 
 Reads the 5-minute history cache in data/history/*.csv (one file per symbol,
 columns dt,open,high,low,close,volume), sums the bars into daily volume and
@@ -8,7 +8,9 @@ reported as dormant (no data) rather than silently dropped.
 Usage:
     python3 analysis/m16_volume_report.py [outdir]
 
-Writes <outdir>/m16-universe-406-avg-volume.csv and .md.
+Writes <outdir>/m16-universe-<N>-avg-volume.csv and .md, and flags any universe
+name that has fallen under the Rs 100 price floor (the floor is a membership rule
+for the extra universe, not something this script edits).
 """
 from __future__ import annotations
 
@@ -86,7 +88,7 @@ def main(argv):
     cols = ["rank", "symbol", "universe", "avg_vol_20d", "avg_vol_5d", "avg_vol_60d", "median_daily",
             "last_session_vol", "last_close", "turnover_cr_20d", "sessions", "zero_vol_days", "tier"]
     os.makedirs(outdir, exist_ok=True)
-    csv_path = os.path.join(outdir, "m16-universe-406-avg-volume.csv")
+    csv_path = os.path.join(outdir, f"m16-universe-{len(uni)}-avg-volume.csv")
     with open(csv_path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
@@ -112,9 +114,10 @@ def main(argv):
 
     md = []
     A = md.append
-    A("# M16 scan universe — average daily volume (402 live names + 4 dormant)")
+    A(f"# M16 scan universe — average daily volume ({len(live)} live names + {len(dead)} dormant)")
     A("")
-    A(f"Every symbol the 30-Nov M16 scan carries: **{len(uni)} names** = 210 F&O + 196 non-F&O. "
+    A(f"Every symbol the 30-Nov M16 scan carries: **{len(uni)} names** = "
+      f"{len({s for s in uni if uni[s] == 'F&O'})} F&O + {len({s for s in uni if uni[s] == 'extra'})} non-F&O. "
       f"Daily volume is the sum of that symbol's 5-minute bars in `data/history/*.csv`, averaged over the "
       f"**last 20 sessions** ({sessions} sessions cached, 2026-09-01 → 2026-11-30). `₹cr/day` is that volume "
       "at the last close. The 60-day and median columns show whether the last month was typical.")
@@ -124,8 +127,10 @@ def main(argv):
     A("| | names | median 20-day volume | median ₹cr/day | under 100k/day | under ₹1cr/day |")
     A("|---|---|---|---|---|---|")
     for label, rs in (("all live", live),
-                      ("F&O (210)", [r for r in live if r["universe"] == "F&O"]),
-                      ("extra non-F&O (196)", [r for r in live if r["universe"] == "extra"])):
+                      (f"F&O ({len([r for r in rows if r['universe'] == 'F&O'])})",
+                       [r for r in live if r["universe"] == "F&O"]),
+                      (f"extra non-F&O ({len([r for r in rows if r['universe'] == 'extra'])})",
+                       [r for r in live if r["universe"] == "extra"])):
         A(f"| {label} | {len(rs)} | {st.median([r['v20'] for r in rs]):,.0f} | "
           f"{st.median([r['turnover'] for r in rs]):,.2f} | {n(rs, lambda r: r['v20'] < 100_000)} | "
           f"{n(rs, lambda r: r['turnover'] < 1)} |")
@@ -141,8 +146,8 @@ def main(argv):
     A("")
     if dead:
         A("**Dormant — no history file, never scanned:** " + ", ".join(r["symbol"] for r in dead) +
-          ". They are the four names the 30-Nov audit also reported as dormant; the scan silently skips them, "
-          "so 402 of the 406 are actually tradable.")
+          f". They are the four names the 30-Nov audit also reported as dormant; the scan skips them, "
+          f"so {len(live)} of the {len(rows)} are actually tradable.")
         A("")
     thin = [r for r in live if r["v20"] < 100_000]
     fno_thin = [r for r in thin if r["universe"] == "F&O"]
@@ -155,6 +160,26 @@ def main(argv):
       "trades near ₹30,000, and BLUEDART 9,913 shares for ₹4.6cr. Ranked by **₹ turnover**, only GENSOL "
       f"(₹0.08cr/day) is under ₹1cr, and only {len(cheap)} names are under ₹5cr/day: "
       f"{', '.join(r['symbol'] for r in cheap)}.")
+    A("")
+    extra_below = [r for r in live if r["universe"] == "extra" and r["last_close"] < 100]
+    fno_below = [r for r in live if r["universe"] == "F&O" and r["last_close"] < 100]
+    A("## Rs 100 price floor")
+    A("")
+    A("The extra universe only keeps names trading above **Rs 100**: on 30-Nov 11 fell under it and "
+      "were removed from `m16_extra_universe.csv` (EASEMYTRIP 6.04, GENSOL 9.34, IRB 17.13, TRIDENT 23.71, "
+      "OLAELEC 31.80, EQUITASBNK 52.27, SJVN 54.37, UJJIVANSFB 56.29, ZEEL 67.19, GEOJITFSL 77.37, "
+      "BAJAJHFL 80.06), taking the universe from 406 to 395. F&O names are never filtered: the 210 are "
+      "contract-driven.")
+    A("")
+    if extra_below:
+        A(f"**{len(extra_below)} extra name(s) are now under Rs 100 and must be dropped:** " +
+          ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(extra_below, key=lambda r: r['last_close'])) + ".")
+    else:
+        A(f"No extra name is under the floor — all {len([r for r in live if r['universe'] == 'extra'])} live extras "
+          "close above Rs 100.")
+    A("")
+    A(f"{len(fno_below)} F&O names do trade under Rs 100 and stay, because their membership is the contract, not "
+      "the price: " + ", ".join(f"{r['symbol']} {r['last_close']:,.2f}" for r in sorted(fno_below, key=lambda r: r['last_close'])) + ".")
     A("")
     A("## What the scan actually traded on 30-Nov")
     A("")
@@ -170,7 +195,7 @@ def main(argv):
     A("So liquidity did not drive the day's results — the thin-name trades were not the losers, and the one "
       "genuinely odd fill (HONAUT, 4,284 shares a day) still closed +0.27%.")
     A("")
-    A("## All 406, by 20-day average volume")
+    A(f"## All {len(rows)}, by 20-day average volume")
     A("")
     A("| # | symbol | universe | avg vol (20d) | ₹cr/day | avg vol (60d) | median day | last close | tier |")
     A("|---|---|---|---|---|---|---|---|---|")
@@ -185,7 +210,7 @@ def main(argv):
       "**avg vol (60d)** = the same over the whole cached window; **median day** = typical session, ignores the "
       "few expiry-day spikes; **₹cr/day** = 20-day volume × last close. Full numbers, plus the last session's "
       "own volume, are in `m16-universe-406-avg-volume.csv`.")
-    path = os.path.join(outdir, "m16-universe-406-avg-volume.md")
+    path = os.path.join(outdir, f"m16-universe-{len(uni)}-avg-volume.md")
     open(path, "w").write("\n".join(md) + "\n")
     print(f"wrote {csv_path} and {path} ({len(rows)} names, {len(dead)} dormant)")
 

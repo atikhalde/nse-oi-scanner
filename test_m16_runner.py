@@ -608,8 +608,10 @@ class BootstrapTests(unittest.TestCase):
         mapped = [r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())]
         self.assertEqual(len(syms), len(set(syms)))              # no duplicates
         self.assertEqual(syms[:len(fno)], fno)                   # F&O first, in file order
-        self.assertEqual(set(syms), set(mapped))                 # 406 = 210 F&O + 196
-        self.assertEqual(len(syms), 406)
+        extras = {s for s, _ in R.extra_universe()}
+        self.assertEqual(set(syms), set(mapped))                 # 210 F&O + every mapped name
+        self.assertEqual(len(syms), len(fno) + len(extras))      # 395 today
+        self.assertEqual(len(syms), len(set(mapped)))
         self.assertTrue({s for s, _ in R.extra_universe()} <= set(syms))
 
     def test_bootstrap_retries_yahoo_once_before_giving_up(self):
@@ -630,12 +632,12 @@ class BootstrapTests(unittest.TestCase):
         mapped = {r['symbol']: r['sector'] for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())}
         self.assertEqual(mapped.get('APLLTD'), 'PHA')            # Alembic Pharmaceuticals
         self.assertEqual(mapped.get('BSOFT'), 'IT')              # Birlasoft
-        self.assertEqual(mapped.get('GEOJITFSL'), 'CAPMKTS')     # Geojit Financial
-        for stale in ('ALEMBICPHARMA', 'BIRLASOFT', 'GEOJIT'):
-            self.assertNotIn(stale, mapped)
+        for stale in ('ALEMBICPHARMA', 'BIRLASOFT', 'GEOJIT', 'GEOJITFSL'):
+            self.assertNotIn(stale, mapped)          # GEOJITFSL left with the Rs 100 floor
         extras = {s for s, _ in R.extra_universe()}
-        self.assertTrue({'APLLTD', 'BSOFT', 'GEOJITFSL'} <= extras)
-        self.assertEqual(len(mapped), 406)
+        self.assertTrue({'APLLTD', 'BSOFT'} <= extras)
+        fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
+        self.assertEqual(len(mapped), len(fno) + len(extras))
 
 
 class BasketMembershipTests(unittest.TestCase):
@@ -667,7 +669,10 @@ class BasketMembershipTests(unittest.TestCase):
     def test_every_extra_name_is_mapped_to_the_sector_it_declares(self):
         mapped = {r['symbol']: r['sector'] for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())}
         extras = R.extra_universe()
-        self.assertEqual(len(extras), 196)
+        self.assertEqual(len(extras), len({s for s, _ in extras}))          # no duplicates
+        fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
+        self.assertEqual({s for s, _ in extras} & fno, set())               # never an F&O name
+        self.assertGreaterEqual(len(extras), 150)                           # 185 today
         mismatched = [(s, k, mapped.get(s)) for s, k in extras if mapped.get(s) != k]
         self.assertEqual(mismatched, [])
         self.assertEqual(R.shared.SECTOR_OF.get('THERMAX'), 'CAPGOODS')
@@ -678,9 +683,9 @@ class BasketMembershipTests(unittest.TestCase):
         rows = [r for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())]
         syms = [r['symbol'] for r in rows]
         self.assertEqual(len(syms), len(set(syms)))          # one home sector each
-        self.assertEqual(len(rows), 406)
-        self.assertEqual(syms.count('BEML'), 1)              # the one deliberate dupe
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
+        self.assertEqual(len(rows), len(fno) + len(R.extra_universe()))   # 395 today
+        self.assertEqual(syms.count('BEML'), 1)              # the one deliberate dupe
         self.assertEqual(fno | {s for s, _ in R.extra_universe()}, set(syms))
 
     def test_synthetic_baskets_are_weighted_by_fno_constituents_only(self):
@@ -707,7 +712,7 @@ class BasketMembershipTests(unittest.TestCase):
     def test_media_is_an_index_sector_so_its_new_members_get_a_real_board(self):
         self.assertEqual(R.shared.FM.OFFICIAL_TICKERS.get('MEDIA'), '^CNXMEDIA')
         self.assertEqual(sorted(R.shared.SEC_STOCKS['MEDIA']),
-                         ['NAZARA', 'PVRINOX', 'SAREGAMA', 'SUNTV', 'ZEEL'])
+                         ['NAZARA', 'PVRINOX', 'SAREGAMA', 'SUNTV'])   # ZEEL left: Rs 67
         self.assertNotIn('MEDIA', R.shared.MEMBERS)     # score = published index
 
     def test_m6_never_fetches_a_basket_name_it_cannot_enter(self):
@@ -756,10 +761,22 @@ class ExtraUniverseTests(unittest.TestCase):
                          'MET', 'PHA', 'REALTY', 'TEXTILE'} <= sectors)
         self.assertGreaterEqual(len(sectors), 25)
 
+    def test_no_extra_name_trades_under_the_rs_100_price_floor(self):
+        """A sub-Rs-100 name is 3-5% noise per candle; the floor is a membership rule."""
+        under = []
+        for sym, _ in R.extra_universe():
+            path = R.ROOT / 'data' / 'history' / f'{sym}.csv'
+            if not path.exists():
+                continue                       # dormant: no history, cannot price it
+            close = [float(r['close']) for r in csv.DictReader(path.open())]
+            if close and close[-1] < 100:
+                under.append((sym, close[-1]))
+        self.assertEqual(under, [])
+
     def test_every_documented_sector_label_exists_in_the_sector_map(self):
         sectors = {r['sector'] for r in csv.DictReader((R.ROOT / 'fno_sector_map.csv').open())}
         labels = {sector for _, sector in R.extra_universe()}
-        self.assertEqual(labels - sectors, set())          # all 196 mapped
+        self.assertEqual(labels - sectors, set())          # every extra mapped
         self.assertTrue({'TEXTILE', 'MEDIA', 'SUGAR', 'SHIPPING'} <= sectors)
 
     def test_extra_without_history_is_dormant_and_fno_names_are_not(self):

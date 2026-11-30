@@ -223,7 +223,7 @@ def main(date):
     A("| group | entries | BUY/SELL | best: mean / median | last: mean / median | reached +0.5% | closed > 0 | touched −1% | held to close |")
     A("|---|---|---|---|---|---|---|---|---|")
     A(summary_row("F&O (210)", fno))
-    A(summary_row("non-F&O (196 extras)", extra))
+    A(summary_row("non-F&O (extra universe)", extra))
     A(summary_row("all", ents))
     A("")
     A("`held` = favourable ≥ 1% and close ≥ +0.5%.\n")
