@@ -18,7 +18,18 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: make an isolated test tree
+        run: |
+          # Some suites replay a full session (test_m6_runner writes state6.json,
+          # activity_M6_*.txt, learn/raw_*.csv and a paper-test workbook). Running
+          # them in the checkout used to reset the live state files; run them in a
+          # copy of HEAD so a test can never touch the repository's own data.
+          TEST_ROOT=$(mktemp -d)
+          git archive HEAD | tar -x -C "$TEST_ROOT"
+          cp -r data "$TEST_ROOT"/ 2>/dev/null || true
+          echo "TEST_ROOT=$TEST_ROOT" >> "$GITHUB_ENV"
       - name: unit tests (offline, no secrets needed)
+        working-directory: ${{ env.TEST_ROOT }}
         run: |
           for t in test_master_scanner.py test_trader.py test_telegram_bot.py \
                    test_fast_feed.py test_m15_runner.py test_m15_data_feed.py \
@@ -29,8 +40,12 @@ jobs:
             echo "=== $t"; python -u "$t" || exit 1
           done
       - name: scan universe is the locked 349
+        working-directory: ${{ env.TEST_ROOT }}
         run: python -u analysis/m16_verify_universe.py
       - name: M16 next-session readiness (diagnostic)
+        working-directory: ${{ env.TEST_ROOT }}
         continue-on-error: true
         run: python -u m16_runner.py --readiness-check | tee readiness.log || true
-      - run: python -u live_runner.py --test
+      - name: connectivity self test
+        working-directory: ${{ env.TEST_ROOT }}
+        run: python -u live_runner.py --test
