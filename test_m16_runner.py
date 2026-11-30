@@ -873,6 +873,64 @@ class LockedUniverseTests(unittest.TestCase):
         self.assertIn('exactly the locked 349', out.getvalue())
 
 
+class TradeTableTests(unittest.TestCase):
+    """`analysis/m16_trade_table.py` - the desk's day list, cut to the locked 349."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            'm16_trade_table', str(R.ROOT / 'analysis' / 'm16_trade_table.py'))
+        self.T = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.T)
+        self.fno, self.extras, _ = self.T.locked()
+
+    def test_the_universe_cut_is_210_plus_139(self):
+        self.assertEqual((len(self.fno), len(self.extras)), (210, 139))
+
+    def test_the_30nov_list_keeps_only_locked_names(self):
+        rows = self.T.load('2026-11-30')
+        universe = self.fno | self.extras
+        entries = [r for r in rows if r['is_entry']]
+        self.assertEqual(len(entries), 50)                       # what the live run fired
+        self.assertEqual(len([r for r in entries if r['symbol'] in universe]), 48)
+        out = {r['symbol'] for r in entries if r['symbol'] not in universe}
+        self.assertEqual(out, {'HONAUT', 'NATCOPHARM'})           # pruned after that session
+
+    def test_the_rendered_table_keeps_the_frozen_column_order(self):
+        md = self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras)
+        header = ('| symbol | grp | side | type | BOS level | entry | vs BOS | breakout | '
+                  'first alert (delay) | best | worst | close |')
+        self.assertIn(header, md)
+        self.assertEqual(md.count(header), 2)                    # one per group, never interleaved
+        self.assertIn('## F&O - 33 entries', md)
+        self.assertIn('## Non-F&O - 15 entries', md)
+
+    def test_the_pruned_names_are_shown_as_excluded_not_as_entries(self):
+        md = self.T.render('2026-11-30', self.T.load('2026-11-30'), self.fno, self.extras)
+        body, _, tail = md.partition('### Excluded')
+        self.assertNotIn('**HONAUT**', body)
+        self.assertNotIn('**NATCOPHARM**', body)
+        self.assertIn('**HONAUT**', tail)
+
+    def test_close_failed_rows_never_become_entries(self):
+        rows = self.T.load('2026-11-30')
+        failed = [r for r in rows if not r['is_entry']]
+        self.assertEqual(len(failed), 10)
+        md = self.T.render('2026-11-30', rows, self.fno, self.extras)
+        self.assertIn('10 CLOSE_FAILED risk updates', md)
+        for r in failed:
+            self.assertNotIn(f"**{r['symbol']}** | F&O | {r['side']}", md)
+
+    def test_vs_bos_is_signed_by_side(self):
+        rows = {r['symbol']: r for r in self.T.load('2026-11-30') if r['is_entry']}
+        buy = rows['MOTHERSON']                                  # BUY 165.46 over BOS 164.44
+        sell = rows['COFORGE']                                   # SELL 2005.10 under BOS 2008.00
+        self.assertGreater(buy['vs_bos'], 0)
+        self.assertGreater(sell['vs_bos'], 0)
+        self.assertAlmostEqual(buy['vs_bos'], (165.46 / 164.44 - 1) * 100, places=2)
+        self.assertAlmostEqual(sell['vs_bos'], (1 - 2005.10 / 2008.00) * 100, places=2)
+
+
 class ContinuationTests(unittest.TestCase):
     def test_manual_recovery_at_legacy_cap_preserves_state_and_automatic_cap(self):
         st = M.fresh_state(DAY)

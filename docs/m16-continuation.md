@@ -72,7 +72,10 @@ run, then `--apply`) and `analysis/m16_volume_report.py` for the table behind ea
 the quietest (HAPPSTMNDS 2.53%) and thinnest (CERA Rs 10.4cr/day) survivors, and exits
 non-zero if any of the four files drift apart or an extra slips under a floor.
 `test_m16_runner` pins the same numbers, so a change to the universe cannot land
-without touching the lock. It is a manual gate, not a step in `16_live_m16.yml` -
+without touching the lock. `python3 analysis/m16_trade_table.py <date>` renders the
+day's trade list (symbol, grp, side, type, BOS level, entry, vs BOS, breakout, first
+alert with delay, best, worst, close) already cut to the 349, with anything the lock
+dropped shown separately as excluded. It is a manual gate, not a step in `16_live_m16.yml` -
 a drift must never stop an alert.
 Losing the 57 removed no basket (13 remain, the smallest with 2 members) and left
 31 sector labels; BANK (KARURVYSYA) and SHIPPING (SCI) are single-name labels.
