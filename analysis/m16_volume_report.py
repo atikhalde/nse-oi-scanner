@@ -85,17 +85,19 @@ def main(argv):
                          tier=tier(v20)))
     rows.sort(key=lambda r: (-(r["v20"] or -1), r["symbol"]))
 
-    cols = ["rank", "symbol", "universe", "avg_vol_20d", "avg_vol_5d", "avg_vol_60d", "median_daily",
+    cols = ["rank", "rank_in_group", "symbol", "universe", "avg_vol_20d", "avg_vol_5d", "avg_vol_60d", "median_daily",
             "last_session_vol", "last_close", "turnover_cr_20d", "sessions", "zero_vol_days", "tier"]
     os.makedirs(outdir, exist_ok=True)
     csv_path = os.path.join(outdir, f"m16-universe-{len(uni)}-avg-volume.csv")
     with open(csv_path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
-        live_rank = 0
+        live_rank, seen = 0, {"F&O": 0, "extra": 0}
         for r in rows:
             live_rank += 1
-            w.writerow({"rank": live_rank, "symbol": r["symbol"], "universe": r["universe"],
+            seen[r["universe"]] = seen.get(r["universe"], 0) + 1
+            w.writerow({"rank": live_rank, "rank_in_group": seen[r["universe"]],
+                        "symbol": r["symbol"], "universe": r["universe"],
                         "avg_vol_20d": round(r["v20"]) if r["v20"] else "",
                         "avg_vol_5d": round(r["v5"]) if r["v5"] else "",
                         "avg_vol_60d": round(r["v60"]) if r["v60"] else "",
@@ -195,21 +197,29 @@ def main(argv):
     A("So liquidity did not drive the day's results — the thin-name trades were not the losers, and the one "
       "genuinely odd fill (HONAUT, 4,284 shares a day) still closed +0.27%.")
     A("")
-    A(f"## All {len(rows)}, by 20-day average volume")
-    A("")
-    A("| # | symbol | universe | avg vol (20d) | ₹cr/day | avg vol (60d) | median day | last close | tier |")
-    A("|---|---|---|---|---|---|---|---|---|")
-    for i, r in enumerate(rows, 1):
-        if r["v20"]:
-            A(f"| {i} | **{r['symbol']}** | {r['universe']} | {r['v20']:,.0f} | {r['turnover']:,.2f} | "
-              f"{r['v60']:,.0f} | {r['median']:,.0f} | {r['last_close']:,.2f} | {r['tier']} |")
-        else:
-            A(f"| {i} | **{r['symbol']}** | {r['universe']} | — | — | — | — | — | dormant (no data) |")
-    A("")
+    for group, title, note in (
+            ("F&O", "F&O — the 210 contract names",
+             "Membership is the contract, so this list is fixed by NSE and never filtered on price."),
+            ("extra", "Extra non-F&O — the 185 scan-only names",
+             "Everything here has no F&O contract, trades above Rs 100, and is scanned for stock alerts only.")):
+        rs = [r for r in rows if r["universe"] == group]
+        A(f"## {title} ({len(rs)})")
+        A("")
+        A(note)
+        A("")
+        A("| # | symbol | last close | avg vol (20d) | ₹cr/day | avg vol (60d) | median day | tier |")
+        A("|---|---|---|---|---|---|---|---|")
+        for i, r in enumerate(rs, 1):
+            if r["v20"]:
+                A(f"| {i} | **{r['symbol']}** | {r['last_close']:,.2f} | {r['v20']:,.0f} | {r['turnover']:,.2f} | "
+                  f"{r['v60']:,.0f} | {r['median']:,.0f} | {r['tier']} |")
+            else:
+                A(f"| {i} | **{r['symbol']}** | — | — | — | — | — | dormant (no data) |")
+        A("")
     A("Legend: **avg vol (20d)** = mean shares traded per session over the last 20 sessions; "
       "**avg vol (60d)** = the same over the whole cached window; **median day** = typical session, ignores the "
-      "few expiry-day spikes; **₹cr/day** = 20-day volume × last close. Full numbers, plus the last session's "
-      "own volume, are in `m16-universe-406-avg-volume.csv`.")
+      "few expiry-day spikes; **₹cr/day** = 20-day volume × last close. Full numbers, both rankings and the last "
+      "session's own volume are in the companion CSV (`rank` overall, `rank_in_group` inside F&O or extra).")
     path = os.path.join(outdir, f"m16-universe-{len(uni)}-avg-volume.md")
     open(path, "w").write("\n".join(md) + "\n")
     print(f"wrote {csv_path} and {path} ({len(rows)} names, {len(dead)} dormant)")
