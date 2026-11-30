@@ -68,11 +68,12 @@ def confirm_cell(r):
 
 
 def table(rs):
-    out = ["| # | BOS set | breakout window | symbol | side | BOS level | first alert (delay) | confirmed | best after | worst after | last (15:1x) | read |",
-           "|---|---------|-----------------|--------|------|-----------|---------------------|-----------|-----------|------------|--------------|------|"]
+    out = ["| # | BOS set | breakout window | symbol | side | breakout type | BOS level | first alert (delay) | confirmed | best after | worst after | last (15:1x) | read |",
+           "|---|---------|-----------------|--------|------|---------------|-----------|---------------------|-----------|-----------|------------|--------------|------|"]
     for i, r in enumerate(sorted(rs, key=lambda r: (r["bar"], r["symbol"])), 1):
-        out.append("| {} | {} | {}–{} | **{}** | {} | {} | {} | {} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
-            i, r["bos_set_at"] or "—", r["bar"], r["bar_end"], r["symbol"], r["side"],
+        kind = r["breakout_type"] + (" + intrabar RB" if r["intrabar"] == "1" else "")
+        out.append("| {} | {} | {}–{} | **{}** | {} | {} | {} | {} | {} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
+            i, r["bos_set_at"] or "—", r["bar"], r["bar_end"], r["symbol"], r["side"], kind,
             f"{r['bos']:,.2f}" if r["bos"] else "—", alert_cell(r), confirm_cell(r),
             r["best"], r["worst"], r["last"], r["label"]))
     return "\n".join(out)
@@ -116,11 +117,12 @@ def day_facts(audit_path):
 def flat_list(ents, date):
     """One scannable sheet per day: all entries by favourable move, by close, and split."""
     def rows(order, sort_key):
-        out = ["| # | symbol | grp | side | BOS set | breakout | first alert (delay) | entry px | best | worst | close | read |",
-               "|---|--------|-----|------|---------|----------|---------------------|----------|------|-------|-------|------|"]
+        out = ["| # | symbol | grp | side | breakout type | BOS set | breakout | first alert (delay) | entry px | best | worst | close | read |",
+               "|---|--------|-----|------|---------------|---------|----------|---------------------|----------|------|-------|-------|------|"]
         for i, r in enumerate(sorted(ents, key=sort_key), 1):
-            out.append("| {} | **{}** | {} | {} | {} | {}–{} | {} | {:,.2f} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
-                i, r["symbol"], "F" if r["group"] == "F&O" else "N", r["side"], r["bos_set_at"] or "—",
+            kind = r["breakout_type"] + (" +RB" if r["intrabar"] == "1" else "")
+            out.append("| {} | **{}** | {} | {} | {} | {} | {}–{} | {} | {:,.2f} | {:+.2f}% | {:+.2f}% | {:+.2f}% | {} |".format(
+                i, r["symbol"], "F" if r["group"] == "F&O" else "N", r["side"], kind, r["bos_set_at"] or "—",
                 r["bar"], r["bar_end"], alert_cell(r), r["price"],
                 r["best"], r["worst"], r["last"], r["label"]))
         return "\n".join(out)
@@ -229,6 +231,26 @@ def main(date):
         A(f"| {label} | {n(rs, lambda r: r['label']=='held')} | {n(rs, lambda r: r['label']=='gave back')} | "
           f"{n(rs, lambda r: r['label']=='mixed')} | {n(rs, lambda r: r['label']=='no follow-through')} | "
           f"{n(rs, lambda r: r['label']=='bled')} |")
+    A("\n### By breakout type\n")
+    A("`direct BOS` = the final indicator label itself landed on a qualifying BOS close. "
+      "`BOS close confirmed` = a pulled-back setup broke its frozen BOS and closed beyond it — every one of these "
+      "first printed a provisional `RUNNING_BREAK` inside the candle (`+RB`). "
+      "`BOS close-only` = no intrabar cross was seen, the entry exists only at the close.\n")
+    A("| breakout type | entries | F&O / non-F&O | best median | worst median | close median | close mean | held |")
+    A("|---|---|---|---|---|---|---|---|")
+    for t in ("direct BOS", "BOS close confirmed", "BOS close-only"):
+        rs = [r for r in ents if r["breakout_type"] == t]
+        if not rs:
+            continue
+        A(f"| {t} | {len(rs)} | {n(rs, lambda r: r['group']=='F&O')}/{n(rs, lambda r: r['group']!='F&O')} | "
+          f"{med(rs,'best'):+.2f}% | {med(rs,'worst'):+.2f}% | {med(rs,'last'):+.2f}% | {mean(rs,'last'):+.2f}% | "
+          f"{n(rs, lambda r: r['best']>=1 and r['last']>=0.5)}/{len(rs)} |")
+    A(f"\nAll {n(ents, lambda r: r['intrabar']=='1')} `BOS close confirmed` entries had a provisional intrabar alert "
+      f"first; the {len([r for r in ents if r['breakout_type'] in ('direct BOS','BOS close-only')])} direct-BOS and "
+      "close-only entries never did — they were emitted after their candle closed "
+      f"({n(ents, lambda r: r['breakout_type']=='direct BOS' and r['late'])} of the "
+      f"{n(ents, lambda r: r['breakout_type']=='direct BOS')} direct-BOS alerts were the DELAYED kind).\n")
+
     A("\n### By side and by time of day\n")
     A("| slice | n | best median | last median | last mean |")
     A("|---|---|---|---|---|")
