@@ -822,6 +822,57 @@ class ExtraUniverseTests(unittest.TestCase):
         self.assertIn('sector unverified', line)
 
 
+class LockedUniverseTests(unittest.TestCase):
+    """The scan universe is frozen at 349 = 210 F&O + 139 extras (30-Nov-2026)."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            'm16_verify_universe', str(R.ROOT / 'analysis' / 'm16_verify_universe.py'))
+        self.V = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.V)
+        self.V._STATS.clear()
+
+    def test_the_locked_numbers_are_349_210_139(self):
+        self.assertEqual(self.V.LOCKED_FNO, 210)
+        self.assertEqual(self.V.LOCKED_EXTRAS, 139)
+        self.assertEqual(self.V.LOCKED_TOTAL, 349)
+
+    def test_the_files_hold_exactly_the_locked_universe(self):
+        self.assertEqual(len(self.V.fno_symbols()), 210)
+        self.assertEqual(len(self.V.extra_rows()), 139)
+        self.assertEqual(len(self.V.sector_map()), 349)
+
+    def test_the_verifier_reports_no_drift(self):
+        problems, facts = self.V.check()
+        self.assertEqual(problems, [])
+        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (210, 139, 349))
+
+    def test_the_locked_universe_covers_31_sectors(self):
+        self.assertEqual(self.V.check()[1]['extra_sectors'], 31)
+
+    def test_the_verifier_catches_a_wrong_lock(self):
+        with patch.object(self.V, 'LOCKED_EXTRAS', 140):
+            problems, _ = self.V.check()
+        self.assertTrue(any('locked at 140' in p for p in problems), problems)
+
+    def test_the_verifier_catches_a_dropped_name(self):
+        rows = self.V.extra_rows()
+        with patch.object(self.V, 'extra_rows', lambda: rows[1:]):
+            problems, _ = self.V.check()
+        self.assertTrue(any('extra universe' in p or 'sector map' in p for p in problems), problems)
+
+    def test_the_verifier_catches_a_floor_breach(self):
+        with patch.object(self.V, 'MIN_RANGE_PCT', 6.0):
+            problems, _ = self.V.check()
+        self.assertTrue(any('no longer clear the floors' in p for p in problems), problems)
+
+    def test_the_verifier_exits_zero_on_the_locked_universe(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.V.main([]), 0)
+        self.assertIn('exactly the locked 349', out.getvalue())
+
+
 class ContinuationTests(unittest.TestCase):
     def test_manual_recovery_at_legacy_cap_preserves_state_and_automatic_cap(self):
         st = M.fresh_state(DAY)

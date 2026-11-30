@@ -31,7 +31,9 @@
 # 4. HISTORY: a name needs committed history to seed at all, so the 4 names with
 #    none were also dropped (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM).
 #
-# 196 -> 151 (price/liquidity/history) -> 139 names + 210 F&O = 349 on 30-Nov.
+# LOCKED 30-Nov: 139 names + 210 F&O = 349 scanned symbols. 196 -> 151 (price,
+# liquidity, history) -> 139 (2.5% day range). Check the lock with
+# `python3 analysis/m16_verify_universe.py`.
 # The F&O 210 stay contract-driven and are never pruned: 81 of them would fail the
 # 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77% ...).
 # Re-run analysis/m16_prune_intraday.py (dry run, then --apply) to re-check, and

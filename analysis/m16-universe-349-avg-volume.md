@@ -44,7 +44,7 @@ Every check reads as zero now: 0 extras under Rs 100, 0 under Rs 10cr, 0 under a
 |---|---|
 | entries | 50 |
 | median ₹cr/day of those 50 | ₹179cr |
-| entries in names under 100k shares/day | 2 — HONAUT (4,284/day, ₹12.8cr) and ABBOTINDIA (10,213/day, ₹28cr) |
+| entries in names under 100k shares/day | 2 — HONAUT (4,284/day, ₹12.8cr, since pruned) and ABBOTINDIA (10,213/day, ₹28cr) |
 | entries under ₹25cr/day turnover | 3 — HONAUT ₹12.8cr, NEWGEN ₹21.4cr, ARVIND ₹22.3cr |
 | close median, names ≥₹100cr/day (39) | −0.15% |
 | close median, names <₹100cr/day (11) | +0.03% |

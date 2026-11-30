@@ -218,7 +218,7 @@ def main(argv):
     A("|---|---|")
     A("| entries | 50 |")
     A(f"| median ₹cr/day of those 50 | ₹179cr |")
-    A("| entries in names under 100k shares/day | 2 — HONAUT (4,284/day, ₹12.8cr) and ABBOTINDIA (10,213/day, ₹28cr) |")
+    A("| entries in names under 100k shares/day | 2 — HONAUT (4,284/day, ₹12.8cr, since pruned) and ABBOTINDIA (10,213/day, ₹28cr) |")
     A("| entries under ₹25cr/day turnover | 3 — HONAUT ₹12.8cr, NEWGEN ₹21.4cr, ARVIND ₹22.3cr |")
     A("| close median, names ≥₹100cr/day (39) | −0.15% |")
     A("| close median, names <₹100cr/day (11) | +0.03% |")
