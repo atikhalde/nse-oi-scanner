@@ -140,7 +140,97 @@
    "nbars": 73
   },
   "COFORGE": {
-   "nbars": 5
+   "nbars": 74
+  },
+  "COLPAL": {
+   "nbars": 74
+  },
+  "CONCOR": {
+   "nbars": 74
+  },
+  "CROMPTON": {
+   "nbars": 74
+  },
+  "CUMMINSIND": {
+   "nbars": 74
+  },
+  "DABUR": {
+   "nbars": 74
+  },
+  "DALBHARAT": {
+   "nbars": 76
+  },
+  "DELHIVERY": {
+   "nbars": 74
+  },
+  "DIVISLAB": {
+   "nbars": 74
+  },
+  "DIXON": {
+   "nbars": 74
+  },
+  "DLF": {
+   "nbars": 74
+  },
+  "DMART": {
+   "nbars": 74
+  },
+  "DRREDDY": {
+   "nbars": 73
+  },
+  "EICHERMOT": {
+   "nbars": 73
+  },
+  "ETERNAL": {
+   "nbars": 74
+  },
+  "EXIDEIND": {
+   "nbars": 76
+  },
+  "FEDERALBNK": {
+   "nbars": 74
+  },
+  "FORCEMOT": {
+   "nbars": 74
+  },
+  "FORTIS": {
+   "nbars": 74
+  },
+  "GAIL": {
+   "nbars": 74
+  },
+  "GLENMARK": {
+   "nbars": 74
+  },
+  "GMRAIRPORT": {
+   "nbars": 74
+  },
+  "GODFRYPHLP": {
+   "nbars": 74
+  },
+  "GODREJCP": {
+   "nbars": 74
+  },
+  "GODREJPROP": {
+   "nbars": 74
+  },
+  "GRASIM": {
+   "nbars": 74
+  },
+  "GVT&D": {
+   "nbars": 74
+  },
+  "HAL": {
+   "nbars": 74
+  },
+  "HAVELLS": {
+   "nbars": 74
+  },
+  "HCLTECH": {
+   "nbars": 74
+  },
+  "HDFCAMC": {
+   "nbars": 16
   }
  },
  "trades": {
@@ -225,7 +315,7 @@
     {
      "key": "ENTRY",
      "time": "10:20",
-     "price": 415.20001220703125
+     "price": 415.2
     },
     {
      "key": "TRAIL_ON",
@@ -278,6 +368,54 @@
     {
      "key": "ENTRY",
      "time": "09:40",
+     "price": 2010.2
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "15:25",
+     "price": 2099.89990234375
+    }
+   ],
+   "gate_rank": 6
+  },
+  "COFORGE#2": {
+   "symbol": "COFORGE",
+   "side": "SELL",
+   "time": "09:40",
+   "signal": "SELL-EX3",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 2010.2,
+   "sl": 2099.62,
+   "sl_anchor": "session-extreme*",
+   "risk_pts": 89.42,
+   "risk_pct": 4.448,
+   "risk_rs": 894.0,
+   "qty": 10,
+   "qty_full": 24,
+   "qty_capped": true,
+   "capital": 20102.0,
+   "tp1": -6842.36,
+   "tp2": -6842.36,
+   "trail_armed": false,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "SL 15:25",
+     10,
+     2099.89990234375,
+     "15:25"
+    ]
+   ],
+   "exit_text": "100% SL 15:25",
+   "leg2_time": "15:25",
+   "pnl": -897.0,
+   "r_total": -1.0,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "09:40",
      "price": 2010.199951171875
     },
     {
@@ -287,12 +425,173 @@
     }
    ],
    "gate_rank": 6
+  },
+  "GMRAIRPORT": {
+   "symbol": "GMRAIRPORT",
+   "side": "SELL",
+   "time": "10:10",
+   "signal": "SELL-EX8",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 99.17,
+   "sl": 100.54,
+   "sl_anchor": "pivot",
+   "risk_pts": 1.37,
+   "risk_pct": 1.382,
+   "risk_rs": 691.0,
+   "qty": 504,
+   "qty_full": 504,
+   "qty_capped": false,
+   "capital": 49982.0,
+   "tp1": -36.47,
+   "tp2": -36.47,
+   "trail_armed": false,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "SL 12:45",
+     504,
+     100.54010064239502,
+     "12:45"
+    ]
+   ],
+   "exit_text": "100% SL 12:45",
+   "leg2_time": "12:45",
+   "pnl": -691.0,
+   "r_total": -1.0,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "10:10",
+     "price": 99.16999816894531
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "12:45",
+     "price": 100.54010064239502
+    }
+   ],
+   "gate_rank": 29
+  },
+  "HAL": {
+   "symbol": "HAL",
+   "side": "BUY",
+   "time": "10:20",
+   "signal": "BUY-EX",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 5192.0,
+   "sl": 5123.77,
+   "sl_anchor": "pivot",
+   "risk_pts": 68.23,
+   "risk_pct": 1.314,
+   "risk_rs": 614.0,
+   "qty": 9,
+   "qty_full": 9,
+   "qty_capped": false,
+   "capital": 46728.0,
+   "tp1": 11946.29,
+   "tp2": 11946.29,
+   "trail_armed": true,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "trail 12:45",
+     9,
+     5272.345222363281,
+     "12:45"
+    ]
+   ],
+   "exit_text": "100% trail 12:45",
+   "leg2_time": "12:45",
+   "pnl": 723.0,
+   "r_total": 1.18,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "10:20",
+     "price": 5192.0
+    },
+    {
+     "key": "TRAIL_ON",
+     "time": "11:50",
+     "price": 5264.89990234375
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "12:45",
+     "price": 5272.345222363281
+    }
+   ],
+   "gate_rank": 14
+  },
+  "HDFCAMC": {
+   "symbol": "HDFCAMC",
+   "side": "SELL",
+   "time": "10:35",
+   "signal": "NORMAL SELL",
+   "setup": "BREAKOUT",
+   "sl_mode": "structure",
+   "entry": 2694.1,
+   "sl": 2702.44,
+   "sl_anchor": "pivot",
+   "risk_pts": 8.34,
+   "risk_pct": 0.31,
+   "risk_rs": 150.0,
+   "qty": 18,
+   "qty_full": 18,
+   "qty_capped": false,
+   "capital": 48494.0,
+   "tp1": 1868.42,
+   "tp2": 1868.42,
+   "trail_armed": true,
+   "trail_style": "structure swings",
+   "legs": [
+    [
+     "trail 12:35",
+     18,
+     2663.5326,
+     "12:35"
+    ]
+   ],
+   "exit_text": "100% trail 12:35",
+   "leg2_time": "12:35",
+   "pnl": 550.0,
+   "r_total": 3.67,
+   "closed": true,
+   "events": [
+    {
+     "key": "ENTRY",
+     "time": "10:35",
+     "price": 2694.10009765625
+    },
+    {
+     "key": "TRAIL_ON",
+     "time": "10:50",
+     "price": 2684.60009765625
+    },
+    {
+     "key": "EXIT_SL",
+     "time": "12:35",
+     "price": 2663.5326
+    }
+   ],
+   "gate_rank": 11
   }
  },
  "alerts": [
   "APOLLOHOSP:ENTRY",
   "BEL:ENTRY",
-  "COFORGE:ENTRY"
+  "COFORGE:ENTRY",
+  "BEL:TRAIL_ON",
+  "BEL:EXIT_SL",
+  "COFORGE:EXIT_SL",
+  "COFORGE#2:ENTRY",
+  "GMRAIRPORT:ENTRY",
+  "HAL:ENTRY",
+  "HDFCAMC:ENTRY"
  ],
  "gate": {
   "status": "OK",
@@ -839,6 +1138,195 @@
    "entry": 2030.7,
    "rank": 6,
    "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "COLPAL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 1801.8,
+   "rank": 193,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "CONCOR",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:35",
+   "entry": 425.05,
+   "rank": 76,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "CROMPTON",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:20",
+   "entry": 210.9,
+   "rank": 96,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "CUMMINSIND",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:40",
+   "entry": 4242.7,
+   "rank": 183,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "DABUR",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:20",
+   "entry": 410.65,
+   "rank": 61,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "DIVISLAB",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:40",
+   "entry": 11514.0,
+   "rank": 189,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "DLF",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 810.85,
+   "rank": 84,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "DLF",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:40",
+   "entry": 815.3,
+   "rank": 84,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "DMART",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 3566.4,
+   "rank": 98,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "DMART",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "time": "09:35",
+   "entry": 3585.9,
+   "rank": 98,
+   "why": "EX1/EX2 before 09:45 blocked \u2014 razor-edge class (B2)"
+  },
+  {
+   "symbol": "DRREDDY",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:30",
+   "entry": 1383.6,
+   "rank": 39,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "FORCEMOT",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 21101.0,
+   "rank": 10,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "FORCEMOT",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "time": "09:35",
+   "entry": 21197.0,
+   "rank": 10,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
+  },
+  {
+   "symbol": "FORTIS",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:30",
+   "entry": 831.05,
+   "rank": 147,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "GAIL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 186.05,
+   "rank": 46,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "GLENMARK",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:25",
+   "entry": 2820.8,
+   "rank": 100,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "GODREJPROP",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 1980.9,
+   "rank": 57,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "GRASIM",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:25",
+   "entry": 3164.1,
+   "rank": 123,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "HAL",
+   "side": "BUY",
+   "signal": "ENTRY BUY",
+   "time": "09:20",
+   "entry": 5161.6,
+   "rank": 14,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "HAVELLS",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:20",
+   "entry": 1133.4,
+   "rank": 40,
+   "why": "scanner-table preview signal (90/290) \u2014 no TradingView chart label, blocked"
+  },
+  {
+   "symbol": "HAVELLS",
+   "side": "BUY",
+   "signal": "BUY-EX9",
+   "time": "11:00",
+   "entry": 1147.0,
+   "rank": 40,
+   "why": "weak EX variant (EX9+) blocked \u2014 B2 quality filter"
   }
  ],
  "ghosts": [
@@ -941,6 +1429,46 @@
    "entry": 1801.8,
    "rank": 199,
    "grp": "R"
+  },
+  {
+   "symbol": "CONCOR",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:35",
+   "entry": 425.05,
+   "rank": 76,
+   "grp": "R"
+  },
+  {
+   "symbol": "DRREDDY",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:30",
+   "entry": 1383.6,
+   "rank": 39,
+   "grp": "R"
+  },
+  {
+   "symbol": "FORCEMOT",
+   "side": "BUY",
+   "signal": "BUY-EX17",
+   "code": 102,
+   "time": "09:35",
+   "entry": 21197.0,
+   "rank": 10,
+   "grp": "R"
+  },
+  {
+   "symbol": "HAVELLS",
+   "side": "BUY",
+   "signal": "BUY-EX9",
+   "code": 108,
+   "time": "11:00",
+   "entry": 1147.0,
+   "rank": 40,
+   "grp": "EX9"
   }
  ]
 }
