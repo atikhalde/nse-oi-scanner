@@ -30,6 +30,39 @@ MAX_LAG = 30
 # Discovery rotation: the universe is fetched in this many rotating slices so a
 # single bucket no longer fires one full-universe wave at the provider.
 DEFAULT_DISCOVERY_SLICES = 3
+# A live setup is re-read once right after each candle closes. Without this a
+# tracked symbol only got fresh bars when its discovery slice came round (every
+# 3 candles), so a CLOSE_CONFIRMED/DIRECT_BOS alert landed up to 15 min after
+# the candle it described: DMART +11.5m, ARVIND +11.3m, TORNTPHARM +6.9m on
+# 30-Nov. The sweep is one request per live setup per candle (~0.2/s).
+SWEEP_MIN_AGE_DEFAULT = 2.0     # seconds after the candle boundary
+SWEEP_MAX_AGE_DEFAULT = 120.0   # give up after two minutes; slices cover the rest
+FAST_POLL_SECONDS_DEFAULT = 3.0  # armed/intrabar re-read; 1s was pure 429 fuel
+
+def sweep_window():
+    """(min_age, max_age) seconds after a candle close for the post-close sweep."""
+    lo = max(0., float(os.getenv("M16_SWEEP_MIN_AGE_SECONDS", str(SWEEP_MIN_AGE_DEFAULT))))
+    hi = max(lo + 1., float(os.getenv("M16_SWEEP_MAX_AGE_SECONDS", str(SWEEP_MAX_AGE_DEFAULT))))
+    return lo, hi
+
+
+def fast_poll_seconds():
+    """Minimum gap between two live reads of an armed/intrabar name."""
+    return max(.5, float(os.getenv("M16_FAST_POLL_SECONDS", str(FAST_POLL_SECONDS_DEFAULT))))
+
+
+def sector_gap_seconds(advisory=None):
+    """Minimum gap between sector-board refreshes.
+
+    Advisory mode has nothing to wait for, and a refresh re-reads ~21 index
+    series plus up to 60 basket equities. Refreshing it every 2.5 s was the
+    biggest request source on 26-Nov: 1742 of 2001 diagnostics were HTTP 429,
+    128 of 210 symbols lost their feed and 13 automatic restarts followed -
+    every cooldown of which also stalled the alerts that were waiting on it.
+    """
+    advisory = model.advisory() if advisory is None else advisory
+    default = "30" if advisory else "2.5"
+    return max(2.5, float(os.getenv("M16_SECTOR_REFRESH_SECONDS", default)))
 
 
 def sector_mode():
@@ -1118,6 +1151,30 @@ def discovery_slice(symbols, bucket, slices=DEFAULT_DISCOVERY_SLICES):
     return {sym for i, sym in enumerate(ordered) if i % slices == step % slices}
 
 
+def candle_sweep(setups, now, close_age, swept, window=None):
+    """Symbols due one post-close read, and the candle they are due for.
+
+    Every tracked setup is re-read exactly once per candle: live phases first
+    (they can still become entries), terminal ones for the full-day audit. That
+    replaces "one read every 5 s while my cache looks stale", which kept ~150
+    symbols eligible every 5 s and drowned the provider (1742 HTTP 429s on
+    26-Nov, 128 of 210 symbols with feed failures).
+
+    `swept` maps symbol -> the candle key it was already read on, so the same
+    symbol is never fetched twice for the same close however often the loop
+    runs. Terminal setups are returned separately so a caller can order them
+    behind the live ones.
+    """
+    lo, hi = window or sweep_window()
+    if not (lo <= close_age <= hi):
+        return set(), None, set()
+    key = (model.stamp(now) - pd.Timedelta(seconds=1)).floor("5min") - pd.Timedelta(minutes=5)
+    tracked = {s["symbol"] for s in setups.values() if s.get("symbol") and swept.get(s["symbol"]) != key}
+    live = {s["symbol"] for s in setups.values()
+            if s.get("symbol") and s.get("phase") not in model.TERMINAL and s["symbol"] in tracked}
+    return tracked, key, live
+
+
 def discovery_hold(now, bucket_age, has_close_board, gate_required=True, refresh_pending=False):
     """Bound how long a fresh bucket's board may hold back the discovery wave.
 
@@ -1189,6 +1246,9 @@ def live_session(st, cache, max_minutes, dry_run=False):
     # board until 11:25.
     provider_pause_until, provider_pause_since, provider_pause_streak = 0.0, None, 0
     discovery_slices = max(1, int(os.getenv("M16_DISCOVERY_SLICES", str(DEFAULT_DISCOVERY_SLICES))))
+    sector_gap = sector_gap_seconds()
+    fast_poll = fast_poll_seconds()
+    swept, sweep_waiting = {}, {}
     provider_pause_base = max(1., float(os.getenv("M16_PROVIDER_PAUSE_SECONDS", "10")))
     provider_pause_cap = max(provider_pause_base, float(os.getenv("M16_PROVIDER_MAX_PAUSE_SECONDS", "120")))
     provider_max_wait = max(60., float(os.getenv("M16_PROVIDER_MAX_WAIT_SECONDS", "1500")))
@@ -1293,7 +1353,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                                if sym in basket_members and not needs_discovery_refresh(item, target_bar)}
                 sector_future = (sector_pool.submit(m16_sector.refresh, now, sector_bars)
                                  if sector_bars else sector_pool.submit(m16_sector.refresh, now))
-                sector_retry = time.monotonic() + (2.5 if has_close_board else 2.0)
+                sector_retry = time.monotonic() + (sector_gap if has_close_board else 2.0)
             elif sector_future is None and not first_close_ready and st.get("sector_health", {}).get("phase") != "awaiting_first_close":
                 st["sector_health"] = dict(ok=True, active=False, phase="awaiting_first_close", at=now.isoformat())
             elif sector_future is None and not model.before(now, "12:35:00") and st.get("sector_health", {}).get("phase") != "post_cutoff":
@@ -1333,8 +1393,24 @@ def live_session(st, cache, max_minutes, dry_run=False):
             # Rally validation and EOD collection consume completed candles;
             # only armed/running setups need best-effort 1s quote monitoring.
             symbols |= fast
+            # Live setups get one prompt read per candle: this, not the 3-slice
+            # rotation, is what decides when a confirmation alert can fire.
+            sweep_due, sweep_key, sweep_live = candle_sweep(st["setups"], now, close_age, swept)
+            if time.monotonic() < provider_pause_until:
+                # A provider cooldown is not the moment to add requests; the
+                # sweep resumes on the next candle or when the pause lifts.
+                sweep_due, sweep_key, sweep_live = set(), None, set()
+            symbols |= sweep_due
             if first_close_ready:
-                symbols |= {sym for sym in audit_symbols if needs_audit_refresh(latest.get(sym), target, now)}
+                # Live setups are covered by the per-candle sweep; terminal ones
+                # only feed the full-day audit, so they get a slow (5-minute)
+                # retry instead of the old "every 5 s while stale" firehose.
+                settled = {s["symbol"] for s in st["setups"].values()
+                           if s.get("phase") in model.TERMINAL}
+                symbols |= {sym for sym in audit_symbols
+                            if sym in settled and sym not in sweep_due
+                            and needs_audit_refresh(latest.get(sym), target, now)
+                            and time.monotonic()-requested.get(sym, -1e10) >= 300.}
                 if model.before(now, "12:35:00"):
                     symbols |= {sym for sym in basket_members if needs_discovery_refresh(latest.get(sym), target)}
             # Recover missed morning discovery even after the seed cutoff.
@@ -1349,13 +1425,18 @@ def live_session(st, cache, max_minutes, dry_run=False):
             clock = time.monotonic()
             provider_paused = clock < provider_pause_until
             eligible = {sym for sym in symbols if not provider_paused and clock >= retry_at.get(sym, 0) and
-                        clock-requested.get(sym, -1e10) >= (poll if sym in fast else max(5., poll))}
-            for sym in fetch_candidates(eligible, fast, active, requested, busy_fetch, fetch_lanes, basket_members):
-                executor = watch_fetch if sym in fast else fetch_pool
+                        clock-requested.get(sym, -1e10) >= (fast_poll if sym in fast else max(5., poll))}
+            priority = fast | sweep_live
+            for sym in fetch_candidates(eligible, priority, active, requested, busy_fetch, fetch_lanes, basket_members):
+                executor = watch_fetch if sym in priority else fetch_pool
                 future = executor.submit(timed_fetch, sym)
                 fetches[future] = sym
-                fetch_lanes[future] = sym in fast
+                fetch_lanes[future] = sym in priority
                 requested[sym] = time.monotonic()
+                if sweep_key is not None and sym in sweep_due:
+                    # Only a response that actually carries the closed candle
+                    # counts: a failed or stale read must stay due for a retry.
+                    sweep_waiting[future] = (sym, sweep_key)
             for future in list(fetches):
                 if not future.done():
                     continue
@@ -1366,6 +1447,13 @@ def live_session(st, cache, max_minutes, dry_run=False):
                     bars = normalize(raw, st["date"])
                     if bars is not None and not bars.empty:
                         latest[sym] = (bars, received)
+                        waiting = sweep_waiting.pop(future, None)
+                        if waiting:
+                            closed_now = shared._closed_bars(bars, received)
+                            if closed_now is not None and not closed_now.empty and \
+                                    model.stamp(closed_now.iloc[-1]["dt"]) >= waiting[1]:
+                                swept[waiting[0]] = waiting[1]
+                                st["sweep_reads"] = st.get("sweep_reads", 0) + 1
                         failures.pop(sym, None)
                         retry_at.pop(sym, None)
                         provider_pause_streak, provider_pause_since = 0, None

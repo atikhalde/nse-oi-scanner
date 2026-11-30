@@ -43,12 +43,27 @@ jobs:
       M16_BOT_TOKEN_2: ${{ secrets.M16_BOT_TOKEN_2 }}
       M16_CHAT_ID_2: ${{ secrets.M16_CHAT_ID_2 }}
       M16_POLL_SECONDS: "1"
+      # Latency knobs (26-Nov post-mortem). The post-close sweep re-reads every
+      # tracked setup once per candle at close+2s, so a CLOSE_CONFIRMED/DIRECT_BOS
+      # alert no longer waits for its 1-in-3 discovery slice: 7 of 23 alerts on
+      # 26-Nov were a candle or more late (worst DMART +11.5m, ARVIND +11.3m).
+      M16_SWEEP_MIN_AGE_SECONDS: "2"
+      M16_SWEEP_MAX_AGE_SECONDS: "120"
+      # Armed names were re-read every second, over 5 starts/s of budget, and the
+      # session answered with 1742 HTTP 429s on 26-Nov; 3s keeps the intrabar
+      # edge without rebuilding the cooldown.
+      M16_FAST_POLL_SECONDS: "3"
+      # The advisory board cannot block anything, yet it was refreshed every 2.5s
+      # (~21 index series each time = ~8 requests/s). One refresh per 30s is
+      # plenty for context and gives the alert path the whole budget.
+      M16_SECTOR_REFRESH_SECONDS: "30"
       M16_YAHOO_COORDINATE: "1"
       # 5 starts/s. With discovery sliced in three (below) a bucket is ~116
       # symbols (210 F&O + 139 extra-universe, 349 total) + ~62 basket members +
-      # 32 index series (~209 requests, ~42s), still far below the 10/s burst that
-      # tripped Yahoo's 429 cooldown on 26-Nov (1201 of 2667 requests). If 429s
-      # return, raise this to 0.25 or trim m16_extra_universe.csv; do not raise
+      # 32 index series (~209 requests, ~42s). 26-Nov still produced 1742 HTTP 429
+      # diagnostics from three sources now removed: a 1s fast lane, a 2.5s board
+      # refresh and a "refetch every 5s while stale" audit path. If 429s return,
+      # raise this to 0.25 or trim m16_extra_universe.csv; do not raise
       # M16_DISCOVERY_SLICES past 3 (a slower revisit breaks the 15-min late window).
       M16_YAHOO_REQUEST_INTERVAL: "0.20"
       M16_ENGINE_WORKERS: "4"
