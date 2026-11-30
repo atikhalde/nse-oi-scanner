@@ -4,6 +4,7 @@
     python analysis/m16_trade_table.py 2026-11-30                 # chronological
     python analysis/m16_trade_table.py 2026-11-30 --sort best     # best excursion first
     python analysis/m16_trade_table.py 2026-11-30 --sort close    # by close
+    python analysis/m16_trade_table.py 2026-11-30 --csv /tmp/new/m16-2026-11-30-trades.csv
 
 Reads the day's audit split (`analysis/m16-<date>-trades.csv`, produced by
 `analysis/m16_trade_split.py activity_M16_<date>.txt`) and prints one row per
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import pathlib
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -62,8 +64,8 @@ def locked():
     return fno, extras, mod
 
 
-def load(day):
-    path = ROOT / "analysis" / f"m16-{day}-trades.csv"
+def load(day, csv_path=None):
+    path = pathlib.Path(csv_path) if csv_path else ROOT / "analysis" / f"m16-{day}-trades.csv"
     if not path.exists():
         raise SystemExit(f"missing {path.relative_to(ROOT)} - run "
                          f"`python analysis/m16_trade_split.py activity_M16_{day}.txt analysis` first")
@@ -85,7 +87,7 @@ def order(day, r):
     return (clock(day, r["bar"]), r["symbol"], r["side"])
 
 
-def render(day, rows, fno, extras, sort="time"):
+def render(day, rows, fno, extras, sort="time", tag=""):
     if sort not in SORTS:
         raise SystemExit(f"unknown sort {sort!r}; pick one of {', '.join(SORTS)}")
     label, keyf = SORTS[sort]
@@ -155,6 +157,7 @@ def render(day, rows, fno, extras, sort="time"):
             ""]
     md = "\n".join(out)
     suffix = "" if sort == "time" else f"-by-{sort}"
+    suffix += f"-{tag}" if tag else ""
     (ROOT / "analysis" / f"m16-{day}-day-trades-349{suffix}.md").write_text(md, encoding="utf-8")
     return md
 
@@ -168,9 +171,21 @@ def main(argv):
             sort = argv[i + 1]
         elif a.startswith("--sort="):
             sort = a.split("=", 1)[1]
+    csv_path = None
+    for i, a in enumerate(argv):
+        if a == "--csv" and i + 1 < len(argv):
+            csv_path = argv[i + 1]
+        elif a.startswith("--csv="):
+            csv_path = a.split("=", 1)[1]
+    tag = ""
+    for i, a in enumerate(argv):
+        if a == "--tag" and i + 1 < len(argv):
+            tag = argv[i + 1]
+        elif a.startswith("--tag="):
+            tag = a.split("=", 1)[1]
     fno, extras, _ = locked()
-    rows = load(day)
-    print(render(day, rows, fno, extras, sort))
+    rows = load(day, csv_path)
+    print(render(day, rows, fno, extras, sort, tag))
     return 0
 
 

@@ -59,7 +59,7 @@ def sections(st):
         'Fib 0.236-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. Default sector mode is ADVISORY: every fresh signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication).',
         'Duplicate policy: one alert per symbol/side/candle. When a running alert was already delivered for that candle, its close confirmation is recorded as duplicate_suppressed instead of sent again (M16_SUPPRESS_DUPLICATES=0 keeps both). A CLOSE_FAILED risk update is never suppressed.',
         'RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.',
-        'DIRECT_BOS_CONFIRMED: the original final indicator label itself occurs on a qualifying BOS close. Prior price-pattern evidence, not a fabricated earlier indicator signal; no second pullback required.',
+        'DIRECT_BOS_CONFIRMED: the original final indicator label itself occurs on a qualifying BOS close. Either a reconstructed rally/pullback pattern precedes it, or the label is the first close beyond the prior 20-candle swing high (BUY) / low (SELL) with no earlier close beyond it - the first direct BOS a chart would mark. Prior price-pattern evidence, not a fabricated earlier indicator signal; no second pullback required.',
         'DELAYED re-entry: when a close-confirmed BOS is first discovered 30s-15min late and price is still within 0.75% of the frozen BOS, the alert is sent priced at the discovery candle and labelled DELAYED. Provisional RUNNING_BREAK alerts are never delayed-issued.',
         'Delayed feed, computation, Telegram and GitHub scheduling can add latency. Poll cadence is not a zero-delay market-data guarantee.',
         'Complete recorded values are in the appendix, including per-bot delivery identifiers (hashes, never credentials).']
@@ -76,7 +76,10 @@ def sections(st):
                        f"{s.get('symbol')} {s.get('side')} {s.get('signal')} | seed {s.get('signal_bar')} price {s.get('signal_price')}",
                        f"Phase {s.get('phase')}; reason {s.get('invalid_reason', s.get('waiting_reason', '-'))}",
                        f"Anchor {s.get('anchor')}; extreme {s.get('peak')} at {s.get('peak_bar')}; BOS {s.get('bos')}",
-                       f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}",
+                       ("Pullback not required - the original label is the first break of the "
+                        f"{s.get('swing_bars', 'prior')}-candle swing (no retracement before it)"
+                        if s.get('direct_kind') == 'SWING_BOS' else
+                        f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}"),
                        'Pre-pullback rally evidence: '+pformat(s.get('rally_evidence', {})),
                        'Last checked closed candle: '+str(s.get('last_checked_bar')), ''])
     yield '5. Every tracked setup - rally, pullback, BOS and final state', detail or ['None.']

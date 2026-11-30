@@ -1257,6 +1257,92 @@ class DirectOriginalBOSTests(unittest.TestCase):
         self.assertFalse(M.direct_original_bos(st,key,rows[-1],pd.DataFrame({'low':[100]}),at('09:50:01')))
 
 
+class FirstSwingBreakTests(unittest.TestCase):
+    """A label that lands on the FIRST break of its swing alerts there.
+
+    2026-11-30 charts: the engine seeded these labels correctly but only alerted
+    on the SECOND break - BDL 1,101.05 then 1,113.95, HAL 5,167.30 then 5,232.20,
+    MAZDOCK 1,906.80 then 1,924.00, MOTHERSON 163.31 then 164.44, PARAS 1,345.00
+    then 1,378.00. `momentum_bos` alerts the label's own candle instead.
+    """
+
+    def trend(self, break_close=111.0, prev_close=106.6):
+        rows = [bar('09:15', o=100, h=101, l=99.5, c=100.5, e9=100, e10=100),
+                bar('09:20', o=100.5, h=102, l=100.4, c=101.8, e9=100.6, e10=100.3),
+                bar('09:25', o=101.8, h=104, l=101.5, c=103.8, e9=101.5, e10=100.9),
+                bar('09:30', o=103.8, h=110, l=103.6, c=109.5, e9=103.9, e10=102.6),
+                bar('09:35', o=109.5, h=109.6, l=106.5, c=107.0, e9=105.6, e10=104.3),
+                bar('09:40', o=107, h=107.8, l=105.8, c=prev_close, e9=106.2, e10=105.3),
+                bar('09:45', o=107.8, h=111.5, l=107.4, c=break_close, e9=107.4, e10=106.0)]
+        return rows
+
+    def test_buy_first_break_freezes_the_swing_high_as_bos(self):
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        setup, event = st['setups'][key], st['events'][0]
+        self.assertEqual(setup['phase'], 'confirmed')
+        self.assertEqual(setup['bos'], 110.0)            # the chart's line, not a later peak
+        self.assertEqual(setup['direct_kind'], 'SWING_BOS')
+        self.assertIsNone(setup['pullback'])
+        self.assertEqual(event['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(event['bos'], 110.0)
+        self.assertEqual(event['direct_kind'], 'SWING_BOS')
+        self.assertTrue(event['live'])
+        self.assertEqual(len(st['outbox']), 1)
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:20')))
+        self.assertEqual(len(st['events']), 1)
+
+    def test_sell_first_break_freezes_the_swing_low_as_bos(self):
+        rows = list(map(invert, self.trend()))
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 210, 'SELL-EX10', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(st['setups'][key]['bos'], 90.0)
+        self.assertEqual(st['events'][0]['side'], 'SELL')
+
+    def test_already_broken_swing_is_a_continuation_not_a_first_bos(self):
+        rows = self.trend(break_close=111.5, prev_close=110.6)
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertFalse(st['events'])
+
+    def test_short_context_and_ema_violation_do_not_fire(self):
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows[-6:]), at('09:50:10')))
+        rows[-1]['ema9'] = 112.0                      # close under EMA9
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+
+    def test_an_older_seed_that_already_alerted_the_break_is_annotated_not_duplicated(self):
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        st['events'].append(dict(id='older', symbol='A', side='BUY', kind='CLOSE_ONLY',
+                                 bar=M.stamp(rows[-1]['dt']).isoformat(), bos=110.0))
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(len(st['events']), 1)
+        self.assertEqual(st['events'][0]['coincident_original_signals'][0]['setup'], key)
+        self.assertEqual(st['setups'][key]['direct_bos_event'], 'older')
+
+    def test_swing_entry_renders_without_a_pullback(self):
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        text = R.alert_text(st['events'][0])
+        self.assertIn('BOS 110.00 · first swing break, no pullback · BUY-EX11', text)
+        self.assertNotIn('None', text)
+        sections = '\n'.join('\n'.join(lines) for name, lines in __import__('m16_audit').sections(st))
+        self.assertIn('Pullback not required', sections)
+        self.assertNotIn('Pullback None', sections)
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {}, clear=True)

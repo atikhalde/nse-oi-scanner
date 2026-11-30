@@ -481,9 +481,12 @@ def alert_text(e, markup=False):
         header = f"M16 · {labels.get(e['kind'], e['kind'])}"
     text = (f"{header}\n"
             f"{e['symbol']} · {e['side']} @ {e['price']:.2f}\n"
-            f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-            f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
-            f"{entry_line}\n"
+            + (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
+               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
+               if e.get("direct_kind") == "SWING_BOS" else
+               f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
+               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n")
+            + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
             + (risk_line + "\n" if risk_line else "")
             + extra
