@@ -75,7 +75,8 @@ non-zero if any of the four files drift apart or an extra slips under a floor.
 without touching the lock. `python3 analysis/m16_trade_table.py <date>` renders the
 day's trade list (symbol, grp, side, type, BOS level, entry, vs BOS, breakout, first
 alert with delay, best, worst, close) already cut to the 349, with anything the lock
-dropped shown separately as excluded. It is a manual gate, not a step in `16_live_m16.yml` -
+dropped shown separately as excluded. `--sort best` (or `close`, `worst`, `vs_bos`)
+re-ranks each group on its own - never interleaved. It is a manual gate, not a step in `16_live_m16.yml` -
 a drift must never stop an alert.
 Losing the 57 removed no basket (13 remain, the smallest with 2 members) and left
 31 sector labels; BANK (KARURVYSYA) and SHIPPING (SCI) are single-name labels.
