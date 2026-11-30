@@ -24,16 +24,16 @@
 #    normal retail clip is a visible part of the tape, so the fill is nothing like
 #    the price the alert quotes.
 #
-# 3. RANGE: an average day range (high-low over close) of at least 1.0%. No name in
-#    the list fails this today (the thinnest travels 1.30% a day); it is a guard
-#    against a name going quiet. A stock that cannot travel 1% in a session cannot
-#    reach a 1% target before its stop.
+# 3. RANGE: an average day range (high-low over close) of at least 2.5%. 12 names
+#    were under it on 30-Nov (ANANDRATHI 1.30% ... NH 2.47%). A stock that cannot
+#    travel 2.5% in a session cannot clear a 1% target plus the entry noise.
 #
 # 4. HISTORY: a name needs committed history to seed at all, so the 4 names with
 #    none were also dropped (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM).
 #
-# 185 -> 151 names + 210 F&O = 361 on 30-Nov. Same three tests drop nothing from
-# the F&O 210, which stay contract-driven.
+# 196 -> 151 (price/liquidity/history) -> 139 names + 210 F&O = 349 on 30-Nov.
+# The F&O 210 stay contract-driven and are never pruned: 81 of them would fail the
+# 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77% ...).
 # Re-run analysis/m16_prune_intraday.py (dry run, then --apply) to re-check, and
 # analysis/m16_volume_report.py for the volume/price table behind each decision.
 #   symbol,sector
@@ -50,8 +50,6 @@ KARURVYSYA,BANK
 
 # Capital goods & industrials
 THERMAX,CAPGOODS
-HONAUT,CAPGOODS
-SCHAEFFLER,CAPGOODS
 TIMKEN,CAPGOODS
 TRITURBINE,CAPGOODS
 AIAENG,CAPGOODS
@@ -69,7 +67,6 @@ NUVOCO,CEMENT
 NAVINFLUOR,CHEMICALS
 DEEPAKNTR,CHEMICALS
 AARTIIND,CHEMICALS
-ATUL,CHEMICALS
 TATACHEM,CHEMICALS
 FLUOROCHEM,CHEMICALS
 CLEAN,CHEMICALS
@@ -78,7 +75,6 @@ GNFC,CHEMICALS
 RCF,CHEMICALS
 CHAMBLFERT,CHEMICALS
 ALKYLAMINE,CHEMICALS
-ANURAS,CHEMICALS
 
 # Consumer durables
 WHIRLPOOL,CDUR
@@ -122,7 +118,6 @@ CREDITACC,FIN
 HONASA,FMCG
 EMAMILTD,FMCG
 BIKAJI,FMCG
-GILLETTE,FMCG
 DEVYANI,FMCG
 
 # Renewables
@@ -131,7 +126,6 @@ SWSOLAR,GREEN
 BORORENEW,GREEN
 
 # Hospitals & diagnostics
-NH,HOSPITALS
 KIMS,HOSPITALS
 RAINBOW,HOSPITALS
 ASTERDM,HOSPITALS
@@ -145,7 +139,6 @@ GPPL,INFRA
 # Insurance
 STARHEALTH,INSURANCE
 NIACL,INSURANCE
-GICRE,INSURANCE
 
 # IT services & products
 TATATECH,IT
@@ -161,7 +154,6 @@ INTELLECT,IT
 IIFL,CAPMKTS
 JMFINANCIL,CAPMKTS
 EDELWEISS,CAPMKTS
-ANANDRATHI,CAPMKTS
 
 # Logistics & ports
 MAHLOG,LOGISTICS
@@ -188,14 +180,12 @@ URBANCO,NEWAGE
 # Oil, gas & City gas distribution
 IGL,OIL
 MGL,OIL
-ATGL,OIL
 MRPL,OIL
 CHENNPETRO,OIL
 
 # Pharma & API
 ABBOTINDIA,PHA
 AJANTPHARM,PHA
-NATCOPHARM,PHA
 GRANULES,PHA
 WOCKPHARMA,PHA
 APLLTD,PHA
@@ -207,7 +197,6 @@ IPCALAB,PHA
 # Railway equipment & EPC
 IRCON,RAILWAYS
 TITAGARH,RAILWAYS
-RITES,RAILWAYS
 TEXRAIL,RAILWAYS
 RAILTEL,RAILWAYS
 
@@ -224,7 +213,6 @@ STLTECH,TELECOM
 ITI,TELECOM
 
 # Travel, hotels & ticketing
-IRCTC,TRAVEL
 THOMASCOOK,TRAVEL
 LEMONTREE,TRAVEL
 CHALET,TRAVEL

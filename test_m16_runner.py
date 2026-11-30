@@ -672,11 +672,11 @@ class BasketMembershipTests(unittest.TestCase):
         self.assertEqual(len(extras), len({s for s, _ in extras}))          # no duplicates
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
         self.assertEqual({s for s, _ in extras} & fno, set())               # never an F&O name
-        self.assertGreaterEqual(len(extras), 150)                           # 185 today
+        self.assertGreaterEqual(len(extras), 100)                           # 139 today
         mismatched = [(s, k, mapped.get(s)) for s, k in extras if mapped.get(s) != k]
         self.assertEqual(mismatched, [])
         self.assertEqual(R.shared.SECTOR_OF.get('THERMAX'), 'CAPGOODS')
-        self.assertEqual(R.shared.SECTOR_OF.get('IRCTC'), 'TRAVEL')
+        self.assertEqual(R.shared.SECTOR_OF.get('THOMASCOOK'), 'TRAVEL')
         self.assertEqual(R.shared.SECTOR_OF.get('KPRMILL'), 'TEXTILE')
 
     def test_sector_map_is_unique_and_covers_the_whole_scan_universe(self):
@@ -751,7 +751,7 @@ class ExtraUniverseTests(unittest.TestCase):
         rows = R.extra_universe()
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
         names = [sym for sym, _ in rows]
-        self.assertGreaterEqual(len(rows), 150)                 # all major sectors
+        self.assertGreaterEqual(len(rows), 100)                 # 139 today, all major sectors
         self.assertEqual(len(names), len(set(names)))           # no duplicate symbols
         self.assertEqual(set(names) & fno, set())               # never re-add an F&O name
         self.assertTrue(all(sym == sym.upper() and sector for sym, sector in rows))
@@ -762,7 +762,7 @@ class ExtraUniverseTests(unittest.TestCase):
         self.assertGreaterEqual(len(sectors), 25)
 
     def test_every_extra_name_clears_the_intraday_floors(self):
-        """Price, liquidity, range and history: the four membership tests for extras."""
+        """Price, liquidity, range (2.5%) and history: the four membership tests."""
         import statistics as st
         from collections import defaultdict
         bad = []
@@ -786,7 +786,7 @@ class ExtraUniverseTests(unittest.TestCase):
                 bad.append((sym, f'close {last:.2f}'))
             elif turnover < 10:
                 bad.append((sym, f'Rs {turnover:.2f}cr/day'))
-            elif rng < 1.0:
+            elif rng < 2.5:
                 bad.append((sym, f'range {rng:.2f}%'))
         self.assertEqual(bad, [])
 
@@ -808,7 +808,7 @@ class ExtraUniverseTests(unittest.TestCase):
     def test_bootstrap_fetches_the_extra_universe_too(self):
         import live_runner
         names = live_runner.extra_universe_symbols()
-        self.assertGreaterEqual(len(names), 150)
+        self.assertGreaterEqual(len(names), 100)      # 139 today
         self.assertIn('GRSE', names)
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
         self.assertEqual(set(names) & fno, set())     # never re-fetch an F&O name

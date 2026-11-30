@@ -44,9 +44,9 @@ jobs:
       M16_CHAT_ID_2: ${{ secrets.M16_CHAT_ID_2 }}
       M16_POLL_SECONDS: "1"
       M16_YAHOO_COORDINATE: "1"
-      # 5 starts/s. With discovery sliced in three (below) a bucket is ~121
-      # symbols (210 F&O + 151 extra-universe, 361 total) + ~62 basket members +
-      # 32 index series (~215 requests, ~43s), still far below the 10/s burst that
+      # 5 starts/s. With discovery sliced in three (below) a bucket is ~116
+      # symbols (210 F&O + 139 extra-universe, 349 total) + ~62 basket members +
+      # 32 index series (~209 requests, ~42s), still far below the 10/s burst that
       # tripped Yahoo's 429 cooldown on 26-Nov (1201 of 2667 requests). If 429s
       # return, raise this to 0.25 or trim m16_extra_universe.csv; do not raise
       # M16_DISCOVERY_SLICES past 3 (a slower revisit breaks the 15-min late window).
@@ -83,7 +83,7 @@ jobs:
       # seed (the entry candle itself still has to hold them strictly). 358
       # seeds died on EMA noise in four sessions, 95% of them within 0.30%.
       M16_EMA_TOLERANCE_PCT: "0.30"
-      # Scan the 151 intraday-ready non-F&O names in m16_extra_universe.csv (GRSE, PARAS,
+      # Scan the 139 intraday-ready non-F&O names in m16_extra_universe.csv (GRSE, PARAS,
       # THERMAX, IRCTC, NAVINFLUOR, JKCEMENT, ABBOTINDIA, SUNTV, KPRMILL, ...) for
       # STOCK alerts only. Names are polled from the session after workflow
       # 2. Bootstrap writes their history. Sector baskets and every sector score
