@@ -10,6 +10,14 @@ written next to the audit:
   m16-<date>-trades.csv        one row per entry candle (symbol/side/candle,
                                final confirmation preferred over RUNNING_BREAK)
 
+Timing columns: `bos_set_at` is when the pre-breakout extreme that became the BOS
+was printed (audit section 5), `bar` is the breakout candle (its 5-minute window
+is the breakout window), `alert_sent` is when the final (confirming) alert left the
+engine and `delay_min` = alert_sent - end of the breakout candle (negative =
+detected intrabar, positive = after the candle closed). `first_sent` /
+`first_kind` / `first_delay_min` describe the very first alert for that candle
+(usually the provisional RUNNING_BREAK), which is when the tap actually fired.
+
 `best`/`worst`/`last` come from the audit's own later-price record: the event
 candle is excluded (no same-candle look-ahead), extrema are directional
 (favourable / adverse), `last` is the final recorded candle of the day. No
@@ -26,6 +34,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import datetime as dt
 import re
 import sys
 from pathlib import Path
@@ -34,12 +43,15 @@ FINAL = {"CLOSE_CONFIRMED", "CLOSE_FAILED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"
 BEHAVIOUR = re.compile(
     r"^(\S+) (\w+) at (\S+) ref ([\d.]+) \| later candles (\d+) \| "
     r"directional best ([+-][\d.]+)%, worst ([+-][\d.]+)%, last ([+-][\d.]+)%")
-OBS_COLS = ["symbol", "group", "side", "bar", "kind", "observed", "price", "bos",
-            "live", "late", "duplicate_of", "sector", "score", "status", "n",
-            "best", "worst", "last"]
-TRADE_COLS = ["symbol", "group", "side", "bar", "kind", "kinds", "late", "price", "bos",
-              "best", "worst", "last", "is_entry", "label", "sector", "live", "dup",
-              "stop_dist", "n"]
+OBS_COLS = ["symbol", "group", "side", "bar", "bar_end", "kind", "observed", "delay_min",
+            "price", "bos", "bos_set_at", "live", "late", "duplicate_of", "sector", "score",
+            "status", "n", "best", "worst", "last"]
+TRADE_COLS = ["symbol", "group", "side", "bar", "bar_end", "bos", "bos_set_at", "kind", "kinds",
+              "late", "price", "observed", "delay_min", "first_sent", "first_kind", "first_delay_min",
+              "best", "worst", "last", "is_entry", "label", "sector", "live", "dup", "stop_dist", "n"]
+SETUP = re.compile(
+    r"SETUP (?P<sym>[^:\s]+):(?P<seed>\S+?):(?P<code>\d+)\n.*?\nPhase .*?\n"
+    r"Anchor .*?; extreme (?P<ext>[\d.]+|None) at (?P<ext_at>\S+); BOS (?P<bos>[\d.]+|None)")
 
 
 def _sections(text):
@@ -60,6 +72,16 @@ def _observations(block):
             cur.append(line)
     if cur:
         out.append(ast.literal_eval("\n".join(cur)))
+    return out
+
+
+def _bos_set_times(block):
+    """{(symbol, bos level): time the pre-breakout extreme was printed}."""
+    out = {}
+    for m in SETUP.finditer(block):
+        if m.group("bos") == "None":
+            continue
+        out[(m.group("sym"), round(float(m.group("bos")), 2))] = m.group("ext_at")[11:16]
     return out
 
 
@@ -90,7 +112,10 @@ def _label(row):
 
 def build(audit_path, fno_path):
     fno = {r["symbol"].strip().upper() for r in csv.DictReader(fno_path.open())}
-    sec7, sec8 = _sections(Path(audit_path).read_text(encoding="utf-8", errors="replace"))
+    text = Path(audit_path).read_text(encoding="utf-8", errors="replace")
+    sec7, sec8 = _sections(text)
+    sec5 = text[text.index("\n5. Every tracked setup"):text.index("\n6. Phase-change timeline")]
+    bos_set = _bos_set_times(sec5)
     obs, beh = _observations(sec7), _later_prices(sec8)
     if len(obs) != len(beh):
         raise SystemExit(f"section 7 has {len(obs)} observations, section 8 has {len(beh)}")
@@ -99,9 +124,14 @@ def build(audit_path, fno_path):
     for o in obs:
         b = beh[(o["symbol"], o["kind"], o["bar"])]
         gate = o.get("sector_gate") or {}
+        bar_at = dt.datetime.strptime(o["bar"][:16], "%Y-%m-%dT%H:%M")
+        sent_at = dt.datetime.strptime(o["observed"][:19], "%Y-%m-%dT%H:%M:%S")
         row = dict(symbol=o["symbol"], group="F&O" if o["symbol"] in fno else "NON-F&O",
                    side=o["side"], bar=o["bar"][11:16], kind=o["kind"],
+                   bar_end=(bar_at + dt.timedelta(minutes=5)).strftime("%H:%M"),
+                   delay_min=round((sent_at - bar_at - dt.timedelta(minutes=5)).total_seconds() / 60, 1),
                    observed=o["observed"][11:19], price=round(o["price"], 4), bos=o.get("bos"),
+                   bos_set_at=bos_set.get((o["symbol"], round(o["bos"], 2)) if o.get("bos") else None),
                    live=bool(o.get("live")), late=bool(o.get("late")),
                    duplicate_of=o.get("duplicate_of") or "",
                    sector=gate.get("sector"), score=gate.get("score"), status=gate.get("status"),
@@ -116,6 +146,10 @@ def build(audit_path, fno_path):
         pick["kinds"] = "+".join(r["kind"] for r in rs)
         pick["is_entry"] = int(pick["kind"] != "CLOSE_FAILED")
         pick["dup"] = pick["duplicate_of"]
+        first = min(rs, key=lambda r: r["observed"])
+        pick["first_sent"] = first["observed"]
+        pick["first_kind"] = first["kind"]
+        pick["first_delay_min"] = first["delay_min"]
         pick["stop_dist"] = (round((pick["price"] - pick["bos"]) / pick["bos"] * 100, 3)
                              if pick.get("bos") else "")
         pick["label"] = _label(pick)

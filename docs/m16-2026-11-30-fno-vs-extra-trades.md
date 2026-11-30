@@ -1,22 +1,24 @@
-# M16 — 2026-11-30 (Monday): every entry, F&O vs non-F&O, and what price did afterwards
+# M16 — 2026-11-30: every entry, F&O vs non-F&O, and what price did afterwards
 
-Source: `audit_M16_2026-11-30.pdf` / `activity_M16_2026-11-30.txt` (sections 5, 7, 8, 9 of the 30-Nov audit).
+Source: `audit_M16_2026-11-30.pdf` / `activity_M16_2026-11-30.txt` (sections 5, 7, 8, 9 of the audit).
 Machine-readable: `analysis/m16-2026-11-30-trades.csv` (one row per entry candle, 60 rows), `analysis/m16-2026-11-30-observations.csv` (all 102 alert observations). Both are reproducible with `python analysis/m16_trade_split.py activity_M16_2026-11-30.txt`.
 
 ## 1. What is counted, and what is not
 
-- The audit recorded **229 tracked signals**, of which **102 alert observations** reached the outbox stage (80 delivered, 14 duplicate-suppressed, 8 with no outbox item, 0 undelivered). Those 102 collapse to **60 distinct entry candles** (one alert per symbol/side/candle).
-- **50 of the 60 are entries**: 32 `CLOSE_CONFIRMED`, 10 `DIRECT_BOS_CONFIRMED`, 8 `CLOSE_ONLY`. The other 10 are `CLOSE_FAILED` — the engine labels these *"CANDLE CLOSE — BOS FAILED (not an entry)"*, so they are risk updates, listed separately in §6 and excluded from the trade stats.
-- "After entry" = the audit's own later-price record for that alert: the event candle is excluded, every following **5-minute** candle on 30-Nov is used, and `best`/`worst` are the raw extrema **in the trade's direction** (favourable / adverse), `last` is the 15:10–15:25 close. No fills, no stop, no target, no fees — this is price behaviour, not P&L.
-- Groups: **F&O** = the 210 names in `fno_universe.csv`; **non-F&O** = the 196-name extra universe (`m16_extra_universe.csv`, `M16_EXTRA_UNIVERSE=1`). Nothing about the sector board, the entry rule or the alert format changes between the two groups — only the universe does.
+- The audit tracked **229 indicator signals**, of which **102 continuation observations** reached the outbox stage (delivered 80, duplicate-suppressed 14, no outbox item 8, undelivered 0), over 20300 recorded 5-minute candles across 400 symbols.
+- Those 102 observations collapse to **60 distinct entry candles** — one alert per symbol/side/candle — of which 50 are entries and 10 are failed-candle risk updates.
+- **50 of them are entries**: 32 `CLOSE_CONFIRMED`, 10 `DIRECT_BOS_CONFIRMED`, 8 `CLOSE_ONLY`. The other 10 are `CLOSE_FAILED` — the engine labels these *"CANDLE CLOSE — BOS FAILED (not an entry)"*, so they are risk updates, kept in the CSV with `is_entry=0` and listed separately in §6.
+- **Timing.** `BOS set` is when the pre-breakout extreme that became the BOS was printed (audit §5); `breakout window` is the 5-minute candle that broke it; `first alert` is the first message emitted for that candle with its delay against the end of the window — **negative = caught intrabar** (provisional `RB`), positive = emitted after the candle closed (the 30 `DELAYED` re-entries sit at +0.6 to +11.5 min). `confirmed` is the follow-up `CC`/`DB`/`CO` message when there was one. Codes: RB running break (provisional) · CC close confirmed · DB direct-BOS close · CO close only · CF close failed.
+- "After entry" = the audit's own later-price record: the event candle is excluded, every following **5-minute** candle is used, `best`/`worst` are directional extrema (favourable / adverse) and `last` is the final recorded candle. No fills, stops, targets or fees — price behaviour, not P&L.
+- Groups: **F&O** = `fno_universe.csv` (210 names); **non-F&O** = the extra universe scanned via `M16_EXTRA_UNIVERSE=1`. Entry rule, board handling and alert format are identical for both.
 
 ## 2. Headline
 
-- **50 entries: 33 F&O, 17 non-F&O.** The non-F&O half was clearly the better half on 30-Nov: median favourable excursion **+1.20% vs +0.49%**, median close **+0.42% vs -0.18%**.
-- **F&O entries mostly died**: 17 of 33 (52%) never went even +0.5% in their direction, and only 4/33 finished with best ≥ 1% *and* close ≥ +0.5%.
-- **Non-F&O hit rate**: 9/17 reached ≥ +1% favourable, and 7/17 held it to the close; only 1/17 finished below −1% (F&O: 6/33).
-- **Risk side is similar in both halves**: median adverse excursion -0.51% (F&O) vs -0.61% (non-F&O); a −1% touch happened in 8/33 and 6/17. The difference is in the upside, not the downside.
-- **60% of entries were DELAYED re-entries** (30/50, priced at discovery, labelled DELAYED). They were not worse than the timely ones — F&O: delayed median close -0.10% vs -0.26% timely; non-F&O: +0.49% vs +0.27%.
+- **50 entries: 33 F&O, 17 non-F&O.** Non-F&O was the better half: median favourable excursion **+1.20% vs +0.49%**, median close **+0.42% vs -0.18%**.
+- **F&O follow-through is the weak spot**: 17/33 never went +0.5% in their direction, and only 4/33 finished with best ≥ 1% and close ≥ +0.5%.
+- **Non-F&O**: 9/17 reached ≥ +1% favourable, 7/17 kept it to the close, 1/17 closed below −1% (F&O: 6/33).
+- **Downside is comparable**: median worst -0.51% (F&O) vs -0.61% (non-F&O); a −1% touch in 8/33 and 6/17. The difference is the upside, not the risk.
+- **30/50 entries were DELAYED re-entries** and they were not worse than the timely ones — F&O: delayed median close -0.10% vs -0.26% timely; non-F&O: +0.49% vs +0.27%.
 
 ## 3. Side by side
 
@@ -26,7 +28,7 @@ Machine-readable: `analysis/m16-2026-11-30-trades.csv` (one row per entry candle
 | non-F&O (196 extras) | 17 | 7/10 | +1.27% / +1.20% | +0.43% / +0.42% | 11/17 (65%) | 11/17 (65%) | 6/17 (35%) | 7/17 (41%) |
 | all | 50 | 28/22 | +0.87% / +0.55% | -0.02% / -0.13% | 27/50 (54%) | 23/50 (46%) | 14/50 (28%) | 11/50 (22%) |
 
-`held` = favourable ≥ 1% and close ≥ +0.5%. Full label split:
+`held` = favourable ≥ 1% and close ≥ +0.5%.
 
 | group | held | gave back | mixed | no follow-through (<+0.5%) | bled (≤−1%, never +0.5%) |
 |---|---|---|---|---|---|
@@ -49,96 +51,95 @@ Machine-readable: `analysis/m16-2026-11-30-trades.csv` (one row per entry candle
 
 ## 4. Every F&O entry (33)
 
-| # | time | symbol | side | how it confirmed | delayed | entry px | BOS | best after | worst after | last (15:1x) | read |
-|---|------|--------|------|------------------|---------|----------|-----|-----------|------------|--------------|------|
-| 1 | 09:35 | **DMART** | BUY | direct BOS close | yes | 3,593.30 | 3,575.80 | +0.55% | -0.25% | +0.21% | mixed |
-| 2 | 09:40 | **APLAPOLLO** | BUY | close confirmed | — | 1,582.20 | 1,575.00 | +0.41% | -1.37% | -0.27% | bled |
-| 3 | 09:40 | **GODREJPROP** | BUY | close confirmed | — | 2,000.60 | 1,999.50 | +0.13% | -2.13% | -1.83% | bled |
-| 4 | 09:40 | **PRESTIGE** | BUY | direct BOS close | — | 1,839.60 | 1,839.00 | +0.36% | -0.87% | -0.14% | no follow-through |
-| 5 | 09:50 | **COFORGE** | SELL | close confirmed | — | 2,005.10 | 2,008.00 | +1.15% | -2.37% | -2.24% | gave back |
-| 6 | 09:55 | **TORNTPHARM** | SELL | direct BOS close | yes | 4,950.00 | 4,965.60 | +0.25% | -1.68% | -1.26% | bled |
-| 7 | 10:00 | **RVNL** | SELL | close only | — | 189.90 | 189.96 | +0.07% | -0.51% | -0.26% | no follow-through |
-| 8 | 10:15 | **PNB** | BUY | close confirmed | yes | 149.81 | 149.47 | +0.06% | -1.25% | -0.80% | bled |
-| 9 | 10:15 | **UNIONBANK** | BUY | close only | — | 217.20 | 216.83 | +0.06% | -2.50% | -2.19% | bled |
-| 10 | 10:20 | **BAJAJ-AUTO** | SELL | close confirmed | yes | 10,356.00 | 10,371.00 | +1.19% | -0.53% | +0.19% | mixed |
-| 11 | 10:20 | **MARUTI** | SELL | direct BOS close | yes | 13,729.00 | 13,730.00 | +0.55% | -0.46% | -0.23% | gave back |
-| 12 | 10:20 | **OIL** | BUY | close only | yes | 437.35 | 435.70 | +0.72% | -0.55% | +0.08% | mixed |
-| 13 | 10:30 | **SHRIRAMFIN** | BUY | close confirmed | yes | 948.50 | 947.30 | +0.47% | -2.51% | -1.55% | bled |
-| 14 | 10:30 | **TMPV** | BUY | close confirmed | yes | 263.00 | 262.85 | +0.42% | -0.49% | -0.15% | no follow-through |
-| 15 | 10:35 | **APOLLOHOSP** | SELL | close confirmed | — | 9,076.00 | 9,085.00 | +0.12% | -0.46% | -0.13% | no follow-through |
-| 16 | 10:35 | **COALINDIA** | SELL | direct BOS close | yes | 387.45 | 387.70 | +0.63% | -0.50% | -0.18% | gave back |
-| 17 | 10:45 | **KAYNES** | SELL | close confirmed | — | 2,720.30 | 2,724.10 | +0.11% | -0.80% | -0.59% | no follow-through |
-| 18 | 10:45 | **MANKIND** | BUY | close confirmed | yes | 2,719.00 | 2,716.00 | +0.81% | -0.85% | -0.70% | gave back |
-| 19 | 10:45 | **MUTHOOTFIN** | SELL | close confirmed | yes | 2,585.20 | 2,586.50 | +2.20% | -0.09% | +2.00% | held |
-| 20 | 10:50 | **BANKBARODA** | BUY | close confirmed | yes | 279.20 | 278.70 | +0.41% | -0.29% | +0.11% | no follow-through |
-| 21 | 10:50 | **BDL** | BUY | close confirmed | yes | 1,116.40 | 1,113.95 | +1.13% | -0.05% | +0.42% | mixed |
-| 22 | 10:55 | **MAZDOCK** | BUY | close confirmed | yes | 1,929.00 | 1,924.00 | +1.56% | -0.28% | -0.05% | gave back |
-| 23 | 11:00 | **MOTHERSON** | BUY | close confirmed | — | 165.46 | 164.44 | +1.84% | -0.22% | +1.53% | held |
-| 24 | 11:05 | **SUNPHARMA** | BUY | close only | yes | 1,926.80 | 1,926.10 | +0.69% | -0.35% | -0.25% | gave back |
-| 25 | 11:20 | **HAL** | BUY | close only | yes | 5,233.10 | 5,232.20 | +1.39% | -0.15% | +0.76% | held |
-| 26 | 11:25 | **INFY** | BUY | close confirmed | — | 1,179.20 | 1,177.00 | +1.31% | -0.39% | +0.88% | held |
-| 27 | 11:25 | **UNITDSPR** | SELL | close only | — | 1,470.40 | 1,471.00 | +0.50% | -0.23% | +0.03% | mixed |
-| 28 | 11:30 | **HINDZINC** | SELL | close confirmed | — | 541.85 | 542.25 | +0.49% | -0.78% | -0.21% | no follow-through |
-| 29 | 11:30 | **INDUSINDBK** | SELL | close confirmed | yes | 950.45 | 951.50 | +1.02% | -0.27% | +0.20% | mixed |
-| 30 | 11:35 | **NYKAA** | BUY | close confirmed | — | 357.85 | 357.75 | +0.39% | -0.88% | -0.52% | no follow-through |
-| 31 | 11:50 | **BHARATFORG** | BUY | close confirmed | yes | 1,844.60 | 1,838.90 | +0.21% | -1.60% | -1.12% | bled |
-| 32 | 12:00 | **ITC** | BUY | close confirmed | — | 309.40 | 309.30 | +0.48% | -0.26% | +0.40% | no follow-through |
-| 33 | 12:00 | **TRENT** | BUY | close confirmed | — | 3,346.50 | 3,344.80 | +0.25% | -0.88% | -0.55% | no follow-through |
+| # | BOS set | breakout window | symbol | side | BOS level | first alert (delay) | confirmed | best after | worst after | last (15:1x) | read |
+|---|---------|-----------------|--------|------|-----------|---------------------|-----------|-----------|------------|--------------|------|
+| 1 | 09:25 | 09:35–09:40 | **DMART** | BUY | 3,575.80 | 09:51:30 DB (+11.5m) | — | +0.55% | -0.25% | +0.21% | mixed |
+| 2 | 09:30 | 09:40–09:45 | **APLAPOLLO** | BUY | 1,575.00 | 09:42:07 RB (-2.9m) | 09:45:10 CC (+0.2m) | +0.41% | -1.37% | -0.27% | bled |
+| 3 | 09:30 | 09:40–09:45 | **GODREJPROP** | BUY | 1,999.50 | 09:44:12 RB (-0.8m) | 09:45:02 CC (+0m) | +0.13% | -2.13% | -1.83% | bled |
+| 4 | 09:25 | 09:40–09:45 | **PRESTIGE** | BUY | 1,839.00 | 09:51:37 DB (+6.6m) | — | +0.36% | -0.87% | -0.14% | no follow-through |
+| 5 | 09:40 | 09:50–09:55 | **COFORGE** | SELL | 2,008.00 | 09:54:02 RB (-1m) | 09:55:07 CC (+0.1m) | +1.15% | -2.37% | -2.24% | gave back |
+| 6 | 09:25 | 09:55–10:00 | **TORNTPHARM** | SELL | 4,965.60 | 10:06:53 DB (+6.9m) | — | +0.25% | -1.68% | -1.26% | bled |
+| 7 | 09:40 | 10:00–10:05 | **RVNL** | SELL | 189.96 | 10:05:20 CO (+0.3m) | — | +0.07% | -0.51% | -0.26% | no follow-through |
+| 8 | 09:45 | 10:15–10:20 | **PNB** | BUY | 149.47 | 10:19:09 RB (-0.8m) | 10:20:50 CC (+0.8m) | +0.06% | -1.25% | -0.80% | bled |
+| 9 | 09:45 | 10:15–10:20 | **UNIONBANK** | BUY | 216.83 | 10:20:03 CO (+0.1m) | — | +0.06% | -2.50% | -2.19% | bled |
+| 10 | 09:55 | 10:20–10:25 | **BAJAJ-AUTO** | SELL | 10,371.00 | 10:23:06 RB (-1.9m) | 10:27:23 CC (+2.4m) | +1.19% | -0.53% | +0.19% | mixed |
+| 11 | 10:05 | 10:20–10:25 | **MARUTI** | SELL | 13,730.00 | 10:27:17 DB (+2.3m) | — | +0.55% | -0.46% | -0.23% | gave back |
+| 12 | 09:30 | 10:20–10:25 | **OIL** | BUY | 435.70 | 10:26:37 CO (+1.6m) | — | +0.72% | -0.55% | +0.08% | mixed |
+| 13 | 09:40 | 10:30–10:35 | **SHRIRAMFIN** | BUY | 947.30 | 10:33:00 RB (-2m) | 10:36:23 CC (+1.4m) | +0.47% | -2.51% | -1.55% | bled |
+| 14 | 09:40 | 10:30–10:35 | **TMPV** | BUY | 262.85 | 10:32:15 RB (-2.8m) | 10:36:41 CC (+1.7m) | +0.42% | -0.49% | -0.15% | no follow-through |
+| 15 | 10:10 | 10:35–10:40 | **APOLLOHOSP** | SELL | 9,085.00 | 10:38:09 RB (-1.9m) | 10:40:17 CC (+0.3m) | +0.12% | -0.46% | -0.13% | no follow-through |
+| 16 | 10:05 | 10:35–10:40 | **COALINDIA** | SELL | 387.70 | 10:42:10 DB (+2.2m) | — | +0.63% | -0.50% | -0.18% | gave back |
+| 17 | 10:10 | 10:45–10:50 | **KAYNES** | SELL | 2,724.10 | 10:47:07 RB (-2.9m) | 10:50:09 CC (+0.1m) | +0.11% | -0.80% | -0.59% | no follow-through |
+| 18 | 09:50 | 10:45–10:50 | **MANKIND** | BUY | 2,716.00 | 10:47:11 RB (-2.8m) | 10:51:00 CC (+1m) | +0.81% | -0.85% | -0.70% | gave back |
+| 19 | 10:05 | 10:45–10:50 | **MUTHOOTFIN** | SELL | 2,586.50 | 10:48:04 RB (-1.9m) | 10:50:56 CC (+0.9m) | +2.20% | -0.09% | +2.00% | held |
+| 20 | 09:45 | 10:50–10:55 | **BANKBARODA** | BUY | 278.70 | 10:54:11 RB (-0.8m) | 10:55:43 CC (+0.7m) | +0.41% | -0.29% | +0.11% | no follow-through |
+| 21 | 10:25 | 10:50–10:55 | **BDL** | BUY | 1,113.95 | 10:53:03 RB (-1.9m) | 10:56:00 CC (+1m) | +1.13% | -0.05% | +0.42% | mixed |
+| 22 | 10:25 | 10:55–11:00 | **MAZDOCK** | BUY | 1,924.00 | 10:59:09 RB (-0.8m) | 11:00:56 CC (+0.9m) | +1.56% | -0.28% | -0.05% | gave back |
+| 23 | 10:50 | 11:00–11:05 | **MOTHERSON** | BUY | 164.44 | 11:01:43 RB (-3.3m) | 11:05:19 CC (+0.3m) | +1.84% | -0.22% | +1.53% | held |
+| 24 | 10:20 | 11:05–11:10 | **SUNPHARMA** | BUY | 1,926.10 | 11:10:39 CO (+0.7m) | — | +0.69% | -0.35% | -0.25% | gave back |
+| 25 | 11:05 | 11:20–11:25 | **HAL** | BUY | 5,232.20 | 11:25:33 CO (+0.6m) | — | +1.39% | -0.15% | +0.76% | held |
+| 26 | 09:35 | 11:25–11:30 | **INFY** | BUY | 1,177.00 | 11:28:06 RB (-1.9m) | 11:30:23 CC (+0.4m) | +1.31% | -0.39% | +0.88% | held |
+| 27 | 10:10 | 11:25–11:30 | **UNITDSPR** | SELL | 1,471.00 | 11:30:10 CO (+0.2m) | — | +0.50% | -0.23% | +0.03% | mixed |
+| 28 | 10:15 | 11:30–11:35 | **HINDZINC** | SELL | 542.25 | 11:33:09 RB (-1.9m) | 11:35:16 CC (+0.3m) | +0.49% | -0.78% | -0.21% | no follow-through |
+| 29 | 10:15 | 11:30–11:35 | **INDUSINDBK** | SELL | 951.50 | 11:32:05 RB (-2.9m) | 11:35:41 CC (+0.7m) | +1.02% | -0.27% | +0.20% | mixed |
+| 30 | 11:10 | 11:35–11:40 | **NYKAA** | BUY | 357.75 | 11:38:12 RB (-1.8m) | 11:40:03 CC (+0.1m) | +0.39% | -0.88% | -0.52% | no follow-through |
+| 31 | 11:15 | 11:50–11:55 | **BHARATFORG** | BUY | 1,838.90 | 11:51:27 RB (-3.5m) | 11:55:36 CC (+0.6m) | +0.21% | -1.60% | -1.12% | bled |
+| 32 | 11:05 | 12:00–12:05 | **ITC** | BUY | 309.30 | 12:02:21 RB (-2.6m) | 12:05:17 CC (+0.3m) | +0.48% | -0.26% | +0.40% | no follow-through |
+| 33 | 10:35 | 12:00–12:05 | **TRENT** | BUY | 3,344.80 | 12:04:15 RB (-0.8m) | 12:05:09 CC (+0.1m) | +0.25% | -0.88% | -0.55% | no follow-through |
 
 ## 5. Every non-F&O entry (17)
 
-| # | time | symbol | side | how it confirmed | delayed | entry px | BOS | best after | worst after | last (15:1x) | read |
-|---|------|--------|------|------------------|---------|----------|-----|-----------|------------|--------------|------|
-| 1 | 09:50 | **FIRSTCRY** | BUY | direct BOS close | yes | 163.71 | 163.22 | +4.04% | -0.54% | +3.05% | held |
-| 2 | 10:00 | **NAZARA** | BUY | close confirmed | — | 393.65 | 392.55 | +0.45% | -1.45% | -0.89% | bled |
-| 3 | 10:05 | **DCXINDIA** | SELL | direct BOS close | — | 144.00 | 144.05 | +0.97% | -0.89% | +0.72% | mixed |
-| 4 | 10:15 | **ARVIND** | BUY | direct BOS close | yes | 527.45 | 525.30 | +1.53% | -2.09% | -1.59% | gave back |
-| 5 | 10:15 | **PARAS** | BUY | close confirmed | — | 1,383.80 | 1,378.00 | +2.22% | -0.61% | +1.18% | held |
-| 6 | 10:20 | **THOMASCOOK** | SELL | close confirmed | yes | 125.23 | 125.95 | +1.62% | -0.69% | +0.57% | held |
-| 7 | 10:25 | **PVRINOX** | SELL | direct BOS close | yes | 1,631.40 | 1,633.00 | +0.09% | -1.23% | -0.74% | bled |
-| 8 | 10:35 | **KPIGREEN** | SELL | close confirmed | yes | 312.05 | 312.15 | +2.44% | -1.04% | +2.24% | held |
-| 9 | 10:45 | **CREDITACC** | SELL | close confirmed | yes | 990.00 | 994.10 | +1.20% | -0.08% | +0.73% | held |
-| 10 | 10:45 | **NEWGEN** | SELL | direct BOS close | yes | 414.60 | 415.25 | +0.18% | -0.60% | +0.01% | no follow-through |
-| 11 | 10:55 | **GLAND** | BUY | close confirmed | yes | 3,439.90 | 3,428.70 | +1.65% | -0.33% | +0.62% | held |
-| 12 | 11:00 | **NATCOPHARM** | SELL | close confirmed | yes | 795.90 | 796.05 | +0.14% | -1.61% | -0.95% | bled |
-| 13 | 11:05 | **APTUS** | SELL | close confirmed | — | 183.90 | 184.96 | +0.35% | -0.53% | -0.19% | no follow-through |
-| 14 | 11:05 | **HONAUT** | BUY | close only | — | 29,695.00 | 29,680.00 | +1.38% | -0.12% | +0.27% | mixed |
-| 15 | 11:40 | **ABBOTINDIA** | BUY | close confirmed | yes | 27,795.00 | 27,755.00 | +0.45% | -0.58% | -0.18% | no follow-through |
-| 16 | 11:40 | **SAREGAMA** | SELL | close confirmed | yes | 606.50 | 608.50 | +0.58% | -1.23% | +0.42% | mixed |
-| 17 | 11:50 | **INTELLECT** | SELL | close only | yes | 576.35 | 577.15 | +2.23% | -0.38% | +2.05% | held |
+| # | BOS set | breakout window | symbol | side | BOS level | first alert (delay) | confirmed | best after | worst after | last (15:1x) | read |
+|---|---------|-----------------|--------|------|-----------|---------------------|-----------|-----------|------------|--------------|------|
+| 1 | 09:30 | 09:50–09:55 | **FIRSTCRY** | BUY | 163.22 | 10:01:21 DB (+6.3m) | — | +4.04% | -0.54% | +3.05% | held |
+| 2 | 09:45 | 10:00–10:05 | **NAZARA** | BUY | 392.55 | 10:03:22 RB (-1.6m) | 10:05:10 CC (+0.2m) | +0.45% | -1.45% | -0.89% | bled |
+| 3 | 09:40 | 10:05–10:10 | **DCXINDIA** | SELL | 144.05 | 10:16:39 DB (+6.7m) | — | +0.97% | -0.89% | +0.72% | mixed |
+| 4 | 09:35 | 10:15–10:20 | **ARVIND** | BUY | 525.30 | 10:31:21 DB (+11.3m) | — | +1.53% | -2.09% | -1.59% | gave back |
+| 5 | 09:55 | 10:15–10:20 | **PARAS** | BUY | 1,378.00 | 10:16:40 RB (-3.3m) | 10:20:01 CC (+0m) | +2.22% | -0.61% | +1.18% | held |
+| 6 | 10:05 | 10:20–10:25 | **THOMASCOOK** | SELL | 125.95 | 10:24:20 RB (-0.7m) | 10:26:18 CC (+1.3m) | +1.62% | -0.69% | +0.57% | held |
+| 7 | 10:10 | 10:25–10:30 | **PVRINOX** | SELL | 1,633.00 | 10:32:12 DB (+2.2m) | — | +0.09% | -1.23% | -0.74% | bled |
+| 8 | 10:20 | 10:35–10:40 | **KPIGREEN** | SELL | 312.15 | 10:38:35 RB (-1.4m) | 10:40:58 CC (+1m) | +2.44% | -1.04% | +2.24% | held |
+| 9 | 10:25 | 10:45–10:50 | **CREDITACC** | SELL | 994.10 | 10:46:23 RB (-3.6m) | 10:51:05 CC (+1.1m) | +1.20% | -0.08% | +0.73% | held |
+| 10 | 10:10 | 10:45–10:50 | **NEWGEN** | SELL | 415.25 | 10:52:04 DB (+2.1m) | — | +0.18% | -0.60% | +0.01% | no follow-through |
+| 11 | 10:40 | 10:55–11:00 | **GLAND** | BUY | 3,428.70 | 10:57:33 RB (-2.5m) | 11:00:43 CC (+0.7m) | +1.65% | -0.33% | +0.62% | held |
+| 12 | 10:20 | 11:00–11:05 | **NATCOPHARM** | SELL | 796.05 | 11:03:20 RB (-1.7m) | 11:06:10 CC (+1.2m) | +0.14% | -1.61% | -0.95% | bled |
+| 13 | 10:15 | 11:05–11:10 | **APTUS** | SELL | 184.96 | 11:07:17 RB (-2.7m) | 11:10:22 CC (+0.4m) | +0.35% | -0.53% | -0.19% | no follow-through |
+| 14 | 10:25 | 11:05–11:10 | **HONAUT** | BUY | 29,680.00 | 11:10:15 CO (+0.2m) | — | +1.38% | -0.12% | +0.27% | mixed |
+| 15 | 10:40 | 11:40–11:45 | **ABBOTINDIA** | BUY | 27,755.00 | 11:42:09 RB (-2.9m) | 11:45:40 CC (+0.7m) | +0.45% | -0.58% | -0.18% | no follow-through |
+| 16 | 10:10 | 11:40–11:45 | **SAREGAMA** | SELL | 608.50 | 11:44:24 RB (-0.6m) | 11:45:37 CC (+0.6m) | +0.58% | -1.23% | +0.42% | mixed |
+| 17 | 11:40 | 11:50–11:55 | **INTELLECT** | SELL | 577.15 | 11:55:33 CO (+0.6m) | — | +2.23% | -0.38% | +2.05% | held |
 
 ## 6. The 10 `CLOSE_FAILED` risk updates (not entries)
 
-These candles broke the BOS but closed back through EMA9/EMA10 — the engine sent a risk update, counted nothing as an entry. Their later behaviour is shown for completeness:
+These candles broke the BOS but closed back through EMA9/EMA10 — a risk update was sent and no entry was counted.
 
-| time | symbol | group | side | best after | worst after | last |
+| breakout window | symbol | group | side | best after | worst after | last |
 |---|---|---|---|---|---|---|
-| 09:55 | PRUDENT | NON-F&O | BUY | +0.16% | -2.79% | -2.35% |
-| 10:00 | FORCEMOT | F&O | BUY | +1.23% | -0.88% | -0.46% |
-| 10:00 | SBICARD | F&O | BUY | +0.48% | -0.34% | +0.01% |
-| 10:05 | SJVN | NON-F&O | SELL | +0.95% | -0.28% | +0.40% |
-| 10:15 | ESCORTS | NON-F&O | BUY | +0.36% | -1.06% | -0.36% |
-| 10:45 | IEX | F&O | SELL | +1.29% | -1.53% | +0.66% |
-| 11:10 | ONGC | F&O | SELL | +0.34% | -0.69% | -0.62% |
-| 11:15 | ALKEM | F&O | BUY | +0.45% | -0.23% | +0.45% |
-| 11:35 | ASTRAL | F&O | BUY | +0.34% | -0.39% | -0.29% |
-| 11:40 | COROMANDEL | NON-F&O | BUY | +0.42% | -1.13% | -0.96% |
+| 09:55–10:00 | PRUDENT | NON-F&O | BUY | +0.16% | -2.79% | -2.35% |
+| 10:00–10:05 | FORCEMOT | F&O | BUY | +1.23% | -0.88% | -0.46% |
+| 10:00–10:05 | SBICARD | F&O | BUY | +0.48% | -0.34% | +0.01% |
+| 10:05–10:10 | SJVN | NON-F&O | SELL | +0.95% | -0.28% | +0.40% |
+| 10:15–10:20 | ESCORTS | NON-F&O | BUY | +0.36% | -1.06% | -0.36% |
+| 10:45–10:50 | IEX | F&O | SELL | +1.29% | -1.53% | +0.66% |
+| 11:10–11:15 | ONGC | F&O | SELL | +0.34% | -0.69% | -0.62% |
+| 11:15–11:20 | ALKEM | F&O | BUY | +0.45% | -0.23% | +0.45% |
+| 11:35–11:40 | ASTRAL | F&O | BUY | +0.34% | -0.39% | -0.29% |
+| 11:40–11:45 | COROMANDEL | NON-F&O | BUY | +0.42% | -1.13% | -0.96% |
 
 ## 7. What stands out
 
-**Best six by close** — FIRSTCRY (BUY, NON-F&O, entry 09:50) best +4.04% → close +3.05%; KPIGREEN (SELL, NON-F&O, entry 10:35) best +2.44% → close +2.24%; INTELLECT (SELL, NON-F&O, entry 11:50) best +2.23% → close +2.05%; MUTHOOTFIN (SELL, F&O, entry 10:45) best +2.20% → close +2.00%; MOTHERSON (BUY, F&O, entry 11:00) best +1.84% → close +1.53%; PARAS (BUY, NON-F&O, entry 10:15) best +2.22% → close +1.18%.
+**Best six by close** — FIRSTCRY (BUY, NON-F&O, breakout 09:50) best +4.04% → close +3.05%; KPIGREEN (SELL, NON-F&O, breakout 10:35) best +2.44% → close +2.24%; INTELLECT (SELL, NON-F&O, breakout 11:50) best +2.23% → close +2.05%; MUTHOOTFIN (SELL, F&O, breakout 10:45) best +2.20% → close +2.00%; MOTHERSON (BUY, F&O, breakout 11:00) best +1.84% → close +1.53%; PARAS (BUY, NON-F&O, breakout 10:15) best +2.22% → close +1.18%.
 
-**Worst six by close** — COFORGE (SELL, F&O, 09:50) best +1.15% → close -2.24%; UNIONBANK (BUY, F&O, 10:15) best +0.06% → close -2.19%; GODREJPROP (BUY, F&O, 09:40) best +0.13% → close -1.83%; ARVIND (BUY, NON-F&O, 10:15) best +1.53% → close -1.59%; SHRIRAMFIN (BUY, F&O, 10:30) best +0.47% → close -1.55%; TORNTPHARM (SELL, F&O, 09:55) best +0.25% → close -1.26%.
+**Worst six by close** — COFORGE (SELL, F&O, breakout 09:50) best +1.15% → close -2.24%; UNIONBANK (BUY, F&O, breakout 10:15) best +0.06% → close -2.19%; GODREJPROP (BUY, F&O, breakout 09:40) best +0.13% → close -1.83%; ARVIND (BUY, NON-F&O, breakout 10:15) best +1.53% → close -1.59%; SHRIRAMFIN (BUY, F&O, breakout 10:30) best +0.47% → close -1.55%; TORNTPHARM (SELL, F&O, breakout 09:55) best +0.25% → close -1.26%.
 
-- **COFORGE** is the day's clearest reversal: a SELL that went +1.15% favourable, then closed **−2.24%** against the trade (worst −2.37%). **SHRIRAMFIN** (BUY, +0.47% → −1.55%), **UNIONBANK** (BUY, +0.06% → −2.19%) and **GODREJPROP** (BUY, +0.13% → −1.83%) are the same story — confirmed entries with almost no favourable follow-through that bled all session.
-- **FIRSTCRY** (non-F&O, DIRECT_BOS at 09:50) was the single best trade: +4.04% favourable, closed +3.05%. **KPIGREEN** (SELL, +2.44% → +2.24%), **INTELLECT** (SELL, +2.23% → +2.05%), **MUTHOOTFIN** (F&O SELL, +2.20% → +2.00%), **PARAS** (+2.22% → +1.18%) and **MOTHERSON** (F&O BUY, +1.84% → +1.53%) round out the winners.
-- **The F&O bucket's problem is follow-through, not direction**: 9 entries reached ≥ +1% but only 4 of those finished ≥ +0.5%. The non-F&O bucket kept 7 of 9.
-- **Noon is not the problem, 09:35–10:45 is**: F&O entries up to 10:45 (19) closed a median −0.26% (mean −0.53%), the ones after (14) −0.07% median / +0.12% mean. On this day the early breakouts were the ones that faded — typical of a gap-and-fill morning.
-- **Delayed re-entries earned their keep**: 12 of the 17 non-F&O entries were DELAYED and still closed a median +0.49%; the delayed F&O ones (−0.10% median) also beat the timely F&O ones (−0.26%).
+- **Gave it all back** (≥ +1% favourable, closed ≥ 1% against): COFORGE +1.15% → -2.24%, ARVIND +1.53% → -1.59%.
+- **Worst adverse excursion** (≤ −2%): SHRIRAMFIN -2.51%, UNIONBANK -2.50%, COFORGE -2.37%, GODREJPROP -2.13%, ARVIND -2.09%.
+
+- **F&O's problem is follow-through, not direction**: 9 entries reached ≥ +1% but 4 of those kept ≥ +0.5% to the close; non-F&O kept 7 of 9.
+- **Early breakouts faded**: F&O entries up to 10:45 closed a median -0.26% (mean -0.53%), the later ones +0.07% / +0.12%.
+- **Delay cost little**: the 30 delayed entries were emitted 0.6–11.5 min after their breakout candle and still closed a median +0.05%, versus -0.20% for the timely ones.
 
 ## 8. Bonus — did the sector board pick the winners? (context only, it filtered nothing)
-
-The board is advisory: every alert above went out regardless of what it said. Its own verdict is still recorded per alert, so it can be scored after the fact:
 
 | board verdict at alert | entries | best median | last median | last mean | held to close |
 |---|---|---|---|---|---|
@@ -148,13 +149,14 @@ The board is advisory: every alert above went out regardless of what it said. It
 | score ≥ 70 | 11 | +0.39% | -0.13% | -0.29% | 2/11 |
 | score < 70 | 38 | +0.57% | -0.07% | +0.10% | 9/38 |
 
-On this day the board had **no edge**: the 5 entries it would have *passed* were the worst cohort (0/5 held, mean -0.20%), while the 22 it would have *blocked* were fine (5/22 held, mean +0.05%), and a score ≥ 70 was no better than < 70. That is one 50-entry day, not a backtest — but it points the same way as 27-Nov (the gate blocked 10 of that day's best breakouts) and supports keeping `M16_SECTOR_MODE=advisory` rather than re-enabling the filter.
+The board had no edge on this day: the 9 entries it would have *passed* were the worst cohort (mean -0.20%), while the 34 it would have *blocked* were fine (mean +0.05%). One day is not a backtest, but it points the same way as 27-Nov and supports keeping `M16_SECTOR_MODE=advisory` rather than re-enabling the filter.
 
 ## 9. Caveats
 
-- Five-minute bars cannot order wicks: `best` and `worst` may have happened in either order, so no "stopped out before the move" claim can be made from this data.
-- `last` is the last recorded candle (15:10–15:25 depending on the symbol), not a 15:30 close.
-- Extrema are raw and unclipped, exactly as the audit prints them — no MFE/MAE capping.
-- ALERTED ≠ FILLED: prices are feed-polled observations; a real fill would differ, especially for the 30 delayed entries.
-- The 6 dormant names (ATHERENERGY, GSPL, GUJGASLTD, HEG, ICICIPRULI, JBCHEPHARM) contribute no entries; provider health on the day was 353 usable / 47 unusable of 400 polled.
+- Five-minute bars cannot order wicks: `best` and `worst` may have happened in either order.
+- `last` is the final recorded candle (15:10–15:25 depending on the symbol), not the 15:30 close.
+- Extrema are raw and unclipped, exactly as the audit prints them.
+- ALERTED ≠ FILLED: prices are feed-polled observations; a real fill would differ, especially for the delayed entries.
+- Provider health on the day: {'unusable': 47, 'usable': 353} (latest response, not a latency guarantee).
+- Dormant names ['ATHERENERGY', 'GSPL', 'GUJGASLTD', 'HEG', 'ICICIPRULI', 'JBCHEPHARM'] contribute nothing — they have no feed.
 
