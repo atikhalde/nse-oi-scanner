@@ -9,6 +9,47 @@ import textwrap
 import pandas as pd
 
 
+def movers_text(event):
+    """NSE movers verdict for one event, as the audit states it."""
+    value = (event or {}).get('movers')
+    if not value:
+        return ''
+    try:
+        import m16_movers
+        return m16_movers.line(value)
+    except Exception:
+        return ''
+
+
+def movers_summary(st):
+    """How the entries sat on NSE's movers lists, and whether the feed held up."""
+    events = [e for e in st.get('events', []) if (e.get('movers') or {}).get('status')]
+    if not events:
+        return ['No NSE movers verdicts recorded for this session.']
+    ok = [e for e in events if e['movers'].get('status') == 'OK']
+    on = [e for e in ok if e['movers'].get('on_list')]
+    stale = [e for e in events if e['movers'].get('status') == 'stale']
+    missing = [e for e in events if e['movers'].get('status') == 'unavailable']
+    entries = [e for e in ok if e.get('kind') in {'CLOSE_CONFIRMED', 'CLOSE_ONLY',
+                                                   'DIRECT_BOS_CONFIRMED'}]
+    passed = [e for e in entries if e['movers'].get('on_list')]
+    lines = [f"Verdicts recorded: {len(events)} events | list fresh at alert: {len(ok)} "
+             f"({len(on)} on the list, {len(ok) - len(on)} not) | stale list: {len(stale)} | "
+             f"list unavailable: {len(missing)}",
+             f"Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
+             f"passed {len(passed)} of {len(entries)} checked entries and blocked "
+             f"{len(entries) - len(passed)}.",
+             'Category follows the stock: F&O securities list for names with an F&O contract, '
+             'all securities for the rest. BUY is checked against gainers, SELL against losers. '
+             "The lists are the exchange's published top rows (20 of each), so rank is positional."]
+    for e in on[:40]:
+        m = e['movers']
+        lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol')} {e.get('side')} "
+                     f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}) "
+                     f"day {float(m.get('per_change') or 0):+.2f}%")
+    return lines
+
+
 def sections(st):
     """Plain-text sections shared by PDF, TXT and offline assertions."""
     setups = st.get('setups', {})
@@ -104,8 +145,9 @@ def sections(st):
                      f"directional best {favorable:+.3f}%, worst {adverse:+.3f}%, last {change:+.3f}% | last recorded {later[-1]['dt']}")
     yield '8. Later price behavior - observations, NOT trade P&L', [
         'Exclude the event candle. No assumed entry execution, stop, target, fees or guaranteed tradable prices. Values can remain negative/positive throughout; they are raw extrema, not clipped MFE/MAE.'] + (paths or ['No events to evaluate.'])
-    yield '9. Bot delivery and stale-send audit', alert_ledger(st)
-    yield '10. Feed, engine and retention diagnostics', [pformat(d, width=110) for d in st.get('diagnostics', [])] or ['No diagnostics recorded; this alone does not prove uninterrupted data coverage.']
+    yield '9. NSE movers at each alert', movers_summary(st)
+    yield '10. Bot delivery and stale-send audit', alert_ledger(st)
+    yield '11. Feed, engine and retention diagnostics', [pformat(d, width=110) for d in st.get('diagnostics', [])] or ['No diagnostics recorded; this alone does not prove uninterrupted data coverage.']
     coverage = []
     for symbol, values in sorted(bars.items()):
         keys = sorted(values)
@@ -117,8 +159,8 @@ def sections(st):
         actual = {pd.Timestamp(k) for k in keys}
         missing = [t.strftime('%H:%M') for t in expected if t not in actual]
         coverage.append(f"{symbol}: {len(keys)} candles | {keys[0]} through {keys[-1]} | {'seeded full-day' if seeded else 'discovery-only'} | absent expected bars: {', '.join(missing) or 'none'}")
-    yield '11. Per-symbol candle coverage', coverage or ['No candle journal available. Legacy states cannot supply missing history.']
-    yield '12. COMPLETE SAVED AUDIT - all recorded fields', pformat(st, width=110, sort_dicts=False).splitlines()
+    yield '12. Per-symbol candle coverage', coverage or ['No candle journal available. Legacy states cannot supply missing history.']
+    yield '13. COMPLETE SAVED AUDIT - all recorded fields', pformat(st, width=110, sort_dicts=False).splitlines()
 
 
 def alert_ledger(st):
@@ -164,8 +206,9 @@ def alert_ledger(st):
         ema_s = f" | EMA undercut {float(e['ema_undercut']):.2f}%" if e.get('ema_undercut') else ''
         late_s = f" | late {e['late']['delay_minutes']:.1f} min" if e.get('late') else ''
         mirror = f"{sum(1 for v in (item.get('deliveries') or {}).values() if v == 'sent')} destination(s)"
+        movers_s = f" | {movers_text(e)}" if movers_text(e) else ''
         lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol', '?')} {e.get('side', '?')} "
-                     f"{e.get('kind', '?')} @ {e.get('price')} | {state}{ctx}{ext_s}{ema_s}{late_s}"
+                     f"{e.get('kind', '?')} @ {e.get('price')} | {state}{ctx}{movers_s}{ext_s}{ema_s}{late_s}"
                      + (f" | {mirror}" if delivered else ''))
     suppressed = [e for e in st.get('events', []) if e.get('duplicate_of') and e.get('id') not in outbox]
     for e in suppressed:

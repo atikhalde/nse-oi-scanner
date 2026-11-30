@@ -100,7 +100,19 @@ def telemetry_audit_block(st):
     for setup in setups.values():
         phases[setup.get("phase")] = phases.get(setup.get("phase"), 0) + 1
     health = st.get("feed_health") or {}
-    return dict(date=st.get("date"), alerts=len(st.get("events", [])), kinds=kinds,
+    movers = {}
+    try:
+        import m16_movers
+        verdicts = [e.get("movers") or {} for e in st.get("events", [])]
+        movers = dict(m16_movers.health(),
+                      verdicts={status: sum(1 for v in verdicts if v.get("status") == status)
+                                for status in ("OK", "stale", "unavailable")},
+                      on_list=sum(1 for v in verdicts if v.get("on_list")),
+                      checked=len([v for v in verdicts if v.get("status") == "OK"]),
+                      enabled=m16_movers.enabled())
+    except Exception as exc:
+        movers = dict(error=f"{type(exc).__name__}: {exc}"[:120])
+    return dict(date=st.get("date"), alerts=len(st.get("events", [])), kinds=kinds, movers=movers,
                 entries=kinds.get("CLOSE_CONFIRMED", 0) + kinds.get("CLOSE_ONLY", 0)
                         + kinds.get("DIRECT_BOS_CONFIRMED", 0),
                 tracked_setups=len(setups), setup_phases=phases,
@@ -569,6 +581,7 @@ def alert_text(e, markup=False):
         entry_line += " · early window (wider noise)"
     gate = e.get("sector_gate_at_send") or e.get("sector_gate") or {}
     sector_line, risk_line = sector_context_lines(gate)
+    movers_line = movers_context_line(e)
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
@@ -592,6 +605,7 @@ def alert_text(e, markup=False):
                f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n")
             + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
+            + (movers_line + "\n" if movers_line else "")
             + (risk_line + "\n" if risk_line else "")
             + extra
             + f"Breakout candle {model.stamp(e['bar']).strftime('%H:%M')} · "
@@ -632,6 +646,13 @@ def security_id(symbol):
         return None
     sid = str(sid).strip()
     return int(float(sid)) if sid not in {"", "nan", "None"} else None
+
+
+def movers_context_line(event):
+    """One line: where this stock stood on NSE's movers list at the alert."""
+    import m16_movers
+    value = (event or {}).get("movers")
+    return m16_movers.line(value) if value else ""
 
 
 def sector_context_lines(gate):
@@ -1911,6 +1932,14 @@ def readiness_check(target_day=None):
     return ready
 
 
+def start_movers(log=print):
+    """Keep the NSE movers lists warm for the whole session (never blocking)."""
+    import m16_movers
+    if not m16_movers.enabled():
+        return None
+    return m16_movers.start(log=log)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", action="store_true")
@@ -1954,6 +1983,8 @@ def main():
         return
     now = shared.now_ist()
     status, reason = m16_calendar.session_status(now)
+    if status == "open":
+        start_movers()
     if status == "closed":
         print(f"M16 market closed: {reason}; no feed requests, entries or degraded notices")
         return

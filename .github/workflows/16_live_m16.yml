@@ -90,6 +90,17 @@ jobs:
       # 10 of the best (BAJAJ-AUTO +2.04%, ANGELONE, ABCAPITAL, GODFRYPHLP,
       # ETERNAL, GAIL, AXISBANK, BAJAJFINSV, LICI, SBIN).
       M16_SECTOR_MODE: "advisory"
+      # NSE movers: every alert is stamped with the stock's place on the exchange's
+      # own list (F&O securities for names with an F&O contract, all securities for
+      # the rest; gainers for BUY, losers for SELL) and the ranking travels into the
+      # telemetry cells and the EOD audit. Stamping only - nothing is suppressed.
+      # "0" stops the NSE fetches altogether.
+      M16_MOVERS: "1"
+      M16_MOVERS_SECONDS: "300"
+      # A list older than this (by the exchange's own timestamp) is "unchecked".
+      M16_MOVERS_MAX_AGE: "900"
+      # Whole-session stock + sector telemetry and the EOD JSON reports.
+      M16_TELEMETRY: "1"
       # One alert per symbol/side/candle: when a running alert was delivered,
       # its close confirmation is recorded (duplicate_suppressed) not re-sent.
       # Set "0" to keep both messages.
@@ -180,7 +191,7 @@ jobs:
           # Regression fixtures must never overwrite the live checkout state.
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
-          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry
+          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers
       - name: M16 dedicated session
         if: steps.market.outputs.should_run == 'true'
         env:

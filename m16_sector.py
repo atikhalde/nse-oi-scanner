@@ -213,6 +213,7 @@ def refresh(now, shared_bars=None):
 def stock_block(S, board, safe_bars, history, seconds=None):
     """Per-member telemetry for one candle: raw movement + M6 score/rank, both sides."""
     import m16_telemetry
+    import m16_movers
     stocks, covered = {}, {}
     for sec, members in S.SEC_STOCKS.items():
         covered[sec] = dict(members=len(members), covered=0)
@@ -245,6 +246,11 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             continue
         cell = stocks.setdefault(sym, dict(sector=sec))
         cell.update(metrics)
+        # Where the stock stood on NSE's own movers list at this candle.
+        try:
+            cell.update(m16_movers.ranks_for(sym, m16_movers.group_of(sym), at=close_ts))
+        except Exception:
+            pass
         if sec in covered:
             covered[sec]['covered'] += 1
     return stocks, covered

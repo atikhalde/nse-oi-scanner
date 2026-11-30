@@ -274,6 +274,67 @@ via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the sam
 from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
 offline - those fields are omitted rather than invented).
 
+## NSE movers: stamped on every alert, never a filter (yet)
+
+The exchange publishes the list the "Top Gainers / Losers" page reads:
+
+    live-analysis-variations?index=gainers   ->  FOSec (F&O securities), allSec (all securities)
+    live-analysis-variations?index=loosers
+
+Twenty published rows each, ordered by the exchange. `m16_movers` keeps both
+lists warm in a daemon thread (`M16_MOVERS_SECONDS`, default 300 s) with the
+same ladder the M9 gate used - a Chrome-fingerprinted `curl_cffi` session with a
+cookie prime, then plain requests - and never touches the alert path: the poll
+loop only reads the snapshot, and a fetch that fails leaves the last one in
+place.
+
+**What is stamped.** Every event carries `movers`: the stock's category (F&O for
+a name with an F&O contract, all securities otherwise), the list its side
+answers to (BUY → gainers, SELL → losers), its published rank and position
+count, the exchange's `perChange`, and the snapshot time. The alert prints one
+line under the sector context:
+
+    NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%
+    NSE movers: not on the F&O gainers top-3 at 10:45
+    NSE movers: unchecked (list 25 min old)
+
+**Freshness is the exchange's clock, not ours.** The age of a list is measured
+from its own `timestamp` field, so a fetch at 09:20 that returns the previous
+session's close snapshot is "unchecked", not "not on the list". Older than
+`M16_MOVERS_MAX_AGE` (default 900 s) is `stale`, no list at all is `unavailable`;
+both report `on_list: None`, never `false`.
+
+**Rows that lie.** Non-EQ rows (BE, BZ, trade-for-trade) are counted but never
+match a member, and a row whose `perChange` points against the list is dropped:
+on 30-Nov a 1:1 bonus put TECHM in the F&O *gainers* list at -47.6 %.
+
+**Where it lands.** The alert line, section 9 of the TXT/PDF audit ("NSE movers
+at each alert", which also prints the counterfactual: *a strict top-20 gate would
+have passed k of n checked entries*), the per-alert ledger line, every stock cell
+of the EOD telemetry JSON (`nse_gain_rank`, `nse_gain_of`, `nse_lose_rank`,
+`nse_lose_of`), and the JSON `audit.movers` block (feed health, verdict counts,
+how many alerts were on the list).
+
+**Why it stamps instead of blocking.** Measured on the 123 entries of 30-Nov,
+with membership checked at each alert candle and my ranks reproducing the
+exchange's own F&O list 16/20 at the close:
+
+| rule | entries sent | median close, kept | median close, dropped |
+|---|---|---|---|
+| top-20 of category | 33 / 123 | -0.11 % (15 green) | +0.28 % (50 green) |
+| top-20 or \|move\| >= 2 % | 46 / 123 | -0.16 % | +0.29 % |
+| top-20, F&O only | 76 / 123 | +0.34 % | -0.03 % |
+
+A top-20 list keeps stocks that have already travelled and drops the ones that
+are just starting: it would have removed MOTHERSON +5.70 %, URBANCO +5.09 %,
+KARURVYSYA +5.01 %, SOBHA +3.96 %, HDFCAMC +3.78 %, SUNPHARMA +3.24 %,
+ALKEM +2.94 % and OIL +2.69 %, while keeping TORNTPHARM -4.66 % and
+COFORGE -4.75 % (both at the bottom of the losers list when they fired). The
+stamp plus the audit counterfactual gives the user the gate's verdict on every
+alert for a few sessions before any of it becomes binding.
+
+Probe the feed from anywhere with `python m16_movers.py MOTHERSON`.
+
 ## Timing / feed limitations
 
 Default watched-symbol poll cadence is one second (`M16_POLL_SECONDS`, minimum 1). Universe discovery is keyed to the five-minute candle that has actually closed, before 11:00, and it rotates: `M16_DISCOVERY_SLICES` (default 3) splits the sorted universe into fixed slices so each bucket fetches one slice and every symbol is revisited every 15 minutes — inside the delayed-alert window, so a late-found BOS still alerts while price is at the frozen level. Symbols never fetched wait for their slice instead of being pulled into the per-bucket retry budget; symbols that were attempted but are stale keep retrying every bucket. A bucket's discovery wave also stays queued while the sector board refresh is in flight (`M16_SECTOR_RUNWAY_SECONDS`, default 25 s cap), so the board gets the provider budget first instead of failing behind the wave; after the cap discovery proceeds regardless. Health reports one rotation window of slack for symbols outside the current slice and keeps the strict close-freshness rule for the slice that is due, so the rotation itself is never reported as a feed outage. Setting slices to 1 restores whole-universe buckets. Asynchronous fetches and separate active/discovery analysis workers prevent a whole-universe batch from holding up active setups. Late discovery bars are re-fetched within the initial freshness budget. Candle finality is evaluated against the request-start watermark, not the later processing clock: locally cached forming bars are never promoted to completed bars merely by waiting, and a request straddling the close needs a fresh post-close request before it can confirm that candle. This does not prove freshness of provider-side cached quotes.
@@ -495,11 +556,14 @@ completed current-session candles before/through that signal. Normal pullback
 and BOS must follow tracking; the authorized direct-original-BOS exception stays.
 Future context and preview labels remain excluded.
 
-The NSE top gainers/losers gate was removed at the user's request. Neither All
-Securities nor F&O rankings restrict normal M16 alerts; there is no NSE movers
-fetch dependency. Yahoo prices, freshness checks, timing windows and separate
-M16 Telegram destinations are unchanged. Older EOD comparison reports in results/
-are historical experiments only, not current filters.
+The NSE top gainers/losers *gate* stays removed at the user's request: neither
+All Securities nor F&O rankings restrict a normal M16 alert, and every alert is
+still delivered on its own signal. Since 26-Nov the lists are read again, but
+only to *stamp* alerts and telemetry (next section) - no alert is suppressed,
+and turning `M16_MOVERS=0` off removes even that fetch. Yahoo prices, freshness
+checks, timing windows and separate M16 Telegram destinations are unchanged.
+Older EOD comparison reports in results/ are historical experiments only, not
+current filters.
 
 Replay saved labels/EMA values (no Telegram, no P&L reconstruction):
 `python m16_backtest.py --audit activity_M16_2026-11-25.txt --output results/m16_backtest_normal_2026-11-25.json`

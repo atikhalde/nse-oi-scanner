@@ -22,7 +22,7 @@ class AuditTests(unittest.TestCase):
         for token in ('EMA9', 'efficiency', 'test seed', 'provider unavailable <&>', 'COMPLETE SAVED AUDIT', key,
                       '12', 'Missing candles', 'delivery'):
             self.assertIn(token, text)
-        self.assertEqual(len(list(A.sections(st))), 12)
+        self.assertEqual(len(list(A.sections(st))), 13)
 
     def test_post_event_path_does_not_use_same_bar_wick(self):
         st = M.fresh_state(DAY)
@@ -121,7 +121,7 @@ class AuditTests(unittest.TestCase):
         st['events'] = [running, close]
         st['outbox'] = {'R1': dict(event=running, status='sent', deliveries={'a': 'sent', 'b': 'sent'}),
                         'C1': dict(event=close, status='duplicate_suppressed', suppresses='R1')}
-        lines = '\n'.join(dict(A.sections(st))['9. Bot delivery and stale-send audit'])
+        lines = '\n'.join(dict(A.sections(st))['10. Bot delivery and stale-send audit'])
         self.assertIn('DELIVERED', lines)
         self.assertIn('AXISBANK BUY RUNNING_BREAK @ 111.0', lines)
         self.assertIn('BANK 90.0 (+1.5/15m) rank 1', lines)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import pandas as pd
+import m16_movers
 import m16_sector
 
 IST = "Asia/Kolkata"
@@ -218,6 +219,9 @@ def emit(st, setup, kind, bar_time, price, now, live):
                  bos=setup.get("bos"), pullback=setup.get("pullback"), seed=setup["signal_bar"],
                  signal=setup["signal"], rally=setup.get("rally_evidence", {}), live=bool(live),
                  direct_kind=setup.get("direct_kind"),
+                 movers=m16_movers.verdict(setup["symbol"], setup["side"],
+                                           m16_movers.group_of(setup["symbol"]), at=now)
+                 if m16_movers.enabled() else None,
                  sector_gate=gate, sector_mode='advisory' if advisory() else 'gate')
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
