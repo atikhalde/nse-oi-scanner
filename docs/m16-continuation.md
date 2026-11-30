@@ -261,6 +261,7 @@ the documents that were already delivered:
 |---|---|
 | `telemetry_M16_<date>_stocks.json` | 349 symbols × 72 candles, one cell per candle |
 | `telemetry_M16_<date>_sectors.json` | 30 sectors × 72 candles, one cell per candle |
+| `telemetry_M16_<date>_movers.json` | the exchange's own four lists × 72 candles, and each symbol's stay on them |
 
 Both carry `schema`, `session` (candle labels), `fields`/`units` so a file read months later
 explains itself, `coverage` (cells recorded / expected), and an `audit` block with the day's
@@ -268,8 +269,8 @@ alerts by kind, entry count, tracked setups and their phases, board snapshots an
 health. A missing trail does not block the EOD review; it is reported instead.
 
 The plain per-stock JSON (~10 MB for a full day) is delivered and kept as a workflow
-artifact; the repository keeps `telemetry_M16_<date>_stocks.json.gz` and the small
-`_sectors.json`. `python -c "import m16_telemetry"`-level replay of a past day is available
+artifact; the repository keeps `telemetry_M16_<date>_stocks.json.gz`,
+`telemetry_M16_<date>_movers.json.gz` and the small `_sectors.json`. `python -c "import m16_telemetry"`-level replay of a past day is available
 via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the same schema
 from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
 offline - those fields are omitted rather than invented).
@@ -307,6 +308,21 @@ both report `on_list: None`, never `false`.
 **Rows that lie.** Non-EQ rows (BE, BZ, trade-for-trade) are counted but never
 match a member, and a row whose `perChange` points against the list is dropped:
 on 30-Nov a 1:1 bonus put TECHM in the F&O *gainers* list at -47.6 %.
+
+**The lists are recorded every candle too.** The same snapshot goes into the candle
+trail, so the EOD `telemetry_M16_<date>_movers.json` holds the day as the exchange
+published it:
+
+- `lists.F&O.gainers["10:45"]` — the 20 rows in the exchange's own order, each with
+  `rank`, `ltp`, `prev_close`, `per_change`, `turnover`, `volume`;
+- `series.<SYMBOL>.lists["F&O.gainers"]` — that symbol's stay: `candles`, `first`,
+  `last`, `rank_first`/`rank_last`/`rank_best`/`rank_worst`,
+  `per_change_first`/`per_change_last`, and `spells` (how many separate times it
+  was on the list);
+- `coverage` — candles with a fresh list out of 72, cells and symbol count plus the
+  status tally, so an afternoon of NSE outages is visible rather than silent.
+
+Candles where no fresh list existed are counted in `coverage`, never invented.
 
 **Where it lands.** The alert line, section 9 of the TXT/PDF audit ("NSE movers
 at each alert", which also prints the counterfactual: *a strict top-20 gate would

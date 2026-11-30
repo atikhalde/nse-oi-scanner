@@ -59,10 +59,21 @@ class RecordTests(unittest.TestCase):
         record = T.record(snap)
         self.assertEqual(record["sectors"]["AUTO"], {"persist_bull": 71.5, "persist_bear": None})
 
-    def test_state_snapshot_drops_the_stock_block(self):
+    def test_state_snapshot_drops_the_stock_and_movers_blocks(self):
         stripped = T.strip(snapshot())
         self.assertNotIn("stocks", stripped)
+        self.assertNotIn("movers", stripped)
         self.assertIn("sectors", stripped)
+
+    def test_record_keeps_the_movers_lists_of_that_candle(self):
+        movers = dict(status="OK", as_of="2026-12-01T09:25:00+05:30",
+                      **{"F&O": {"gainers": [{"symbol": "BDL", "rank": 1, "per_change": 5.2}],
+                                 "losers": []},
+                         "ALL": {"gainers": [], "losers": [{"symbol": "KARURVYSYA", "rank": 2,
+                                                            "per_change": -3.1}]}})
+        record = T.record(snapshot(), movers=movers)
+        self.assertEqual(record["movers"]["F&O"]["gainers"][0]["symbol"], "BDL")
+        self.assertEqual(T.record(snapshot())["movers"], None)
 
 
 class TrailTests(unittest.TestCase):
@@ -137,6 +148,76 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("NaN", raw)
 
 
+class MoversBuildTests(unittest.TestCase):
+    def record_for(self, bucket, fno_gainers=(), fno_losers=(), all_gainers=(), all_losers=(),
+                   status="OK"):
+        if status != "OK":
+            return dict(schema=T.SCHEMA, t=bucket, sectors={}, stocks={},
+                        movers=dict(status=status))
+        rows = lambda items: [dict(symbol=s, rank=i, per_change=c, ltp=100.0)
+                              for i, (s, c) in enumerate(items, 1)]
+        return dict(schema=T.SCHEMA, t=bucket, sectors={}, stocks={},
+                    movers=dict(status="OK", nse_ts="30-Nov-2026 10:40:00",
+                                **{"F&O": {"gainers": rows(fno_gainers), "losers": rows(fno_losers)},
+                                   "ALL": {"gainers": rows(all_gainers), "losers": rows(all_losers)}}))
+
+    def test_lists_are_kept_per_candle_and_side(self):
+        records = [self.record_for("09:20", [("BOSCHLTD", 7.99), ("MOTHERSON", 7.08)]),
+                   self.record_for("09:25", [("MOTHERSON", 7.4)])]
+        payload = T.build_movers(DAY, records)
+        self.assertEqual(payload["kind"], "movers")
+        self.assertEqual([r["symbol"] for r in payload["lists"]["F&O"]["gainers"]["09:20"]],
+                         ["BOSCHLTD", "MOTHERSON"])
+        self.assertEqual(payload["lists"]["F&O"]["gainers"]["09:25"][0]["symbol"], "MOTHERSON")
+        self.assertEqual(payload["coverage"]["candles_with_list"], 2)
+        self.assertEqual(payload["coverage"]["cells"], 3)
+
+    def test_a_symbol_carries_the_movement_of_its_stay(self):
+        records = [self.record_for("09:20", [("BOSCHLTD", 7.99), ("MOTHERSON", 7.08)]),
+                   self.record_for("09:25", [("MOTHERSON", 7.4), ("BOSCHLTD", 8.10)]),
+                   self.record_for("09:30", [("MOTHERSON", 7.55)])]
+        payload = T.build_movers(DAY, records)
+        motor = payload["series"]["MOTHERSON"]["lists"]["F&O.gainers"]
+        self.assertEqual((motor["candles"], motor["spells"]), (3, 1))
+        self.assertEqual((motor["rank_first"], motor["rank_last"], motor["rank_best"]), (2, 1, 1))
+        self.assertEqual((motor["per_change_first"], motor["per_change_last"]), (7.08, 7.55))
+        bosch = payload["series"]["BOSCHLTD"]["lists"]["F&O.gainers"]
+        self.assertEqual((bosch["candles"], bosch["rank_first"], bosch["rank_last"]), (2, 1, 2))
+        self.assertEqual(payload["series"]["MOTHERSON"]["lists"]["F&O.gainers"]["last"], "09:30")
+
+    def test_a_gap_in_the_list_starts_a_new_spell(self):
+        records = [self.record_for("09:20", [("BDL", 3.0)]),
+                   self.record_for("09:25", [("OIL", 2.5)]),
+                   self.record_for("09:30", [("BDL", 3.2)])]
+        payload = T.build_movers(DAY, records)
+        self.assertEqual(payload["series"]["BDL"]["lists"]["F&O.gainers"]["spells"], 2)
+
+    def test_candles_without_a_list_are_counted_not_invented(self):
+        records = [self.record_for("09:20", [("BDL", 3.0)]),
+                   self.record_for("09:25", status="stale"),
+                   self.record_for("09:30", status="unavailable")]
+        payload = T.build_movers(DAY, records)
+        self.assertEqual(payload["coverage"]["candles_with_list"], 1)
+        self.assertEqual(payload["coverage"]["list_status"], {"OK": 1, "stale": 1, "unavailable": 1})
+        self.assertNotIn("09:25", payload["lists"]["F&O"]["gainers"])
+        self.assertEqual(payload["coverage"]["pct"], 33.3)
+
+    def test_both_categories_and_sides_are_separate(self):
+        records = [self.record_for("09:20", fno_losers=[("COFORGE", -4.75)],
+                                   all_losers=[("KARURVYSYA", -3.1)])]
+        payload = T.build_movers(DAY, records)
+        self.assertEqual(set(payload["series"]["COFORGE"]["lists"]), {"F&O.losers"})
+        self.assertEqual(set(payload["series"]["KARURVYSYA"]["lists"]), {"ALL.losers"})
+
+    def test_written_movers_report_is_plain_json(self):
+        payload = T.build_movers(DAY, [self.record_for("09:20", [("BDL", 3.0)])])
+        with tempfile.TemporaryDirectory() as root:
+            path = T.write(payload, Path(root) / "movers.json")
+            raw = path.read_text()
+        self.assertEqual(json.loads(raw)["kind"], "movers")
+        self.assertNotIn("NaN", raw)
+
+
 class StockMetricTests(unittest.TestCase):
     def bars(self):
         return frame([("09:15", 100, 101, 99.5, 100.5, 1000),
@@ -204,9 +285,11 @@ class RunnerTelemetryTests(unittest.TestCase):
             ok = R.deliver_telemetry(state)
             files = [Path(call.args[2]).name for call in document.call_args_list]
         self.assertTrue(ok)
-        self.assertEqual(sorted(files), [f"telemetry_M16_{DAY}_sectors.json",
+        self.assertEqual(sorted(files), [f"telemetry_M16_{DAY}_movers.json",
+                                         f"telemetry_M16_{DAY}_sectors.json",
                                          f"telemetry_M16_{DAY}_stocks.json"])
         self.assertTrue(all((self.state.parent / name).exists() for name in files))
+        self.assertTrue((self.state.parent / f"telemetry_M16_{DAY}_movers.json.gz").exists())
         payload = json.loads((self.state.parent / f"telemetry_M16_{DAY}_stocks.json").read_text())
         self.assertEqual(payload["audit"]["date"], DAY)
         self.assertIn("eod_telemetry_stocks_deliveries", state)

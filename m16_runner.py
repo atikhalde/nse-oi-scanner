@@ -78,7 +78,13 @@ def record_telemetry(st, snapshot):
     """
     import m16_telemetry
     try:
-        m16_telemetry.append(telemetry_path(st["date"]), m16_telemetry.record(snapshot))
+        import m16_movers
+        movers = m16_movers.block() if m16_movers.enabled() else {"status": "disabled"}
+    except Exception as exc:
+        movers = {"status": "error", "reason": f"{type(exc).__name__}: {exc}"[:120]}
+    try:
+        m16_telemetry.append(telemetry_path(st["date"]),
+                             m16_telemetry.record(snapshot, movers=movers))
     except Exception as exc:
         st.setdefault("telemetry_health", {})["reason"] = f"{type(exc).__name__}: {exc}"
         return snapshot
@@ -138,17 +144,21 @@ def deliver_telemetry(st):
     extras = {sym for sym, _ in extra_universe()}
     groups = {sym: ("NON-F&O" if sym in extras else "F&O") for sym in shared.L.SYMS}
     stocks, sectors = m16_telemetry.build(st["date"], records, groups)
+    movers = m16_telemetry.build_movers(st["date"], records)
     audit = telemetry_audit_block(st)
+    audit["movers_lists"] = movers["coverage"]
     reports = {}
     for payload, kind, caption in (
             (stocks, "stocks", f"M16 telemetry {st['date']} - 349 stocks, every 5 min (JSON)"),
-            (sectors, "sectors", f"M16 telemetry {st['date']} - 30 sectors, every 5 min (JSON)")):
+            (sectors, "sectors", f"M16 telemetry {st['date']} - 30 sectors, every 5 min (JSON)"),
+            (movers, "movers", f"M16 telemetry {st['date']} - NSE F&O and all-securities "
+                               "gainers/losers, every 5 min (JSON)")):
         payload["audit"] = audit
         path = telemetry_path(st["date"]).with_name(f"telemetry_M16_{st['date']}_{kind}.json")
         try:
             written = m16_telemetry.write(payload, path)
-            if kind == "stocks":
-                # ~10 MB of per-stock cells: the repository keeps the gzipped twin.
+            if kind in ("stocks", "movers"):
+                # Multi-megabyte cell history: the repository keeps the gzipped twin.
                 m16_telemetry.write_gzip(written)
             reports[kind] = (written, caption)
         except Exception as exc:

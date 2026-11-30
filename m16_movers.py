@@ -89,6 +89,14 @@ def stamp(value):
 
 
 # ---------------------------------------------------------------- parsing
+def _num(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and number not in (float("inf"), float("-inf")) else None
+
+
 def rows(payload, key):
     """The published rows of one category, in the exchange's own order."""
     block = (payload or {}).get(key)
@@ -110,7 +118,7 @@ def parse_side(payload, side=None, nse_ts=None):
     out = {}
     for name, key in (("F&O", "FOSec"), ("ALL", "allSec")):
         block = (payload or {}).get(key) or {}
-        entries, ranks, changes, non_eq, excluded = [], {}, {}, [], []
+        entries, ranks, changes, non_eq, excluded, listed = [], {}, {}, [], [], []
         for position, row in enumerate(rows(payload, key), 1):
             symbol = str(row.get("symbol") or "").strip().upper()
             if not symbol:
@@ -131,8 +139,13 @@ def parse_side(payload, side=None, nse_ts=None):
             ranks[symbol] = position
             if change is not None:
                 changes[symbol] = change
+            listed.append(dict(symbol=symbol, rank=position, series=row.get("series"),
+                               ltp=_num(row.get("ltp")), prev_close=_num(row.get("prev_price")),
+                               per_change=change,
+                               turnover=row.get("turnover"), volume=row.get("trade_quantity")))
         out[name] = dict(ranks=ranks, changes=changes, count=len(set(entries)),
-                         published=len(rows(payload, key)), non_eq=non_eq, excluded=excluded,
+                         rows=listed, published=len(rows(payload, key)),
+                         non_eq=non_eq, excluded=excluded,
                          nse_ts=(block.get("timestamp") if isinstance(block, dict) else None) or nse_ts)
     return out
 
@@ -271,6 +284,37 @@ def extra_universe():
 
 def group_of(symbol):
     return "NON-F&O" if str(symbol or "").strip().upper() in extra_universe() else "F&O"
+
+
+# ---------------------------------------------------------------- telemetry block
+LISTS = ("gainers", "losers")
+CATS = ("F&O", "ALL")
+
+
+def block(at=None):
+    """The four published lists, as they stand now, for one telemetry candle.
+
+    Compact on purpose: it is appended to the candle trail every five minutes
+    (four lists x 20 rows), and only the fields a reader needs later.
+    """
+    at = stamp(at or now_ist())
+    snap = snapshot()
+    if not snap:
+        return dict(status="unavailable", at=at.isoformat())
+    age = data_age(snap, None, at)
+    if age is None or age > max_age_seconds():
+        return dict(status="stale", at=at.isoformat(), as_of=snap.get("as_of"),
+                    nse_ts=snap.get("nse_ts"),
+                    age_seconds=None if age is None else round(age))
+    out = dict(status="OK", at=at.isoformat(), as_of=snap.get("as_of"),
+               nse_ts=snap.get("nse_ts"), age_seconds=round(age))
+    for cat in CATS:
+        out[cat] = {}
+        for side in LISTS:
+            values = (snap.get("lists") or {}).get(side, {}).get(cat) or {}
+            out[cat][side] = [{k: v for k, v in row.items() if v is not None}
+                              for row in values.get("rows", [])]
+    return out
 
 
 # ---------------------------------------------------------------- verdicts

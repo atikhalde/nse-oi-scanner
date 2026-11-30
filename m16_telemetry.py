@@ -155,18 +155,19 @@ def stock_metrics(bars, prev_close, close_ts):
         bars=int(len(closes)))
 
 
-def record(snapshot):
+def record(snapshot, movers=None):
     """One candle of telemetry, straight from a board snapshot.
 
     `snapshot['close']` is the 5-minute bucket M16 computed the board for; the
-    data candle is the bar that closed there (`bar_label`).
+    data candle is the bar that closed there (`bar_label`). `movers` is the
+    exchange's four published lists at that moment, if one was fresh.
     """
     out = dict(schema=SCHEMA, t=bar_label(snapshot["close"]),
                close=snapshot.get("close"), observed=snapshot.get("observed"),
                complete=bool(snapshot.get("complete", True)),
                missing_sectors=list(snapshot.get("missing_sectors") or []),
                meta=snapshot.get("meta"),
-               sectors={}, stocks={})
+               sectors={}, stocks={}, movers=movers)
     for sec, metrics in (snapshot.get("sectors") or {}).items():
         row = {k: _num(v) for k, v in metrics.items() if isinstance(v, (int, float))}
         out["sectors"][sec] = row
@@ -176,12 +177,13 @@ def record(snapshot):
 
 
 def strip(snapshot):
-    """Drop the per-stock block before the snapshot enters state16.json.
+    """Drop the per-stock and movers blocks before the snapshot enters state16.json.
 
-    The stock block is 349 x ~10 numbers per candle and would make every 3-second
-    state save megabytes wide; it lives in the JSONL trail only.
+    The stock block is 349 x ~10 numbers per candle and the movers block is four
+    20-row lists; together they would make every 3-second state save megabytes
+    wide. They live in the JSONL trail only.
     """
-    return {k: v for k, v in snapshot.items() if k != "stocks"}
+    return {k: v for k, v in snapshot.items() if k not in ("stocks", "movers")}
 
 
 def build(day, records, groups=None):
@@ -468,13 +470,91 @@ def main(argv):
     if not records:
         raise SystemExit(f"no telemetry for {day}")
     stocks, sectors = build(day, records, groups)
+    movers = build_movers(day, records)
     stock_path = write(stocks, out / f"telemetry_M16_{day}_stocks.json")
     sector_path = write(sectors, out / f"telemetry_M16_{day}_sectors.json")
+    movers_path = write(movers, out / f"telemetry_M16_{day}_movers.json")
     print(f"{len(records)} candles -> {stock_path} ({stocks['coverage']['pct']}% of "
-          f"{len(symbols)}x{len(records)} stock cells), {sector_path}")
+          f"{len(symbols)}x{len(records)} stock cells), {sector_path}, "
+          f"{movers_path} ({movers['coverage']['candles_with_list']}/{len(records)} candles "
+          f"with an exchange list, {movers['coverage']['symbols']} symbols)")
     return 0
 
 
 if __name__ == "__main__":
     import sys
     sys.exit(main(sys.argv[1:]))
+
+
+def build_movers(day, records):
+    """Turn the movers block of the candle trail into the third EOD report.
+
+    Two views, both keyed by candle label:
+      lists  - what the exchange published at each candle (F&O / all securities,
+               gainers / losers, in the exchange's own order);
+      series - each symbol that ever appeared, with its rank and change at every
+               candle it was on a list, plus how it moved while it was there.
+    """
+    import m16_movers
+
+    cats, sides = m16_movers.CATS, m16_movers.LISTS
+    candles = [r["t"] for r in records]
+    lists = {cat: {side: {} for side in sides} for cat in cats}
+    series, cells, statuses = {}, 0, {}
+    for record_ in records:
+        block = record_.get("movers") or {}
+        status = block.get("status") or "missing"
+        statuses[status] = statuses.get(status, 0) + 1
+        if status != "OK":
+            continue
+        for cat in cats:
+            for side in sides:
+                published = [row for row in ((block.get(cat) or {}).get(side) or [])
+                             if row.get("symbol")]
+                if published:
+                    lists[cat][side][record_["t"]] = published
+                for row in published:
+                    tag = f"{cat}.{side}"
+                    entry = series.setdefault(row["symbol"], {"lists": {}, "cells": {}})
+                    entry["lists"].setdefault(tag, None)
+                    entry["cells"].setdefault(record_["t"], {})[tag] = {
+                        key: row[key] for key in ("rank", "per_change", "ltp") if key in row}
+                    cells += 1
+    for symbol, entry in series.items():
+        moves = {}
+        for tag in sorted(entry["lists"]):
+            seen = [(t, cell[tag]) for t, cell in sorted(entry["cells"].items()) if tag in cell]
+            ranks = [value.get("rank") for _, value in seen if value.get("rank")]
+            changes = [value.get("per_change") for _, value in seen
+                       if value.get("per_change") is not None]
+            spells, previous = 0, None
+            for t, _ in seen:
+                spells += 1 if previous is None or _gap_minutes(previous, t) > CANDLE_MIN else 0
+                previous = t
+            moves[tag] = dict(candles=len(seen), first=seen[0][0], last=seen[-1][0],
+                              rank_first=ranks[0] if ranks else None,
+                              rank_last=ranks[-1] if ranks else None,
+                              rank_best=min(ranks) if ranks else None,
+                              rank_worst=max(ranks) if ranks else None,
+                              per_change_first=round(changes[0], 2) if changes else None,
+                              per_change_last=round(changes[-1], 2) if changes else None,
+                              spells=spells)
+        entry["lists"] = moves
+    with_list = sum(1 for status in statuses if status == "OK")
+    return dict(schema=SCHEMA, kind="movers", date=day,
+                generated=datetime.now().astimezone().isoformat(timespec="seconds"),
+                session={"first_bar": FIRST_CANDLE, "last_bar": LAST_CANDLE,
+                         "interval_minutes": CANDLE_MIN, "candles": len(candles),
+                         "candle_labels": candles},
+                fields={"list": "rank, symbol, series, ltp, prev_close, per_change, "
+                                "turnover, volume - as the exchange published it",
+                        "series": "rank_first/rank_last/rank_best/rank_worst, "
+                                  "per_change_first/per_change_last, candles, spells"},
+                units={"rank": "position on the published list (1 = biggest move)",
+                       "per_change": "percent change against the previous close",
+                       "candles": "5-minute candles the symbol was on that list"},
+                lists=lists, series=series,
+                coverage=dict(candles_expected=len(candles),
+                              candles_with_list=statuses.get("OK", 0),
+                              pct=round(statuses.get("OK", 0) / len(candles) * 100, 1) if candles else 0.0,
+                              cells=cells, symbols=len(series), list_status=statuses))

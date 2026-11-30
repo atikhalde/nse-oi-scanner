@@ -136,6 +136,38 @@ class VerdictTests(unittest.TestCase):
             self.assertFalse(M.enabled())
 
 
+class BlockTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_block_is_the_four_published_lists_without_nulls(self):
+        M.set_snapshot(snapshot())
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual(block["status"], "OK")
+        self.assertEqual([r["symbol"] for r in block["F&O"]["gainers"]],
+                         ["BOSCHLTD", "MOTHERSON", "PRESTIGE"])
+        self.assertEqual([r["symbol"] for r in block["ALL"]["losers"]], ["KARURVYSYA"])
+        for row in block["F&O"]["gainers"]:
+            self.assertNotIn(None, row.values())
+            self.assertTrue({"symbol", "rank", "per_change"} <= set(row))
+
+    def test_stale_and_missing_lists_are_labelled_not_faked(self):
+        M.set_snapshot(snapshot())
+        stale = M.block(at=ts("2026-11-30 11:20"))
+        self.assertEqual(stale["status"], "stale")
+        self.assertNotIn("F&O", stale)
+        M.set_snapshot(None)
+        self.assertEqual(M.block()["status"], "unavailable")
+
+    def test_lists_follow_the_exchange_order(self):
+        M.set_snapshot(snapshot(fno_gainers=[row("PRESTIGE", 5.3), row("BOSCHLTD", 7.99)]))
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual([(r["symbol"], r["rank"]) for r in block["F&O"]["gainers"]],
+                         [("PRESTIGE", 1), ("BOSCHLTD", 2)])
+
+
 class AlertAndAuditTests(unittest.TestCase):
     def setUp(self):
         M.set_snapshot(snapshot())
