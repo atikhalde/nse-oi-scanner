@@ -41,7 +41,7 @@ Discovery covers `fno_universe.csv` (210 F&O names) plus `m16_extra_universe.csv
 (the list had 196 until 30-Nov; 57 were dropped, see the floors below),
 the ones the F&O universe makes invisible (defence: GRSE, PARAS, DATAPATTNS,
 ASTRAMICRO, BEML, MTARTECH, ZENTEC, AZAD, DCXINDIA, IDEAFORGE; capital goods:
-THERMAX, HONAUT, SCHAEFFLER, TIMKEN, SKFINDIA, TRITURBINE; travel: IRCTC;
+THERMAX, KSB, AIAENG, TIMKEN, CARBORUNIV, TRITURBINE; travel: THOMASCOOK;
 chem: NAVINFLUOR, DEEPAKNTR; cement: JKCEMENT, RAMCOCEM; pharma: ABBOTINDIA,
 AJANTPHARM; media: SUNTV, PVRINOX; textiles: KPRMILL; and so on across 31 sector
 labels). `M16_EXTRA_UNIVERSE=1` is the default; `0` restores the
@@ -62,9 +62,18 @@ tests on the 5-minute cache (last 20 sessions); one that fails is dropped with i
 contract-driven and are never pruned: 9 of them trade under Rs 100 by design and 81
 would fail the 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77%,
 COALINDIA 1.79%). Below Rs 10cr a retail clip is a visible part of the tape, so the fill
-is not the price the alert quotes; a 1% target also needs a name that travels more
-than 1% in a session. Re-check with `analysis/m16_prune_intraday.py` (dry run, then
-`--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
+is not the price the alert quotes, and a 1% target needs a name that travels 2.5% in
+a session before the entry noise. Re-check with `analysis/m16_prune_intraday.py` (dry
+run, then `--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
+
+**Locked at 349.** `210 F&O + 139 extras = 349 scanned symbols`, frozen on 30-Nov
+2026 together with the four floors (Rs 100, Rs 10cr/day, 2.5% day range, history).
+`python3 analysis/m16_verify_universe.py` is the single gate: it prints the counts,
+the quietest (HAPPSTMNDS 2.53%) and thinnest (CERA Rs 10.4cr/day) survivors, and exits
+non-zero if any of the four files drift apart or an extra slips under a floor.
+`test_m16_runner` pins the same numbers, so a change to the universe cannot land
+without touching the lock. It is a manual gate, not a step in `16_live_m16.yml` -
+a drift must never stop an alert.
 Losing the 57 removed no basket (13 remain, the smallest with 2 members) and left
 31 sector labels; BANK (KARURVYSYA) and SHIPPING (SCI) are single-name labels.
 

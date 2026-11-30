@@ -10,7 +10,11 @@ Intraday friendly means three things, all measured on the 5-minute history cache
      cannot travel 2.5% in a session cannot clear the target plus the noise.
 
 Only the scan-only (non-F&O) universe is pruned: F&O membership is the contract,
-not a preference, and all 210 already clear both floors (checked, printed).
+not a preference, so the 210 are never cut - 81 of them would fail the range floor
+(ONGC 1.54%, LT 1.77%) and 9 trade under Rs 100 by design. The dry run prints them.
+
+The universe is locked at 349 = 210 F&O + 139 extras; `analysis/m16_verify_universe.py`
+re-checks that lock (counts, union, floors) and exits non-zero on any drift.
 
 Usage:
     python3 analysis/m16_prune_intraday.py                    # dry run, prints the cuts
