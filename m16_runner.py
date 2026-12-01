@@ -70,6 +70,50 @@ def telemetry_window_close():
     return "15:20:00" if telemetry_enabled() else "12:35:00"
 
 
+def install_own_movers(snapshot):
+    """Rank our own gainers/losers in THIS process from the board's own prices.
+
+    The board refresh runs in a worker process, so the fallback it notes there is
+    lost to the parent - which is where the alert path and the gate read the list.
+    Every alert on 2026-12-01 therefore said "no own-bars reference yet" even
+    though the board had been warm since 09:20. The refresh now hands its
+    (last, prev_close) pairs back, and this installs them here; it returns how
+    many quotes were used so the caller can log it.
+    """
+    quotes = (snapshot or {}).pop("own_quotes", None)
+    if not quotes:
+        return 0
+    import m16_movers
+    try:
+        m16_movers.note_quotes(quotes, at=(snapshot or {}).get("close"))
+    except Exception:
+        return 0
+    return len(quotes)
+
+
+def movers_gate_notice(st, now):
+    """One line per session if the gate is armed but has no list to judge by.
+
+    Silence was the problem on 2026-12-01/02: every alert said "no own-bars
+    reference yet" and nothing said the gate was therefore passing everything.
+    """
+    import m16_movers
+    if st.get("movers_gate_notice") or not m16_movers.enabled() or m16_movers.gate_mode() == "off":
+        return None
+    if model.before(now, "09:50:00"):
+        return None
+    health = m16_movers.health(now)
+    if health["gate"]["enforceable"]:
+        return None
+    text = ("M16 movers gate: still no usable gainers/losers list today (no NSE list and no "
+            f"own-bars ranking); entries pass unchecked under policy {m16_movers.unavailable_policy()}.")
+    st["movers_gate_notice"] = dict(at=model.stamp(now).isoformat(), text=text)
+    st.setdefault("diagnostics", []).append(dict(at=model.stamp(now).isoformat(),
+                                                 reason="movers gate unchecked", detail=text))
+    print(text)
+    return text
+
+
 def record_telemetry(st, snapshot):
     """Append the candle to the JSONL trail, return the state-sized snapshot.
 
@@ -323,7 +367,8 @@ def sample_alert_event(symbol="AXISBANK", price=1259.70):
     """A labelled fake event: its alert text exercises the real symbol/chart markup."""
     now = pd.Timestamp.now(tz="Asia/Kolkata")
     return dict(symbol=symbol, side="BUY", price=float(price), bos=round(float(price) * 0.99, 2),
-                pullback="FIB_0.236_0.382 + EMA9 + EMA10", signal="CLOSE_CONFIRMED",
+                pullback=f"FIB_{model.FIB_BAND[0]:.3f}_{model.FIB_BAND[1]:.3f} + EMA9 + EMA10",
+                signal="CLOSE_CONFIRMED",
                 seed=now, bar=now, observed=now, kind="CLOSE_CONFIRMED",
                 sector_gate={"status": "disabled"})
 
@@ -548,10 +593,16 @@ def apply(st, symbol, rows, now):
                     produced["board_wait"] = credit
                     if produced["id"] in st["outbox"]:
                         st["outbox"][produced["id"]]["event"] = produced
+        # One frame per candle: seeding, the direct-BOS test and the level watch
+        # all read the same completed history.
+        frame = pd.DataFrame(context)
         if code is not None:
-            key = model.seed(st, symbol, code, name, bar, pd.DataFrame(context))
+            key = model.seed(st, symbol, code, name, bar, frame)
             if key:
-                model.direct_original_bos(st, key, bar, pd.DataFrame(context), now, MAX_LAG + credit)
+                model.direct_original_bos(st, key, bar, frame, now, MAX_LAG + credit)
+                # A label whose close fell just short of its level is not dropped:
+                # the level stays under watch for the next closes (see m16_model).
+                model.arm_swing_watch(st, key, bar, frame)
             setup = st["setups"].get(key, {})
             st.setdefault("signal_audit", []).append(dict(
                 symbol=symbol, bar=bar["dt"], code=code, signal=name, setup=key,
@@ -560,6 +611,9 @@ def apply(st, symbol, rows, now):
                 decision=setup.get("phase", "excluded"),
                 reason=setup.get("invalid_reason", "original signal confirmed directly on BOS" if setup.get("direct_bos") else
                                  "tracked final label" if key else "preview/unsupported code or outside seed window")))
+        # Ask every watched level again on this close: POWERINDIA cleared its
+        # 32,350 swing high at 10:05 and used to wait until 11:55 to say so.
+        model.watch_swing_bos(st, symbol, bar, frame, now, MAX_LAG + credit)
         record_transitions(st, previous, now, "closed candle "+bar["dt"])
         st["cursors"][symbol] = bar["dt"]
     queue_late_entries(st, symbol, rows, now)
@@ -615,13 +669,23 @@ def alert_text(e, markup=False):
                   f"(found {late['delay_minutes']:.1f} min late)")
     else:
         header = f"M16 · {labels.get(e['kind'], e['kind'])}"
+    seed_time = model.stamp(e["seed"]).strftime("%H:%M")
+    direct = e.get("direct_kind")
+    if direct == "SWING_BOS_WATCH":
+        # The label's own candle closed short of the level and the close that
+        # cleared it came later; say how much later, since that is the entry lag.
+        lag_minutes = (model.stamp(e["bar"]) - model.stamp(e["seed"])).total_seconds() / 60
+        bos_line = (f"BOS {e['bos']:.2f} · level cleared {lag_minutes:.0f} min after the "
+                    f"{seed_time} label · {e['signal']} · tier {signal_tier(e['signal'])}\n")
+    elif direct == "SWING_BOS":
+        bos_line = (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
+    else:
+        bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
     text = (f"{header}\n"
             f"{e['symbol']} · {e['side']} @ {e['price']:.2f}\n"
-            + (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
-               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
-               if e.get("direct_kind") == "SWING_BOS" else
-               f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n")
+            + bos_line
             + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
             + (movers_line + "\n" if movers_line else "")
@@ -668,10 +732,20 @@ def security_id(symbol):
 
 
 def movers_context_line(event):
-    """One line: where this stock stood on NSE's movers list at the alert."""
+    """Where this stock stood on the movers list, and what the gate did with it."""
     import m16_movers
-    value = (event or {}).get("movers")
-    return m16_movers.line(value) if value else ""
+    event = event or {}
+    value = event.get("movers")
+    lines = [m16_movers.line(value)] if value else []
+    gate = event.get("movers_gate") or {}
+    action = gate.get("action")
+    if action == "pass_unchecked":
+        lines.append(f"Movers gate: passed unchecked — {gate.get('reason')}")
+    elif action == "block_unchecked":
+        lines.append(f"Movers gate: would be blocked — {gate.get('reason')}")
+    elif action == "advisory":
+        lines.append("Movers gate: advisory — the list says no; the alert is kept and marked")
+    return "\n".join(line for line in lines if line)
 
 
 def sector_context_lines(gate):
@@ -1470,7 +1544,9 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
                 try:
-                    snapshot = record_telemetry(st, sector_future.result())
+                    result = sector_future.result()
+                    st["own_movers_quotes"] = install_own_movers(result)
+                    snapshot = record_telemetry(st, result)
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
                         if len(snapshot.get("sectors", {})) >= len(boards[-1].get("sectors", {})):
@@ -1497,6 +1573,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                         del trail[:-20]
                     st["sector_health"] = dict(ok=False, active=True, reason=reason, at=now.isoformat())
                 sector_future = None
+            movers_gate_notice(st, now)
             first_close_ready = not model.before(now, "09:20:00")
             current_close = model.stamp(now).floor("5min")
             close_age = (model.stamp(now) - current_close).total_seconds()
@@ -2083,8 +2160,9 @@ def main():
             return
         if model.before(now, telemetry_window_close()):
             try:
-                st.setdefault("sector_snapshots", []).append(
-                    record_telemetry(st, m16_sector.refresh(shared.now_ist())))
+                result = m16_sector.refresh(shared.now_ist())
+                install_own_movers(result)
+                st.setdefault("sector_snapshots", []).append(record_telemetry(st, result))
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:

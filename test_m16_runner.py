@@ -1257,6 +1257,111 @@ class DirectOriginalBOSTests(unittest.TestCase):
         self.assertFalse(M.direct_original_bos(st,key,rows[-1],pd.DataFrame({'low':[100]}),at('09:50:01')))
 
 
+class SwingWatchTests(unittest.TestCase):
+    """A label whose close fell short of its level keeps that level under watch.
+
+    POWERINDIA, 01-Dec: the 09:45 BUY-EX closed 32,345 against a 32,350 swing high
+    (0.015% short) and cleared it at 10:05. `momentum_bos` runs once, on the label
+    candle, so the engine then waited for a new peak and a pullback and alerted at
+    11:55 - two hours late and 1.02% worse than the label close.
+    """
+
+    def rows(self):
+        """A swing high at 105, then a label candle that only wicks through it."""
+        out = [bar('09:10', h=101, l=99, c=100), bar('09:15', h=103, l=100, c=102),
+               bar('09:20', h=105, l=102, c=104), bar('09:25', h=104, l=102, c=103),
+               bar('09:30', h=104, l=102, c=103), bar('09:35', h=104, l=102, c=103),
+               bar('09:40', h=104, l=102, c=103, e9=103, e10=103)]
+        out.append(bar('09:45', o=103, h=107, l=103, c=104.9, e9=103, e10=103))
+        return out
+
+    def seeded(self):
+        rows = self.rows()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
+        return st, key, rows
+
+    def test_missed_label_level_is_watched_until_a_close_clears_it(self):
+        st, key, rows = self.seeded()
+        self.assertFalse(M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertEqual(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)), 105)
+        self.assertEqual(st['setups'][key]['swing_watch']['level'], 105)
+        below = rows + [bar('09:50', o=104.9, h=105, l=103, c=104.2, e9=103, e10=103)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', below[-1], pd.DataFrame(below), at('09:55:01')))
+        self.assertFalse(st['events'])
+        clears = below + [bar('09:55', o=104.3, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)]
+        self.assertTrue(M.watch_swing_bos(st, 'A', clears[-1], pd.DataFrame(clears), at('10:00:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'confirmed')
+        self.assertEqual(st['setups'][key]['direct_kind'], 'SWING_BOS_WATCH')
+        self.assertEqual(len(st['events']), 1)
+        event = st['events'][0]
+        self.assertEqual(event['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(event['bos'], 105)
+        self.assertEqual(event['price'], 105.4)
+        self.assertEqual(event['seed'], rows[-1]['dt'])   # still the original label
+        self.assertIn('level cleared 10 min after the 09:45 label', R.alert_text(event))
+        # One alert per level, never two.
+        later = clears + [bar('10:00', o=105.4, h=106, l=105, c=105.8, e9=105, e10=104.5)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', later[-1], pd.DataFrame(later), at('10:05:01')))
+        self.assertEqual(len(st['events']), 1)
+
+    def test_watch_never_fires_on_the_label_candle_itself(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        self.assertFalse(M.watch_swing_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'rally')
+        self.assertFalse(st['events'])
+
+    def test_continuation_after_an_earlier_clear_is_not_the_first_break(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        bars = rows + [bar('09:50', o=105, h=106, l=104.9, c=105.5, e9=104, e10=103.9),
+                       bar('09:55', o=105.5, h=106.2, l=105.4, c=106, e9=105, e10=104.4)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', bars[-1], pd.DataFrame(bars), at('10:00:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'rally')
+
+    def test_watch_stops_at_the_same_eleven_oclock_boundary(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        late = rows + [bar('10:55', o=106, h=106.5, l=105.8, c=106.2, e9=105, e10=104.6)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', late[-1], pd.DataFrame(late), at('11:00:01')))
+        self.assertFalse(st['events'])
+
+    def test_watch_expires_after_an_hour(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        # 09:45 + 60 min covers the 09:50..10:45 candles (twelve of them); 10:50 is outside.
+        stale = rows + [bar('10:50', o=105, h=105.2, l=104.8, c=105.1, e9=104, e10=104)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', stale[-1], pd.DataFrame(stale), at('10:55:01')))
+        self.assertFalse(st['events'])
+
+    def test_a_label_that_cleared_its_level_is_not_watched(self):
+        rows = self.rows()
+        rows[-1]['close'] = 105.6       # closed beyond the level: momentum_bos owns it
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertIsNone(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)))
+        self.assertNotIn('swing_watch', st['setups'][key])
+
+    def test_runner_watches_the_level_after_a_missed_label(self):
+        rows = self.rows()
+        st = M.fresh_state(DAY)
+        context = lambda: pd.DataFrame(rows).to_dict('list')
+        R.apply(st, 'A', [(rows[-1], 110, 'BUY-EX', context())], at('09:50:01'))
+        self.assertFalse(st['events'])
+        self.assertEqual(st['setups'][list(st['setups'])[0]]['swing_watch']['level'], 105)
+        for candle in (bar('09:50', o=104.9, h=105, l=103, c=104.2, e9=103, e10=103),
+                       bar('09:55', o=104.3, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)):
+            rows.append(candle)
+            R.apply(st, 'A', [(candle, None, None, context())],
+                    at(M.stamp(candle['dt']) + pd.Timedelta(minutes=5, seconds=1)))
+        self.assertEqual([e['kind'] for e in st['events']], ['DIRECT_BOS_CONFIRMED'])
+        self.assertEqual(st['events'][0]['direct_kind'], 'SWING_BOS_WATCH')
+        self.assertEqual(st['events'][0]['bar'], rows[-1]['dt'])
+        self.assertEqual(len(st['outbox']), 1)
+
+
 class FirstSwingBreakTests(unittest.TestCase):
     """A label that lands on the FIRST break of its swing alerts there.
 
@@ -1341,6 +1446,63 @@ class FirstSwingBreakTests(unittest.TestCase):
         sections = '\n'.join('\n'.join(lines) for name, lines in __import__('m16_audit').sections(st))
         self.assertIn('Pullback not required', sections)
         self.assertNotIn('Pullback None', sections)
+
+
+class ShallowPullbackArmTests(unittest.TestCase):
+    """A fast leader pulls back less than 23.6% of its leg before breaking out.
+
+    KALYANKJIL, 01-Dec: label 09:30 @ 681.45, peak 693.50 at 09:45, pullback only to
+    688.70 (0.153 of the 662.05-693.50 leg) and then a close at 695.00 on the 10:20
+    candle. The 0.236 floor never armed, the EMA9/10 touch was 7 points below the bar
+    range, so the seed expired unused at 12:30 and the day's first BOS was never
+    alerted. The band floor is 0.15.
+    """
+
+    def trend(self, pull_low=108.0, pull_high=109.5, pull_close=109.0):
+        return [bar('09:15', o=100, h=101, l=99, c=100, e9=99.5, e10=99.4),
+                bar('09:20', o=100, h=103, l=100, c=102, e9=100.5, e10=100.3),
+                bar('09:25', o=102, h=105, l=102, c=104, e9=101.8, e10=101.5),
+                bar('09:30', o=104, h=107, l=104, c=106, e9=103.2, e10=102.8),
+                bar('09:35', o=106, h=110, l=106, c=109, e9=104.9, e10=104.2),
+                bar('09:40', o=109, h=pull_high, l=pull_low, c=pull_close, e9=106.2, e10=105.6)]
+
+    def primed(self, **kwargs):
+        rows = self.trend(**kwargs)
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[3], pd.DataFrame(rows[:4]))
+        for candle in rows[4:]:
+            M.closed_bar(st, 'A', candle, M.stamp(candle['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        return st, key, rows
+
+    def test_depth_between_the_old_floor_and_the_new_one_arms(self):
+        st, key, rows = self.primed()               # leg 11.0, depth (110-108)/11 = 0.182
+        setup = st['setups'][key]
+        self.assertEqual(setup['phase'], 'armed')
+        self.assertEqual(setup['bos'], 110.0)
+        self.assertEqual(setup['pullback'], 'FIB_0.150_0.382')
+        breakout = bar('09:45', o=109, h=111, l=109, c=110.6, e9=107, e10=106)
+        M.closed_bar(st, 'A', breakout, M.stamp(breakout['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        self.assertEqual(setup['phase'], 'confirmed')
+        self.assertEqual([(e['kind'], e['price'], e['bos']) for e in st['events']],
+                         [('CLOSE_ONLY', 110.6, 110.0)])
+        self.assertEqual(len(st['outbox']), 1)
+
+    def test_a_flatter_pullback_still_does_not_arm(self):
+        for low, high, close in ((108.6, 109.6, 109.2), (109.4, 109.9, 109.6)):
+            st, key, _ = self.primed(pull_low=low, pull_high=high, pull_close=close)
+            setup = st['setups'][key]
+            self.assertEqual(setup['phase'], 'rally', low)      # 0.127 and 0.055 of the leg
+            self.assertNotIn('pullback', setup)
+        breakout = bar('09:45', o=109, h=111, l=109, c=110.6, e9=107, e10=106)
+        M.closed_bar(st, 'A', breakout, M.stamp(breakout['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        self.assertFalse(st['events'])
+
+    def test_a_deep_pullback_is_still_invalidated(self):
+        # Close stays above EMA9/10 (106.2/105.6) so the depth rule is what speaks:
+        # low 104.0 against a leg of 11.0 is a 0.545 retracement.
+        st, key, _ = self.primed(pull_low=104.0, pull_high=106.9, pull_close=106.7)
+        self.assertEqual(st['setups'][key]['phase'], 'invalid')
+        self.assertIn('50%', st['setups'][key]['invalid_reason'])
 
 
 class RunnerTests(unittest.TestCase):

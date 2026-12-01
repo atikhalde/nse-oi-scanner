@@ -148,6 +148,74 @@ class VerdictTests(unittest.TestCase):
             self.assertFalse(M.enabled())
 
 
+class GateTests(unittest.TestCase):
+    """The blocking decision: is this entry allowed to be delivered?"""
+
+    def setUp(self):
+        M.set_snapshot(snapshot())
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def decide(self, symbol="MOTHERSON", side="BUY", at="2026-11-30 10:46", **env):
+        with patch.dict(os.environ, env):
+            return M.decision(symbol, side, at=ts(at))
+
+    def test_a_listed_stock_passes_with_its_rank(self):
+        value = self.decide()
+        self.assertEqual((value["mode"], value["action"]), ("gate", "pass"))
+        self.assertEqual((value["on_list"], value["rank"], value["of"]), (True, 2, 3))
+
+    def test_an_unlisted_stock_is_blocked(self):
+        value = self.decide("BDL")
+        self.assertEqual(value["action"], "block")
+        self.assertIn("not on the gainers list", value["reason"])
+
+    def test_a_gainer_is_not_allowed_as_a_sell_entry(self):
+        self.assertEqual(self.decide("MOTHERSON", "SELL")["action"], "block")
+        self.assertEqual(self.decide("KARURVYSYA", "SELL")["action"], "pass")
+
+    def test_a_missing_list_passes_by_default_and_says_so(self):
+        M.set_snapshot(None)
+        value = self.decide()
+        self.assertEqual((value["action"], value["status"]), ("pass_unchecked", "unavailable"))
+        self.assertIn("policy pass", value["reason"])
+
+    def test_a_missing_list_blocks_when_the_policy_says_block(self):
+        M.set_snapshot(None)
+        value = self.decide(M16_MOVERS_GATE_UNAVAILABLE="block")
+        self.assertEqual(value["action"], "block_unchecked")
+
+    def test_a_stale_list_is_unchecked_not_a_verdict(self):
+        value = self.decide(at="2026-11-30 11:20")
+        self.assertEqual((value["action"], value["status"]), ("pass_unchecked", "stale"))
+
+    def test_own_bars_can_answer_unless_the_gate_demands_the_exchange(self):
+        M.set_snapshot(None)
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSHLTD=7.99), at=ts("2026-11-30 10:45")))
+        self.assertEqual(self.decide()["action"], "pass")
+        self.assertEqual(self.decide()["source"], "own-bars")
+        value = self.decide(M16_MOVERS_GATE_SOURCE="exchange")
+        self.assertEqual(value["action"], "pass_unchecked")
+        self.assertIn("asks for the exchange list", value["reason"])
+
+    def test_advisory_mode_never_blocks_and_off_mode_neither_blocks_nor_judges(self):
+        value = self.decide("BDL", M16_MOVERS_GATE="advisory")
+        self.assertEqual(value["action"], "advisory")
+        self.assertFalse(value["on_list"])
+        off = self.decide("BDL", M16_MOVERS_GATE="off")
+        self.assertEqual((off["mode"], off["action"]), ("off", "off"))
+        self.assertFalse(off["on_list"])           # still stamped, just never acted on
+
+    def test_disabling_the_module_turns_the_gate_off(self):
+        self.assertEqual(self.decide(M16_MOVERS="0")["action"], "off")
+
+    def test_an_unknown_mode_setting_falls_back_to_the_gate(self):
+        self.assertEqual(self.decide(M16_MOVERS_GATE="banana")["mode"], "gate")
+
+
 class BlockTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
@@ -258,6 +326,99 @@ class AlertAndAuditTests(unittest.TestCase):
         self.assertEqual(block["movers"]["on_list"], 1)
         self.assertTrue(block["movers"]["enabled"])
         json.dumps(block)          # must stay JSON-safe
+
+
+class GateInTheAlertPathTests(unittest.TestCase):
+    """The gate has to stop a real entry, and only an entry."""
+
+    def setUp(self):
+        M.set_snapshot(snapshot())
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900",
+                                      "M16_SECTOR_MODE": "advisory"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def state(self, symbol="MOTHERSON"):
+        setup = dict(id=f"{symbol}:BUY", symbol=symbol, side="BUY", signal="BUY-EX",
+                     signal_bar="2026-11-30T09:35:00+05:30", bos=163.31, pullback=162.9,
+                     pullback_bar="2026-11-30T10:15:00+05:30", rally_evidence={})
+        return dict(date="2026-11-30", events=[], outbox={}, setups={setup["id"]: setup},
+                    diagnostics=[], sector_gate_required=False)
+
+    def emit(self, st, symbol="MOTHERSON", kind="CLOSE_CONFIRMED"):
+        import m16_model as Mdl
+        setup = st["setups"][f"{symbol}:BUY"]
+        Mdl.emit(st, setup, kind, ts("2026-11-30 10:45"), 163.60, ts("2026-11-30 10:46"), True)
+        return st["events"][-1]
+
+    def test_a_listed_stock_is_delivered_with_the_gate_stamped(self):
+        st = self.state()
+        event = self.emit(st)
+        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "pass")
+        self.assertEqual(event["movers_gate"]["rank"], 2)
+        self.assertEqual(len(st["outbox"]), 1)
+
+    def test_an_unlisted_stock_is_recorded_but_never_queued(self):
+        st = self.state("BDL")
+        event = self.emit(st, "BDL")
+        self.assertFalse(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "block")
+        self.assertEqual(st["outbox"], {})
+        self.assertIn("BDL", [e["symbol"] for e in st["events"]])   # the audit keeps it
+
+    def test_a_sell_must_be_on_the_losers_list(self):
+        st = self.state("COFORGE")
+        st["setups"]["COFORGE:BUY"]["side"] = "SELL"
+        event = self.emit(st, "COFORGE")
+        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["list"], "losers")
+
+    def test_a_risk_update_is_not_suppressed_by_the_gate(self):
+        st = self.state("BDL")
+        event = self.emit(st, "BDL", kind="CLOSE_FAILED")
+        self.assertEqual(event["movers_gate"]["action"], "block")
+        self.assertTrue(event["live"])
+        self.assertEqual(len(st["outbox"]), 1)
+
+    def test_no_list_at_all_passes_the_entry_and_says_how_high(self):
+        M.set_snapshot(None)
+        st = self.state()
+        event = self.emit(st)
+        self.assertEqual(event["movers_gate"]["action"], "pass_unchecked")
+        self.assertTrue(event["live"])
+        text = R.alert_text(event)
+        self.assertIn("Movers gate: passed unchecked", text)
+
+    def test_a_missing_list_can_be_made_fatal(self):
+        M.set_snapshot(None)
+        with patch.dict(os.environ, {"M16_MOVERS_GATE_UNAVAILABLE": "block"}):
+            st = self.state()
+            event = self.emit(st)
+        self.assertFalse(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "block_unchecked")
+
+    def test_advisory_mode_keeps_every_entry(self):
+        with patch.dict(os.environ, {"M16_MOVERS_GATE": "advisory"}):
+            st = self.state("BDL")
+            event = self.emit(st, "BDL")
+        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "advisory")
+        self.assertIn("Movers gate: advisory", R.alert_text(event))
+
+    def test_the_audit_counts_what_the_gate_did(self):
+        st = self.state()
+        self.emit(st)
+        blocked = dict(self.emit(self.state("BDL"), "BDL"))
+        blocked["id"] = "blocked"
+        st["events"].append(blocked)
+        summary = "\n".join(A.movers_summary(st))
+        self.assertIn("Movers gate: mode gate", summary)
+        self.assertIn("1 pass", summary)
+        self.assertIn("1 block", summary)
+        self.assertIn("1 entry suppressed and never sent", summary)
 
 
 class UniverseTests(unittest.TestCase):
@@ -411,13 +572,110 @@ class BoardWiringTests(unittest.TestCase):
 
         bars = {"MOTHERSON": self.frames(), "BOSCHLTD": self.frames()}
         history = {"MOTHERSON": {"prev_close": 100.0}, "BOSCHLTD": {"prev_close": 110.0}}
-        stocks, _covered = SEC.stock_block(Stub, None, bars, history, seconds="2026-11-30 09:30")
+        stocks, _covered, quotes = SEC.stock_block(Stub, None, bars, history, seconds="2026-11-30 09:30")
         self.assertIn("MOTHERSON", stocks)
+        self.assertEqual(quotes, {"MOTHERSON": (106.08, 100.0), "BOSCHLTD": (106.08, 110.0)})
         snap = M.derived_snapshot()
         self.assertIsNotNone(snap)
         self.assertEqual(snap["source"], "own-bars")
         self.assertEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["symbol"], "MOTHERSON")
         self.assertAlmostEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["per_change"], 6.08, places=2)
+
+
+class OwnBarsReachTheParentProcessTests(unittest.TestCase):
+    """The fallback has to land where the alerts are made, not in a worker.
+
+    The board refresh runs in a worker process (ProcessPoolExecutor). Until
+    2026-12-02 it called note_quotes() there, so the parent - which stamps every
+    alert and decides the gate - never had an own-bars list at all. Every alert
+    read "Movers: unchecked (no NSE list and no own-bars reference yet)" on a day
+    the board itself was warm from 09:20.
+    """
+
+    def setUp(self):
+        M.set_snapshot(None)
+        M.set_derived(None)
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def snapshot_from_board(self):
+        """What m16_sector.refresh now returns: the sector block + its prices."""
+        return {"close": "2026-11-30T10:45:00+05:30", "sectors": {"AUTO": {}},
+                "own_quotes": {"MOTHERSON": (163.60, 152.80), "BOSCHLTD": (39000.0, 36000.0)}}
+
+    def test_the_board_hands_its_prices_to_this_process(self):
+        self.assertIsNone(M.derived_snapshot())
+        used = R.install_own_movers(self.snapshot_from_board())
+        self.assertEqual(used, 2)
+        snap = M.derived_snapshot()
+        self.assertIsNotNone(snap)
+        self.assertEqual(snap["source"], "own-bars")
+        self.assertEqual(M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))["status"], "OK")
+
+    def test_the_gate_can_then_be_enforced_without_nse(self):
+        R.install_own_movers(self.snapshot_from_board())
+        self.assertEqual(M.decision("MOTHERSON", "BUY", at=ts("2026-11-30 10:46"))["action"], "pass")
+        self.assertEqual(M.decision("BDL", "BUY", at=ts("2026-11-30 10:46"))["action"], "block")
+        health = M.health(at=ts("2026-11-30 10:46"))
+        self.assertTrue(health["gate"]["enforceable"])
+        self.assertTrue(health["gate"]["own_bars_installed"])
+        self.assertEqual(health["own_bars"]["symbols"], 2)
+
+    def test_the_candle_trail_records_the_own_bars_lists(self):
+        R.install_own_movers(self.snapshot_from_board())
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual((block["status"], block["source"]), ("OK", "own-bars"))
+        self.assertEqual(block["F&O"]["gainers"][0]["symbol"], "BOSCHLTD")
+
+    def test_the_quotes_never_go_into_the_stored_snapshot(self):
+        snapshot = self.snapshot_from_board()
+        R.install_own_movers(snapshot)
+        self.assertNotIn("own_quotes", snapshot)     # popped, so state/telemetry stay small
+
+    def test_a_board_without_prices_is_harmless(self):
+        self.assertEqual(R.install_own_movers({"close": "2026-11-30T10:45:00+05:30"}), 0)
+        self.assertIsNone(M.derived_snapshot())
+        self.assertEqual(M.decision("MOTHERSON", "BUY", at=ts("2026-11-30 10:46"))["action"],
+                         "pass_unchecked")
+
+
+class GateVisibilityTests(unittest.TestCase):
+    """If the gate cannot judge, the session must say so once - not stay silent."""
+
+    def setUp(self):
+        M.set_snapshot(None)
+        M.set_derived(None)
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def at(self, text):
+        import pandas as pd
+        return pd.Timestamp(f"2026-11-30 {text}", tz=M.IST)
+
+    def test_no_list_by_0950_raises_exactly_one_notice(self):
+        st = dict(diagnostics=[], date="2026-11-30")
+        first = R.movers_gate_notice(st, self.at("09:50:00"))
+        self.assertIn("pass unchecked", first)
+        self.assertIsNone(R.movers_gate_notice(st, self.at("10:30:00")))   # once per session
+        self.assertEqual([d["reason"] for d in st["diagnostics"]], ["movers gate unchecked"])
+
+    def test_nothing_is_said_before_0950_or_when_the_gate_is_off(self):
+        st = dict(diagnostics=[], date="2026-11-30")
+        self.assertIsNone(R.movers_gate_notice(st, self.at("09:30:00")))
+        with patch.dict(os.environ, {"M16_MOVERS_GATE": "off"}):
+            self.assertIsNone(R.movers_gate_notice(st, self.at("10:00:00")))
+
+    def test_a_working_list_keeps_it_quiet(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99), at=ts("2026-11-30 09:45")))
+        st = dict(diagnostics=[], date="2026-11-30")
+        self.assertIsNone(R.movers_gate_notice(st, self.at("09:50:00")))
+        self.assertEqual(st["diagnostics"], [])
 
 
 class FetchLadderTests(unittest.TestCase):

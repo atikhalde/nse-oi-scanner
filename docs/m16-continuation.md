@@ -14,10 +14,12 @@ M16 is an **alerts-only** model. It does not place orders or reuse M2/M6 trade l
    **Noise tolerance (`M16_EMA_TOLERANCE_PCT`, default `0.30`):** the tracked pullback may close up to this percentage *through* the EMAs without invalidating the seed; the depth is recorded (`ema_undercut`) and printed on the alert. The original seed candle and the entry candle itself still have to hold both EMAs strictly. Reason: across 2026-11-23/25/26/27 the strict rule killed **358 seeds** — three times the number of alerts sent — and 95% of those kills were closes within 0.30% of the EMA, i.e. ordinary pullback noise. BDL on 27-Nov closed 0.19% under EMA9 at 11:15 and was dropped for the session. Setting `0` restores the strict rule.
 
    After a qualifying rally, on a **later, separate completed candle**, recognize either:
-   - A wick intersecting the 23.6%–38.2% retracement band of the anchor-to-extreme leg; **or**
+   - A wick intersecting the **15%–38.2%** retracement band of the anchor-to-extreme leg; **or**
    - A wick touching EMA9 **or** EMA10. EMA calculations include prior-session warm-up, like the shared scanner frame.
 5. Freeze the extreme as BOS when the pullback is recognized. Do not extend that BOS using future candles. A candle making a new favorable extreme cannot also establish the pullback: OHLC cannot reveal that intrabar order.
 6. Small-pullback safeguard: retracement greater than 50% of the leg invalidates the setup. An anchor break also invalidates it. These are starting defaults, not profitability-optimized parameters.
+
+   **Why the band floor is 0.15 and not 0.236 (measured 2026-12-01):** KALYANKJIL seeded at 09:30 @ 681.45, peaked at 693.50 on the 09:45 candle, pulled back only to 688.70 — **0.153 of the 662.05–693.50 leg** — and then closed 695.00 on the 10:20 candle, the first BOS the chart draws. The 0.236 floor meant the band was 686.08–681.49, seven points under the pullback, and the EMA9/10 touch was seven points under the bar range too, so neither arm fired: the seed sat in `rally` and expired at 12:30 with no alert all day. Replayed over 11-27/11-30/12-01: a **0.15** floor adds 27 alerts at **+0.01%** to the close (+0.16% with a −0.75% stop, 41% up) and leaves the pool unchanged (+0.07% → +0.08% mean); **0.20** adds 12 at −0.52% and still misses this chart; **0.10** adds 40 at −0.09%. The floor buys coverage, not edge — it is a coverage choice, made knowingly.
 7. BUY when observed running price crosses above frozen BOS; SELL mirrors below BOS. Use the current received candle close/last price, not the bar's historical wick. Stop after one outcome per seed. Multiple seeds converging on the identical symbol/side/BOS/pullback/break candle produce only one alert pair.
 8. Both setup and breakout confirmation must occur **strictly before 12:30**. The latest eligible breakout candle is therefore 12:20–12:25; a 12:25–12:30 candle is excluded. Unfinished setups expire at 12:30.
 
@@ -222,6 +224,41 @@ The reconstructed rally/pullback search above answers "did a *completed* pattern
 
 Measured on 2026-11-30 (`analysis/m16_day_dump.py`, identical bars, old vs new model): 10 → 100 direct-BOS alerts and 42 → 23 close-only alerts; the five charts annotated "1st direct BOS missed" now alert on the level they draw — BDL 09:50 @ 1,101.05 (was 10:50 @ 1,113.95), HAL 10:20 @ 5,167.30 (was 11:20 @ 5,232.20), MAZDOCK 10:20 @ 1,906.80 (was 10:55 @ 1,924.00), MOTHERSON 10:40 @ 163.31 (was 11:00 @ 164.44), PARAS 09:45 @ 1,345.00 (was 10:15 @ 1,378.00).
 
+### The missed level stays under watch (`direct_kind = SWING_BOS_WATCH`)
+
+`momentum_bos` runs **once**, on the label candle. When that close falls a few points
+short of the swing extreme — POWERINDIA, 01-Dec: 32,345 against 32,350, i.e. **0.015 %**,
+while the bar's high (32,370) did trade through — the level is not cleared, so nothing
+fires. The seed then waits for a new peak and a pullback, arms at 10:35 (peak 32,660) and
+alerts at 11:55 @ 32,665 — two hours after the label and 1.02 % worse than the label close.
+
+The level is not relaxed, only re-asked. `arm_swing_watch` freezes the same 20-candle
+extreme at the label candle and `watch_swing_bos` asks the same question on every later
+close (runner: after each closed candle, for every rally-phase seed of the symbol):
+
+* same **close beyond the level** test, same "the previous candle must not already be
+  beyond it" test, same EMA continuity, same pre-11:00 boundary, same freshness budget;
+* the watch runs for **one hour (12 candles)** after the label, and the label candle
+  itself is never re-judged (that close is `momentum_bos`' territory);
+* `bos` is the frozen level, `direct_kind = SWING_BOS_WATCH`, and the alert reads
+  `BOS <level> · level cleared N min after the HH:MM label`.
+
+POWERINDIA now alerts at **10:05 @ 32,395** (`observed 10:10:01`), 20 minutes after its
+label instead of 110: +3.06 % to the close against the +2.20 % the 11:55 alert gave, at
++0.14 % beyond BOS.
+
+Measured over the three saved 2026 sessions (11-27, 11-30, 12-01; 190 final labels, replay
+of `audit_bars` through the live state machine): 39 labels closed short of their level, 16
+of them clear it inside the same window and now alert — **+0.44 % to the close, +0.39 %
+with the −0.75 % stop, 62 % up**, against +0.27 % / +0.37 % / 58 % for the labels that
+clear on their own candle. The replay adds 3/6/6 alerts over the three sessions (no
+duplicates; the seed is consumed, so the later fallback peak alert never happens).
+
+Firing on the **label candle** instead — the literal "alert at 09:45" — was measured and
+rejected: the 39 short closes average **−0.03 %** (−0.17 % with the stop, 42 % up), and
+even the subset that closed in the top third of its own range is flat (+0.00 %, stop
+−0.01 %). POWERINDIA would have been caught, but the cohort as a rule is not the trade.
+
 A stricter variant was tested and rejected: requiring a ≥0.15 % retracement behind the extreme, with a closed candle between it and the signal, cut fires from 100 to 75, dropped MOTHERSON (+5.70 % to the close) and THOMASCOOK, and made the median outcome worse (+0.35 % → +0.26 %). Tight consolidations break out of the previous candle's high, so no pullback may be demanded of a first break.
 
 ## Whole-session telemetry (stocks and sectors, every 5 minutes)
@@ -278,7 +315,61 @@ via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the sam
 from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
 offline - those fields are omitted rather than invented).
 
-## NSE movers: stamped on every alert, never a filter (yet)
+## NSE movers: the entry gate (on by default from 2026-12-02)
+
+**The rule the user asked for:** an entry alert is delivered only when the stock is
+on the exchange's list for its side — **BUY needs the gainers list, SELL the losers
+list**. F&O names are checked against the F&O (FOSec) list, extras against all
+securities (allSec), the same category rule the stamping always used.
+
+`m16_movers.decision()` is the single place the answer is made; `m16_model.emit`
+applies it to every entry kind (`RUNNING_BREAK`, `CLOSE_CONFIRMED`, `CLOSE_ONLY`,
+`DIRECT_BOS_CONFIRMED`). `CLOSE_FAILED` / `CLOSE_UNAVAILABLE` are risk updates about
+an alert that was already delivered and are never suppressed.
+
+| `action` | meaning |
+|---|---|
+| `pass` | on the list for this side — delivered |
+| `block` | a fresh list answered, and this stock is not on it — recorded, never sent |
+| `pass_unchecked` | no usable list — delivered, and the alert says so |
+| `block_unchecked` | no usable list, and `M16_MOVERS_GATE_UNAVAILABLE=block` — suppressed |
+| `advisory` | `M16_MOVERS_GATE=advisory`: annotated, never suppressed |
+| `off` | `M16_MOVERS_GATE=off` or `M16_MOVERS=0`: stamping only, as before |
+
+**Settings.**
+
+- `M16_MOVERS_GATE` — `gate` (default), `advisory`, `off`. An unknown value falls
+  back to `gate`.
+- `M16_MOVERS_GATE_UNAVAILABLE` — `pass` (default) or `block`, for a stale or
+  missing list. Default `pass` because an exchange outage must never silence a
+  session; the entry carries `Movers gate: passed unchecked — no usable gainers
+  list (unavailable); policy pass` on the message and `movers_gate` in the audit.
+- `M16_MOVERS_GATE_SOURCE` — `any` (default: the own-bars ranking answers when the
+  exchange is unreachable) or `exchange` (own bars never satisfy the gate, so the
+  unavailable policy decides).
+
+**What a blocked entry leaves behind.** The event is still recorded (`live: false`,
+`movers_gate.action: block`, rank/source/reason) so the EOD shows exactly what the
+gate removed; nothing enters the outbox and nothing is sent. The setup is consumed
+by that confirmation, exactly as a delivered alert would consume it — there is no
+"wait until it becomes a mover" retry, and the measurement says one is not worth
+building: of 207 blocked entries on 30-Nov/1-Dec only **14 (7 %)** reached the board
+within 30 minutes, and entering at that later price returned **+0.00 %** to the close.
+
+**Measured before it was switched on** (details and caveats in
+`analysis/m16-2026-12-02-movers-gate.md`):
+
+- Replaying 1-Dec with the exchange's own 11:28 capture pinned: **17 of 112** alerts
+  delivered, and all four names that mattered that day passed — POWERINDIA #20,
+  KALYANKJIL #2, GLENMARK #5, PAGEIND #7.
+- Reconstructing the own-bars board causally at each alert (30-Nov + 1-Dec, 253
+  alerts): **46 (18 %)** pass, and the passing cohort did *worse* than the blocked
+  one (**−0.19 % vs +0.18 %** to the close, 37 % vs 52 % up). The gate is a
+  discipline filter chosen by the user, not a measured edge — recorded here as such.
+
+---
+
+## NSE movers: stamped on every alert
 
 The exchange publishes the list the "Top Gainers / Losers" page reads:
 
@@ -324,6 +415,18 @@ Provenance is never blurred:
 - a fresh exchange list always wins; a fresh own-bars ranking beats a stale
   exchange one (freshness wins over provenance, and the label says which);
 - `M16_MOVERS_DERIVED=0` removes the fallback and returns to exchange-only.
+
+**The fallback is ranked in the parent process, not the worker.** The board refresh
+runs in a `ProcessPoolExecutor` worker; until 2026-12-02 it called
+`m16_movers.note_quotes()` there, so the ranking lived in the worker's memory and the
+parent — which stamps the alerts and decides the gate — never had one. Every alert on
+1-Dec read "no own-bars reference yet" while the board was warm from 09:20. The refresh
+now returns its `(last, prev_close)` pairs as `own_quotes` and
+`m16_runner.install_own_movers()` installs them in the parent before the candle is
+recorded (popped first, so state and telemetry stay small). If the gate is armed and
+still has no usable list at 09:50, one line per session says so and is written to
+`diagnostics`; `m16_movers.health()["gate"]` reports `enforceable` and
+`own_bars_installed` for the readiness check and the audit.
 
 `python m16_movers.py` prints every route it tried (`transport`, `host`, `url`,
 status or exception) when it cannot reach NSE, and the same trace is in the EOD

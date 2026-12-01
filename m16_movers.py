@@ -23,10 +23,15 @@ Two sources, in this order:
    says so — `Movers (own bars)` — so an own-bars answer is never mistaken for an
    exchange answer. `M16_MOVERS_DERIVED=0` turns the fallback off.
 
-This module only *reports*: it stamps every M16 alert and every telemetry row with
-the stock's position on the list, and never suppresses anything on its own. The
-blocking decision lives in the alert path so it can be switched on, off and
-audited in one place.
+Two jobs, and they are deliberately separate:
+
+* **Stamp** every M16 alert and every telemetry row with the stock's position on
+  the list (this has always been on).
+* **Gate** the entry, from 2026-12-02: `decision()` is the one place that answers
+  "may this entry be delivered?", and `m16_model.emit` applies it. `M16_MOVERS_GATE`
+  is `gate` (default), `advisory` (annotate only) or `off` (stamp only). A stale or
+  missing list is passed by default (`M16_MOVERS_GATE_UNAVAILABLE=pass`) so an
+  exchange outage can never silence a session, and the alert says it was unchecked.
 """
 import json
 import os
@@ -664,7 +669,15 @@ def health(at=None):
                               symbols=(derived or {}).get("quotes"),
                               fresh=_fresh(derived, at)),
                 trace=fetch_trace(4),
-                max_age_seconds=max_age_seconds())
+                max_age_seconds=max_age_seconds(),
+                # What the gate would do right now, and whether the own-bars
+                # ranking exists in THIS process (a worker-process snapshot does
+                # not count: every alert on 2026-12-01 said "unchecked" for that
+                # reason until the board handed its prices back).
+                gate=dict(mode=gate_mode() if enabled() else "off",
+                          unavailable=unavailable_policy(), source=source_policy(),
+                          enforceable=bool(_fresh(exchange, at) or _fresh(derived, at)),
+                          own_bars_installed=derived is not None))
 
 
 # ---------------------------------------------------------------- telemetry block
@@ -747,6 +760,86 @@ def verdict(symbol, side, group, at=None):
         out.update(status="stale", source=snap.get("source"), as_of=snap.get("as_of"),
                    nse_ts=snap.get("nse_ts"),
                    age_seconds=None if age is None else round(age))
+    return out
+
+
+# ---------------------------------------------------------------- the gate
+GATE_MODES = ("off", "advisory", "gate")
+
+
+def gate_mode():
+    """`M16_MOVERS_GATE`: off | advisory | gate. Default `gate` (2026-12-02).
+
+    `off` keeps the old stamping-only behaviour; `advisory` records the decision
+    and never suppresses; `gate` suppresses an entry whose stock is not on the
+    list for its side.
+    """
+    value = str(os.getenv("M16_MOVERS_GATE", "gate")).strip().lower()
+    return value if value in GATE_MODES else "gate"
+
+
+def unavailable_policy():
+    """`M16_MOVERS_GATE_UNAVAILABLE`: pass | block, for a stale or missing list.
+
+    Default `pass`: an exchange outage must never silence the session. The alert
+    is still stamped, so a passed-without-list entry is visible in the audit and
+    on the message. `block` makes the gate fail closed.
+    """
+    return "block" if str(os.getenv("M16_MOVERS_GATE_UNAVAILABLE", "pass")).strip().lower() == "block" else "pass"
+
+
+def source_policy():
+    """`M16_MOVERS_GATE_SOURCE`: any | exchange. Default `any`.
+
+    `any` accepts the own-bars ranking when the exchange's lists are unreachable
+    (the M2 rule, labelled as such everywhere). `exchange` refuses to answer from
+    our own bars, so the unavailable policy decides instead.
+    """
+    return "exchange" if str(os.getenv("M16_MOVERS_GATE_SOURCE", "any")).strip().lower() == "exchange" else "any"
+
+
+def decision(symbol, side, group=None, at=None):
+    """May this entry be delivered? The one place the movers gate is decided.
+
+    action:
+      off             — the gate is switched off; nothing was suppressed
+      pass            — the stock is on the list for its side, definitively
+      block           — it is not on that list
+      pass_unchecked  — no usable list, and the policy is `pass`
+      block_unchecked — no usable list, and the policy is `block`
+      advisory        — the list says no, but the mode only annotates
+    """
+    mode = gate_mode() if enabled() else "off"
+    value = verdict(symbol, side, group or group_of(symbol), at=at)
+    out = dict(mode=mode, action="off", on_list=value.get("on_list"),
+               rank=value.get("rank"), of=value.get("of"),
+               list=value.get("list"), category=value.get("category"),
+               source=value.get("source"), status=value.get("status"),
+               unavailable_policy=unavailable_policy(), source_policy=source_policy(),
+               reason="")
+    if mode == "off":
+        out["reason"] = "gate off"
+        return out
+    usable = value.get("status") == "OK"
+    if usable and source_policy() == "exchange" and value.get("source") != EXCHANGE:
+        usable = False
+        out["reason"] = "own-bars only, and the gate asks for the exchange list"
+    if not usable:
+        blocked = unavailable_policy() == "block"
+        out["action"] = "block_unchecked" if blocked else "pass_unchecked"
+        out.setdefault("reason", "")
+        out["reason"] = out["reason"] or (
+            f"no usable {value.get('list') or 'movers'} list ({value.get('status')}); "
+            f"policy {unavailable_policy()}")
+        return out
+    if value.get("on_list"):
+        out["action"] = "pass"
+        out["reason"] = f"rank {value.get('rank')} of {value.get('of')} on {value.get('list')} ({value.get('source')})"
+        return out
+    out["action"] = "advisory" if mode == "advisory" else "block"
+    out["reason"] = (f"not on the {value.get('list')} list "
+                     f"({value.get('source')}, {value.get('of')} rows); "
+                     + ("annotated only" if mode == "advisory" else "entry suppressed"))
     return out
 
 

@@ -16,7 +16,11 @@ def movers_text(event):
         return ''
     try:
         import m16_movers
-        return m16_movers.line(value)
+        text = m16_movers.line(value)
+        action = ((event or {}).get('movers_gate') or {}).get('action')
+        if action and action not in {'pass'}:
+            text += f" · gate {action.replace('_', ' ')}"
+        return text
     except Exception:
         return ''
 
@@ -44,6 +48,7 @@ def movers_summary(st):
              f"from our own bars: {len(own)} "
              f"({len([e for e in own if e['movers'].get('on_list')])} on the list) | "
              f"stale: {len(stale)} | unavailable: {len(missing)}",
+             movers_gate_line(st),
              ("Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
               f"passed {len(passed)} of {len(entries_exch)} entries checked against the exchange's "
               f"own lists and blocked {len(entries_exch) - len(passed)}"
@@ -73,6 +78,24 @@ def movers_summary(st):
                      f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}, "
                      f"{tag}) day {float(m.get('per_change') or 0):+.2f}%")
     return lines
+
+
+def movers_gate_line(st):
+    """What the movers gate actually did to this session's entries."""
+    import m16_movers
+    from collections import Counter
+    gated = [e['movers_gate'] for e in st.get('events', []) if isinstance(e.get('movers_gate'), dict)]
+    if not gated:
+        return "Movers gate: no entry carried a gate decision this session."
+    counts = Counter(g.get('action') for g in gated)
+    order = ('pass', 'pass_unchecked', 'advisory', 'block', 'block_unchecked', 'off')
+    parts = [f"{counts[a]} {a.replace('_', ' ')}" for a in order if counts.get(a)]
+    suppressed = counts.get('block', 0) + counts.get('block_unchecked', 0)
+    return (f"Movers gate: mode {m16_movers.gate_mode()} | list missing or stale -> "
+            f"{m16_movers.unavailable_policy()} | accepted source: {m16_movers.source_policy()} | "
+            + ", ".join(parts)
+            + (f" — {suppressed} entr{'y' if suppressed == 1 else 'ies'} suppressed and never sent."
+               if suppressed else " — nothing was suppressed."))
 
 
 def sections(st):
@@ -122,7 +145,7 @@ def sections(st):
         'All final chart labels/EX variants seed tracking; previews 90/290 excluded. Seed confirmed before 11:00; BOS confirmation before 12:30.',
         'Pre-pullback rally: >=3 completed candles, >=2 directional advances, >=0.3% progress, efficiency >=0.65 and both EMA slopes directional.',
         'From seed through confirmation, BUY closes >= both EMA9/10; SELL closes <= both. Wick touches allowed. Missing continuity invalidates.',
-        'Fib 0.236-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. Default sector mode is ADVISORY: every fresh signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication).',
+        'Fib 0.150-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. Default sector mode is ADVISORY: every fresh signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication).',
         'Duplicate policy: one alert per symbol/side/candle. When a running alert was already delivered for that candle, its close confirmation is recorded as duplicate_suppressed instead of sent again (M16_SUPPRESS_DUPLICATES=0 keeps both). A CLOSE_FAILED risk update is never suppressed.',
         'RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.',
         'DIRECT_BOS_CONFIRMED: the original final indicator label itself occurs on a qualifying BOS close. Either a reconstructed rally/pullback pattern precedes it, or the label is the first close beyond the prior 20-candle swing high (BUY) / low (SELL) with no earlier close beyond it - the first direct BOS a chart would mark. Prior price-pattern evidence, not a fabricated earlier indicator signal; no second pullback required.',
@@ -145,7 +168,11 @@ def sections(st):
                        ("Pullback not required - the original label is the first break of the "
                         f"{s.get('swing_bars', 'prior')}-candle swing (no retracement before it)"
                         if s.get('direct_kind') == 'SWING_BOS' else
-                        f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}"),
+                        ("Pullback not required - the level was cleared by a later close "
+                        f"({(s.get('swing_watch') or {}).get('from_bar', '?')} label watched to "
+                        f"{(s.get('swing_watch') or {}).get('until', '?')})"
+                        if s.get('direct_kind') == 'SWING_BOS_WATCH' else
+                        f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}")),
                        'Pre-pullback rally evidence: '+pformat(s.get('rally_evidence', {})),
                        'Last checked closed candle: '+str(s.get('last_checked_bar')), ''])
     yield '5. Every tracked setup - rally, pullback, BOS and final state', detail or ['None.']
