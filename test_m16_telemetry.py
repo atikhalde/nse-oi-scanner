@@ -13,6 +13,32 @@ import m16_telemetry as T
 
 DAY = "2026-12-01"
 
+_MOVERS_TMP = None
+_MOVERS_ROOTS = {}
+
+
+def setUpModule():
+    """The EOD tests here call `R.finish()`, which now also builds the movers tape
+    PDF and repacks its gzip twin. Point both at a temp dir: a test must never
+    rewrite the committed `movers_report_2026-12-01.pdf`."""
+    global _MOVERS_TMP
+    import movers_report
+    import movers_tape
+    _MOVERS_TMP = Path(tempfile.mkdtemp())
+    for module in (movers_tape, movers_report):
+        _MOVERS_ROOTS[module.__name__] = module.ROOT
+        module.ROOT = _MOVERS_TMP
+
+
+def tearDownModule():
+    import shutil
+    import movers_report
+    import movers_tape
+    for module in (movers_tape, movers_report):
+        module.ROOT = _MOVERS_ROOTS.get(module.__name__, module.ROOT)
+    if _MOVERS_TMP:
+        shutil.rmtree(_MOVERS_TMP, ignore_errors=True)
+
 
 def frame(bars, tz="Asia/Kolkata"):
     rows = [dict(dt=pd.Timestamp(f"{DAY} {t}").tz_localize(tz), open=o, high=h, low=l,
