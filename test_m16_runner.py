@@ -17,6 +17,32 @@ import m16_runner as R
 
 DAY = "2026-11-20"
 
+_MOVERS_TMP = None
+_MOVERS_ROOTS = {}
+
+
+def setUpModule():
+    """Point the movers tape/report at a temp dir: the live-session tests below do
+    reach the sampling hook, and nothing may land in the checkout (the workflow
+    commits `movers_report_*.pdf`)."""
+    global _MOVERS_TMP
+    import movers_report
+    import movers_tape
+    _MOVERS_TMP = Path(tempfile.mkdtemp())
+    for module in (movers_tape, movers_report):
+        _MOVERS_ROOTS[module.__name__] = module.ROOT
+        module.ROOT = _MOVERS_TMP
+
+
+def tearDownModule():
+    import shutil
+    import movers_report
+    import movers_tape
+    for module in (movers_tape, movers_report):
+        module.ROOT = _MOVERS_ROOTS.get(module.__name__, module.ROOT)
+    if _MOVERS_TMP:
+        shutil.rmtree(_MOVERS_TMP, ignore_errors=True)
+
 
 @contextlib.contextmanager
 def gate_mode(**env):
@@ -1854,9 +1880,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(st['cursors']['AXISBANK'], at('09:45').isoformat())
         self.assertTrue(any('fresh feed unavailable' in d.get('reason', '') for d in st['diagnostics']))
 
+    def test_a_failed_movers_tape_keeps_the_day_open_for_the_retry(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
+            R, 'credentials', return_value=('own', 'chat')), patch.object(
+            R.tg, 'send_document_to', return_value=True), patch.object(
+            R, 'deliver_movers_report', return_value=False) as tape:
+            st, _ = armed()
+            R.finish(st)
+        self.assertTrue(tape.called)
+        self.assertFalse(st['eod_done'])
+
     def test_eod_txt_and_pdf_attachments_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
-            R, 'credentials', return_value=('own', 'chat')), patch.object(R.tg, 'send_message_to') as msg, patch.object(
+            R, 'credentials', return_value=('own', 'chat')), patch.object(R, 'deliver_movers_report', return_value=True), patch.object(
+            R.tg, 'send_message_to') as msg, patch.object(
             R.tg, 'send_document_to', return_value=True) as doc:
             st, _ = armed()
             R.finish(st)
@@ -1923,6 +1960,7 @@ class MirrorTests(unittest.TestCase):
 
     def test_txt_pdf_both_targets_without_duplicate_on_retry(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
+            R, 'deliver_movers_report', return_value=True), patch.object(
             R.tg, 'send_document_to', side_effect=[True, False, True, True, True]) as doc:
             st = self.event_state()
             R.finish(st)

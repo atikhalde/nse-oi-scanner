@@ -197,7 +197,7 @@ jobs:
           # Regression fixtures must never overwrite the live checkout state.
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
-          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers
+          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers test_m16_movers_tape
       - name: M16 pre-session readiness (diagnostic, never blocks the shift)
         if: steps.market.outputs.should_run == 'true'
         continue-on-error: true
@@ -232,6 +232,8 @@ jobs:
             activity_M16_*.txt
             audit_M16_*.pdf
             telemetry_M16_*
+            movers_tape_*
+            movers_report_*.pdf
             m16_readiness.log
           if-no-files-found: ignore
           retention-days: 7
@@ -240,8 +242,14 @@ jobs:
         run: |
           git config user.name paper-bot
           git config user.email paper-bot@users.noreply.github.com
+          # The gainers/losers tape has to survive a handoff: a shift spans several
+          # runs with a fresh checkout each time, so the gzip twin is committed every
+          # segment and unpacked at the start of the next one. The EOD PDF goes with
+          # the audit documents.
+          python -u movers_tape.py --pack || true
           for f in state16.json activity_M16_*.txt audit_M16_*.pdf \
-                   telemetry_M16_*.json.gz telemetry_M16_*_sectors.json; do
+                   telemetry_M16_*.json.gz telemetry_M16_*_sectors.json \
+                   movers_tape_*.jsonl.gz movers_report_*.pdf; do
             [ ! -e "$f" ] || git add -- "$f"
           done
           git diff --cached --quiet || git commit -m "m16cycle $(date -u +%F_%H%M)Z"

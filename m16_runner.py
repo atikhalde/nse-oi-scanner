@@ -91,6 +91,31 @@ def install_own_movers(snapshot):
     return len(quotes)
 
 
+def sample_movers_tape(st, now=None):
+    """One line per five-minute bucket in the day's gainers/losers tape.
+
+    Cheap by construction: `movers_tape.sample()` returns immediately outside
+    09:15-15:15 or when this bucket is already written, so the poll loop can call
+    it on every iteration. The file is what `movers_report.py` turns into the EOD PDF.
+    """
+    import movers_tape
+    try:
+        record = movers_tape.sample(st.get("date"), now)
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(at=(now or shared.now_ist()).isoformat(),
+                 reason=f"movers tape: {type(exc).__name__}: {exc}"[:160]))
+        return None
+    if record is not None:
+        health = st.setdefault("telemetry_health", {})
+        tape = health.get("movers_tape") if isinstance(health.get("movers_tape"), dict) else {}
+        tape.update(at=record.get("at"), last=record.get("t"),
+                    status=record.get("status"), source=record.get("source"),
+                    captured=int(tape.get("captured") or 0) + 1)
+        health["movers_tape"] = tape
+    return record
+
+
 def movers_gate_notice(st, now):
     """One line per session if the gate is armed but has no list to judge by.
 
@@ -968,6 +993,38 @@ def promote_stranded_duplicates(st):
                 reason=f"duplicate of a twin that never went out ({item['promoted_from_duplicate']}); re-queued"))
 
 
+def deliver_movers_report(st):
+    """The day's gainers/losers tape as a PDF, sent per destination.
+
+    Independent of the audit documents: a tape failure leaves the day open (the
+    15:35 retry picks it up) but never removes or delays the TXT/audit PDF. An
+    empty tape is not a failure - there is simply nothing to send.
+    """
+    import movers_report
+    import movers_tape
+    day = st["date"]
+    movers_tape.restore(day)
+    movers_tape.pack(day)
+    facts = movers_tape.summary(day)
+    health = dict(st.get("telemetry_health") or {})
+    if not facts["recorded"]:
+        health["movers_report"] = dict(ok=True, reason="empty tape")
+        st["telemetry_health"] = health
+        print("M16 movers tape: nothing captured today, no PDF to send")
+        return True
+    path = movers_report.build(day, facts=facts)
+    ok = deliver_targets(st, st.setdefault("eod_movers_pdf_deliveries", {}),
+                         lambda token, chat: tg.send_document_to(
+                             token, chat, str(path),
+                             caption=movers_report.CAPTION.format(day=day)))
+    health["movers_report"] = dict(ok=ok, snapshots=facts["recorded"], file=path.name,
+                                   coverage=movers_tape.coverage_line(facts))
+    st["telemetry_health"] = health
+    print(f"M16 movers tape PDF {day}: {movers_tape.coverage_line(facts)} -> {path.name} "
+          f"({'sent' if ok else 'NOT sent, retry pending'})")
+    return ok
+
+
 def finish(st, dry_run=False):
     """Full-day TXT + PDF; independent per-format and per-bot retry ledgers."""
     if st.get("eod_done"):
@@ -1003,7 +1060,17 @@ def finish(st, dry_run=False):
             st.setdefault("telemetry_health", {}).update(
                 ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
             json_ok = False
-    st["eod_done"] = txt_ok and pdf_ok and json_ok
+    movers_ok = True
+    try:
+        movers_ok = deliver_movers_report(st)
+    except Exception as exc:
+        # The TXT, the audit PDF and the telemetry are already out; the tape is
+        # its own document and its own ledger.
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"movers tape PDF failed: {type(exc).__name__}: {exc}"[:160]))
+        print("M16 movers tape PDF failed; the retry cron will try again")
+        movers_ok = False
+    st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok
     save(st)
 
 
@@ -1540,6 +1607,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
             if model.before(now, "09:15:00"):
                 time.sleep(.5)
                 continue
+            sample_movers_tape(st, now)
             if open_wave_started is None and not model.before(now, "09:20:00"):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
@@ -1976,6 +2044,10 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("movers feed is not enabled in the live workflow")
         if "M16_MOVERS_DERIVED" not in wf_text:
             workflow_issues.append("own-bars movers fallback is not configured")
+        if "movers_tape.py --pack" not in wf_text:
+            workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
+        if "movers_report_*.pdf" not in wf_text:
+            workflow_issues.append("the movers tape PDF is not kept with the run artifacts")
         crons = [item.get("cron") for item in (wf.get("on") or wf.get(True)).get("schedule", [])]
         if "25 3 * * 1-5" not in crons:
             workflow_issues.append(f"08:55 IST session cron missing (found {crons})")
@@ -2127,6 +2199,13 @@ def main():
     st = load(now.strftime("%Y-%m-%d"))
     if st.get("eod_done"):
         return
+    if not args.dry_run:
+        try:
+            import movers_tape
+            if movers_tape.restore(st["date"]):
+                print("M16 movers tape: restored today's committed snapshot file")
+        except Exception as exc:
+            print(f"M16 movers tape restore skipped: {type(exc).__name__}: {exc}")
     st["sector_gate_required"] = True
     cache = {sym: shared.symbol_history(sym, st["date"]) for sym in shared.L.SYMS}
     dormant = sorted(inactive_symbols(cache))

@@ -15,6 +15,9 @@ dhan_ids.log
 telemetry_M16_*_stocks.json
 telemetry_M16_*_movers.json
 telemetry_M16_*.jsonl
+# The movers tape: the plain JSONL is this runner's working file,
+# the gzip twin is what the repository keeps (one line per five-minute bucket).
+movers_tape_*.jsonl
 
 # Raw session archives for the offline edge review (activity text, telemetry, PDFs).
 analysis/data/

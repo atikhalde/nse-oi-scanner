@@ -31,6 +31,45 @@ Why this is the default: the board scores a sector from the sector index's own r
 
 `M16_SECTOR_MODE=gate` restores the previous behaviour exactly (score > 70, top-3 rank, wait up to `M16_BOARD_WAIT_SECONDS` for publication, reject on block). It stays available as a rollback and for shadow comparison.
 
+## The gainers/losers tape (09:15–15:15, every five minutes, EOD PDF)
+
+Separate from the alerts and never in their path: `movers_tape.py` writes one line
+per five-minute bucket with the four published lists — F&O gainers, F&O losers, all
+securities gainers, all securities losers — and `movers_report.py` turns the day into
+`movers_report_<date>.pdf` at the EOD.
+
+* **What is recorded** is exactly what the exchange published, in its own order:
+  rank, symbol, series, last, previous close, % change, turnover, volume, plus the
+  exchange's own timestamp. The own-bars fallback is recorded as
+  `source: own-bars` and labelled `own bars` in the PDF; a bucket with no usable list
+  is recorded as `unavailable`/`stale` with its reason, so the report shows a gap
+  instead of quietly skipping the minute.
+* **The buckets are 09:15, 09:20 … 15:15 (73).** `M16_MOVERS_TAPE=0` stops the
+  sampling. The live loop calls `movers_tape.sample()` on every poll; it returns
+  immediately outside the window or when the bucket is already written, so the cost
+  is a dictionary lookup.
+* **It survives the handoff.** A shift spans several workflow runs with a fresh
+  checkout each time, so each segment packs the tape to
+  `movers_tape_<date>.jsonl.gz` and commits it (the plain `.jsonl` stays ignored);
+  `main` unpacks it at the start of the next segment. Without that, the EOD report
+  would only ever describe the last segment — which is exactly what the
+  `telemetry_M16_*_movers.json` files did until now (the 2026-12-01 one covers ten
+  candles, 14:25–15:10, not the day). `--import-telemetry` backfills from those files.
+* **The PDF** is one document: coverage (how many of the 73 buckets, and from where),
+  the close by list (top ten of each), a persistence table (every symbol that ever
+  appeared, how long, first/last/best rank, change on entry and exit), a page listing
+  every bucket as captured/missing, then one page per snapshot with all four lists and
+  all twenty rows each. A full 73-bucket day is ~79 pages, ~300 KB, ~4 s.
+  `--no-full` drops the per-snapshot pages. `python movers_report.py --date <day>
+  [--send]` rebuilds or resends one; `movers_tape.py --summary` prints the coverage.
+* **Delivery** has its own ledger (`eod_movers_pdf_deliveries`) and its own failure
+  mode: a tape PDF that fails leaves `eod_done` false so the 15:35 retry picks it up,
+  but it never removes, delays or replaces the TXT, the audit PDF or the telemetry.
+  An empty tape is not a failure — there is nothing to send.
+* **Readiness watches the wiring**: the pre-session check fails the workflow block if
+  the pack step or the artifact line disappears, because either one silently costs
+  the day's tape.
+
 ## Duplicate policy
 
 `M16_SUPPRESS_DUPLICATES=1` (default) keeps **one alert per symbol/side/candle**. When a `RUNNING_BREAK` alert was actually delivered for a candle, the `CLOSE_CONFIRMED` event for that same candle is recorded as `duplicate_suppressed` (price included, listed in the EOD delivery ledger) instead of being sent again. A failed or unsent first alert never blocks its close confirmation, and a `CLOSE_FAILED` risk update is never suppressed. `0` restores two messages.
