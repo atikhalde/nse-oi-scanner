@@ -9,3 +9,9 @@ logs/
 .m16-unhealthy
 bootstrap.log
 dhan_ids.log
+
+# M16 telemetry: the plain per-stock and per-mover JSON is delivered and uploaded
+# as an artifact; the repository keeps the gzipped twin only.
+telemetry_M16_*_stocks.json
+telemetry_M16_*_movers.json
+telemetry_M16_*.jsonl

@@ -51,6 +51,140 @@ def fast_poll_seconds():
     return max(.5, float(os.getenv("M16_FAST_POLL_SECONDS", str(FAST_POLL_SECONDS_DEFAULT))))
 
 
+def telemetry_enabled():
+    """Whole-session stock + sector telemetry. `M16_TELEMETRY=0` turns it off."""
+    return os.getenv("M16_TELEMETRY", "1") != "0"
+
+
+def telemetry_path(day):
+    return STATE.parent / f"telemetry_M16_{day}.jsonl"
+
+
+def telemetry_window_close():
+    """Last minute a board refresh may start: 15:20 recording, else 12:35.
+
+    The final candle of the session is the 15:10 bar, which closes at 15:15, so
+    the window has to stay open a few minutes past the bell to catch it. The
+    12:35 default is the post-cutoff for the alert path, which is unchanged.
+    """
+    return "15:20:00" if telemetry_enabled() else "12:35:00"
+
+
+def record_telemetry(st, snapshot):
+    """Append the candle to the JSONL trail, return the state-sized snapshot.
+
+    Per-stock rows are ~349 x 10 numbers per candle: keeping them in state16.json
+    would make every save megabytes wide, so they live in the JSONL only.
+    """
+    import m16_telemetry
+    health = st.setdefault("telemetry_health", {})
+    label = m16_telemetry.bar_label(snapshot.get("close"))
+    # One line per candle is enough: the board is refreshed several times inside
+    # the same 5-minute candle, and a later, *smaller* board (a retry that lost
+    # sectors) must never replace the complete one on read-back.
+    size = len(snapshot.get("sectors") or {})
+    if health.get("last") == label and size <= int(health.get("last_size") or -1):
+        return m16_telemetry.strip(snapshot)
+    try:
+        import m16_movers
+        movers = m16_movers.block() if m16_movers.enabled() else {"status": "disabled"}
+    except Exception as exc:
+        movers = {"status": "error", "reason": f"{type(exc).__name__}: {exc}"[:120]}
+    try:
+        m16_telemetry.append(telemetry_path(st["date"]),
+                             m16_telemetry.record(snapshot, movers=movers))
+    except Exception as exc:
+        # Even a failed append must not leave the per-stock block in the state.
+        health["reason"] = f"{type(exc).__name__}: {exc}"
+        return m16_telemetry.strip(snapshot)
+    labels = sorted(set(st.get("telemetry_candles") or []) | {label})
+    st["telemetry_candles"] = labels
+    health.update(ok=True, candles=len(labels), last=label, last_size=size,
+                  at=model.stamp(snapshot.get("close")).isoformat())
+    return m16_telemetry.strip(snapshot)
+
+
+def telemetry_audit_block(st):
+    """The day's alert outcome, so a JSON read months later still explains itself."""
+    kinds = {}
+    for event in st.get("events", []):
+        kinds[event.get("kind")] = kinds.get(event.get("kind"), 0) + 1
+    setups = st.get("setups", {})
+    phases = {}
+    for setup in setups.values():
+        phases[setup.get("phase")] = phases.get(setup.get("phase"), 0) + 1
+    health = st.get("feed_health") or {}
+    movers = {}
+    try:
+        import m16_movers
+        verdicts = [e.get("movers") or {} for e in st.get("events", [])]
+        movers = dict(m16_movers.health(),
+                      verdicts={status: sum(1 for v in verdicts if v.get("status") == status)
+                                for status in ("OK", "stale", "unavailable")},
+                      on_list=sum(1 for v in verdicts if v.get("on_list")),
+                      checked=len([v for v in verdicts if v.get("status") == "OK"]),
+                      enabled=m16_movers.enabled())
+    except Exception as exc:
+        movers = dict(error=f"{type(exc).__name__}: {exc}"[:120])
+    return dict(date=st.get("date"), alerts=len(st.get("events", [])), kinds=kinds, movers=movers,
+                entries=kinds.get("CLOSE_CONFIRMED", 0) + kinds.get("CLOSE_ONLY", 0)
+                        + kinds.get("DIRECT_BOS_CONFIRMED", 0),
+                tracked_setups=len(setups), setup_phases=phases,
+                sector_snapshots=len(st.get("sector_snapshots") or []),
+                telemetry_candles=len(st.get("telemetry_candles") or []),
+                sector_mode=sector_mode(), sector_refresh_failures=len(st.get("sector_refresh_failures") or []),
+                symbols_with_feed=sum(1 for rec in health.values() if rec.get("last_ok")),
+                symbols=len(health),
+                audit_files=[f"activity_M16_{st.get('date')}.txt", f"audit_M16_{st.get('date')}.pdf",
+                             f"telemetry_M16_{st.get('date')}_stocks.json",
+                             f"telemetry_M16_{st.get('date')}_sectors.json"])
+
+
+def deliver_telemetry(st):
+    """Build and send the three EOD JSON reports; independent retry per file."""
+    import m16_telemetry
+    records = m16_telemetry.load(telemetry_path(st["date"]))
+    if not records:
+        st["telemetry_health"] = dict(ok=False, reason="no telemetry candles recorded")
+        save(st)
+        print("M16 telemetry: no candles recorded today, no JSON to send")
+        return True
+    extras = {sym for sym, _ in extra_universe()}
+    groups = {sym: ("NON-F&O" if sym in extras else "F&O") for sym in shared.L.SYMS}
+    stocks, sectors = m16_telemetry.build(st["date"], records, groups)
+    movers = m16_telemetry.build_movers(st["date"], records)
+    audit = telemetry_audit_block(st)
+    audit["movers_lists"] = movers["coverage"]
+    reports = {}
+    for payload, kind, caption in (
+            (stocks, "stocks", f"M16 telemetry {st['date']} - 349 stocks, every 5 min (JSON)"),
+            (sectors, "sectors", f"M16 telemetry {st['date']} - 30 sectors, every 5 min (JSON)"),
+            (movers, "movers", f"M16 telemetry {st['date']} - NSE F&O and all-securities "
+                               "gainers/losers, every 5 min (JSON)")):
+        payload["audit"] = audit
+        path = telemetry_path(st["date"]).with_name(f"telemetry_M16_{st['date']}_{kind}.json")
+        try:
+            written = m16_telemetry.write(payload, path)
+            if kind in ("stocks", "movers"):
+                # Multi-megabyte cell history: the repository keeps the gzipped twin.
+                m16_telemetry.write_gzip(written)
+            reports[kind] = (written, caption)
+        except Exception as exc:
+            st.setdefault("diagnostics", []).append(
+                dict(reason=f"telemetry {kind} JSON failed: {type(exc).__name__}: {exc}"))
+            save(st)
+    ok = True
+    for kind, (path, caption) in reports.items():
+        ledger = st.setdefault(f"eod_telemetry_{kind}_deliveries", {})
+        ok = deliver_targets(st, ledger,
+                             lambda token, chat, path=path, caption=caption:
+                             tg.send_document_to(token, chat, str(path), caption=caption)) and ok
+    st["telemetry_health"] = dict(ok=ok, candles=len(records),
+                                  files=[str(path) for path, _ in reports.values()])
+    save(st)
+    return ok
+
+
 def sector_gap_seconds(advisory=None):
     """Minimum gap between sector-board refreshes.
 
@@ -465,6 +599,7 @@ def alert_text(e, markup=False):
         entry_line += " · early window (wider noise)"
     gate = e.get("sector_gate_at_send") or e.get("sector_gate") or {}
     sector_line, risk_line = sector_context_lines(gate)
+    movers_line = movers_context_line(e)
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
@@ -481,10 +616,14 @@ def alert_text(e, markup=False):
         header = f"M16 · {labels.get(e['kind'], e['kind'])}"
     text = (f"{header}\n"
             f"{e['symbol']} · {e['side']} @ {e['price']:.2f}\n"
-            f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-            f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
-            f"{entry_line}\n"
+            + (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
+               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
+               if e.get("direct_kind") == "SWING_BOS" else
+               f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
+               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n")
+            + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
+            + (movers_line + "\n" if movers_line else "")
             + (risk_line + "\n" if risk_line else "")
             + extra
             + f"Breakout candle {model.stamp(e['bar']).strftime('%H:%M')} · "
@@ -525,6 +664,13 @@ def security_id(symbol):
         return None
     sid = str(sid).strip()
     return int(float(sid)) if sid not in {"", "nan", "None"} else None
+
+
+def movers_context_line(event):
+    """One line: where this stock stood on NSE's movers list at the alert."""
+    import m16_movers
+    value = (event or {}).get("movers")
+    return m16_movers.line(value) if value else ""
 
 
 def sector_context_lines(gate):
@@ -752,7 +898,7 @@ def finish(st, dry_run=False):
     if st.get("eod_done"):
         return
     if dry_run:
-        print("[DRY] M16 TXT + PDF full-day review")
+        print("[DRY] M16 TXT + PDF + telemetry JSON full-day review")
         return
     import m16_audit
     text = "\n\n".join(name+"\n"+"\n".join(lines) for name,lines in m16_audit.sections(st))
@@ -770,7 +916,19 @@ def finish(st, dry_run=False):
     else:
         pdf_ok = deliver_targets(st, st.setdefault("eod_pdf_deliveries", {}), lambda token, chat: tg.send_document_to(
             token, chat, str(pdf), caption=f"M16 detailed full-day audit {st['date']} (PDF)"))
-    st["eod_done"] = txt_ok and pdf_ok
+    json_ok = True
+    if telemetry_enabled():
+        try:
+            json_ok = deliver_telemetry(st)
+        except Exception as exc:
+            # The TXT and PDF are already out; a telemetry bug must not take the
+            # EOD review down with it, and must not mark the day done either.
+            st.setdefault("diagnostics", []).append(
+                dict(reason=f"telemetry delivery failed: {type(exc).__name__}: {exc}"[:160]))
+            st.setdefault("telemetry_health", {}).update(
+                ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
+            json_ok = False
+    st["eod_done"] = txt_ok and pdf_ok and json_ok
     save(st)
 
 
@@ -1311,7 +1469,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
                 try:
-                    snapshot = sector_future.result()
+                    snapshot = record_telemetry(st, sector_future.result())
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
                         if len(snapshot.get("sectors", {})) >= len(boards[-1].get("sectors", {})):
@@ -1347,7 +1505,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
             need_sector = (not has_close_board) or (not board_complete and close_age <= MAX_LAG)
             if (sector_future is None and first_close_ready and need_sector and close_age >= 1.0
                     and time.monotonic() >= sector_retry and time.monotonic() >= provider_pause_until
-                    and model.before(now, "12:35:00")):
+                    and model.before(now, telemetry_window_close())):
                 target_bar = current_close - pd.Timedelta(minutes=5)
                 sector_bars = {sym: item[0] for sym, item in latest.items()
                                if sym in basket_members and not needs_discovery_refresh(item, target_bar)}
@@ -1356,7 +1514,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 sector_retry = time.monotonic() + (sector_gap if has_close_board else 2.0)
             elif sector_future is None and not first_close_ready and st.get("sector_health", {}).get("phase") != "awaiting_first_close":
                 st["sector_health"] = dict(ok=True, active=False, phase="awaiting_first_close", at=now.isoformat())
-            elif sector_future is None and not model.before(now, "12:35:00") and st.get("sector_health", {}).get("phase") != "post_cutoff":
+            elif sector_future is None and not model.before(now, telemetry_window_close()) and st.get("sector_health", {}).get("phase") != "post_cutoff":
                 st["sector_health"] = dict(
                     ok=True, active=False, phase="post_cutoff",
                     snapshots=len(current_board),
@@ -1803,6 +1961,14 @@ def readiness_check(target_day=None):
     return ready
 
 
+def start_movers(log=print):
+    """Keep the NSE movers lists warm for the whole session (never blocking)."""
+    import m16_movers
+    if not m16_movers.enabled():
+        return None
+    return m16_movers.start(log=log)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", action="store_true")
@@ -1846,6 +2012,8 @@ def main():
         return
     now = shared.now_ist()
     status, reason = m16_calendar.session_status(now)
+    if status == "open":
+        start_movers()
     if status == "closed":
         print(f"M16 market closed: {reason}; no feed requests, entries or degraded notices")
         return
@@ -1890,9 +2058,10 @@ def main():
             save(st, args.dry_run)
             print("M16 awaiting first 09:20 IST 5m candle close; state saved without premature feed polling")
             return
-        if model.before(now, "12:35:00"):
+        if model.before(now, telemetry_window_close()):
             try:
-                st.setdefault("sector_snapshots", []).append(m16_sector.refresh(shared.now_ist()))
+                st.setdefault("sector_snapshots", []).append(
+                    record_telemetry(st, m16_sector.refresh(shared.now_ist())))
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:

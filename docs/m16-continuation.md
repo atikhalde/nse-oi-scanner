@@ -209,6 +209,173 @@ For this path, search the last up-to-24 completed session candles for the same d
 
 A final original label cannot be known before its candle closes: this path is a clearly labelled close-confirmed alert, not a retroactive running alert. Late/replay observations are audit-only. If an older tracked signal already produces the same symbol/side/BOS close alert, annotate that alert with the coincident original label rather than send another duplicate. Confirmed direct entries appear in both EOD reports.
 
+### First swing break (`direct_kind = SWING_BOS`)
+
+The reconstructed rally/pullback search above answers "did a *completed* pattern exist before this label?". When it finds nothing, the label is still often the **first break of its own swing**, and that is the bar M16 must alert — otherwise the seed waits for a retracement that a fast breakout never makes, arms on the next pullback and finally alerts on the *next* higher peak.
+
+`momentum_bos` (the fallback at the end of `direct_original_bos`) asks that question directly, on closed candles only:
+
+* Level = the extreme of the preceding 20 completed candles on the signal's day — **highest high for a BUY, lowest low for a SELL** — which is the line the chart draws.
+* The signal candle must **close beyond** that extreme, and the **previous** candle must not already be beyond it. A close that continues an earlier break is a continuation, not a first BOS.
+* EMA continuity is the same strict rule as every other entry (the entry close must hold EMA9/EMA10), the seed must still be inside the pre-11:00 window, and the candle must be observed inside the freshness budget (`M16_MAX_LAG`), so the alert can never be historical backfill.
+* `bos` is frozen to that extreme, `pullback` stays empty, and the alert reads `BOS <level> · first swing break, no pullback`. The EOD setup section says *"Pullback not required — the original label is the first break of the N-candle swing"*.
+
+Measured on 2026-11-30 (`analysis/m16_day_dump.py`, identical bars, old vs new model): 10 → 100 direct-BOS alerts and 42 → 23 close-only alerts; the five charts annotated "1st direct BOS missed" now alert on the level they draw — BDL 09:50 @ 1,101.05 (was 10:50 @ 1,113.95), HAL 10:20 @ 5,167.30 (was 11:20 @ 5,232.20), MAZDOCK 10:20 @ 1,906.80 (was 10:55 @ 1,924.00), MOTHERSON 10:40 @ 163.31 (was 11:00 @ 164.44), PARAS 09:45 @ 1,345.00 (was 10:15 @ 1,378.00).
+
+A stricter variant was tested and rejected: requiring a ≥0.15 % retracement behind the extreme, with a closed candle between it and the signal, cut fires from 100 to 75, dropped MOTHERSON (+5.70 % to the close) and THOMASCOOK, and made the median outcome worse (+0.35 % → +0.26 %). Tight consolidations break out of the previous candle's high, so no pullback may be demanded of a first break.
+
+## Whole-session telemetry (stocks and sectors, every 5 minutes)
+
+From the next session M16 records the whole tape, not just the setups: **every one of the
+locked 349 symbols and every one of the 30 sector boards, on every closed 5-minute candle
+from 09:15 to 15:15**, and delivers both as JSON with the EOD audit.
+
+`M16_TELEMETRY` (default `1`) turns it on. While it is on, the sector board keeps being
+refreshed through **15:20** (so the 15:10 candle that closes at the bell is
+included) instead of stopping at the 12:35 post-cutoff, because the board
+is the telemetry source as well as the alert context. The extra work is one board refresh
+per 5-minute candle after 12:30 (~85 provider requests, inside the same budget guard), and
+a failed late refresh is telemetry-only: entries have stopped by 12:30, so it can never
+block or delay an alert.
+
+**What is recorded per candle.** `m16_telemetry.record()` takes the board snapshot M16
+already computed and writes one JSON line to `telemetry_M16_<date>.jsonl`, so a crashed
+shift loses nothing and nothing has to be re-fetched. A candle is written once: the board
+is refreshed several times inside the same five minutes, so the recorder keeps the first
+line and only replaces it when a later board has *more* sectors - a retry that lost half
+the board can never overwrite the complete candle the file will be read from. Per stock: close, `chg_pct` vs the
+previous close, `mom15_pct`, `vol_part` (last ≤3 bars over the earlier-session mean),
+`range_pos` (0 at the session low, 1 at the high), `vwap_dist_pct`, the M6 composite
+`score_buy`/`score_sell` and `rank_buy`/`rank_sell` inside its sector with `of_buy`/
+`of_sell`, and its sector's `persist_bull`/`persist_bear` plus that sector's board rank.
+Scores are M6's own `rank_sector_stocks` composite (40 % sector-relative strength, 20 %
+momentum, 20 % volume, 20 % structure, within-sector percentiles), computed on the same
+board as the alerts - never a re-implementation.
+
+Per sector: `persist_bull`, `persist_bear`, `rank_bull`/`rank_bear` over the whole board,
+`slope_bull_15`/`slope_bear_15` (the score's change over the previous three boards),
+`breadth_bull`/`breadth_bear` (sectors above 70), `day_ret` and member/coverage counts.
+
+**EOD delivery.** `finish()` builds two files from the trail and sends them next to the TXT
+review and the PDF audit, each with its own retry ledger, so a failed JSON does not resend
+the documents that were already delivered:
+
+| file | contents |
+|---|---|
+| `telemetry_M16_<date>_stocks.json` | 349 symbols × 72 candles, one cell per candle |
+| `telemetry_M16_<date>_sectors.json` | 30 sectors × 72 candles, one cell per candle |
+| `telemetry_M16_<date>_movers.json` | the exchange's own four lists × 72 candles, and each symbol's stay on them |
+
+Both carry `schema`, `session` (candle labels), `fields`/`units` so a file read months later
+explains itself, `coverage` (cells recorded / expected), and an `audit` block with the day's
+alerts by kind, entry count, tracked setups and their phases, board snapshots and feed
+health. A missing trail does not block the EOD review; it is reported instead.
+
+The plain per-stock JSON (~10 MB for a full day) is delivered and kept as a workflow
+artifact; the repository keeps `telemetry_M16_<date>_stocks.json.gz`,
+`telemetry_M16_<date>_movers.json.gz` and the small `_sectors.json`. `python -c "import m16_telemetry"`-level replay of a past day is available
+via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the same schema
+from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
+offline - those fields are omitted rather than invented).
+
+## NSE movers: stamped on every alert, never a filter (yet)
+
+The exchange publishes the list the "Top Gainers / Losers" page reads:
+
+    live-analysis-variations?index=gainers   ->  FOSec (F&O securities), allSec (all securities)
+    live-analysis-variations?index=loosers
+
+Twenty published rows each, ordered by the exchange. `m16_movers` keeps both
+lists warm in a daemon thread (`M16_MOVERS_SECONDS`, default 300 s) with the
+same ladder the M9 gate used - a Chrome-fingerprinted `curl_cffi` session with a
+cookie prime, then plain requests - and never touches the alert path: the poll
+loop only reads the snapshot, and a fetch that fails leaves the last one in
+place.
+
+**What is stamped.** Every event carries `movers`: the stock's category (F&O for
+a name with an F&O contract, all securities otherwise), the list its side
+answers to (BUY → gainers, SELL → losers), its published rank and position
+count, the exchange's `perChange`, and the snapshot time. The alert prints one
+line under the sector context:
+
+    NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%
+    NSE movers: not on the F&O gainers top-3 at 10:45
+    NSE movers: unchecked (list 25 min old)
+
+**Freshness is the exchange's clock, not ours.** The age of a list is measured
+from its own `timestamp` field, so a fetch at 09:20 that returns the previous
+session's close snapshot is "unchecked", not "not on the list". Older than
+`M16_MOVERS_MAX_AGE` (default 900 s) is `stale`, no list at all is `unavailable`;
+both report `on_list: None`, never `false`.
+
+**Rows that lie.** Non-EQ rows (BE, BZ, trade-for-trade) are counted but never
+match a member, and a row whose `perChange` points against the list is dropped:
+on 30-Nov a 1:1 bonus put TECHM in the F&O *gainers* list at -47.6 %.
+
+**The lists are recorded every candle too.** The same snapshot goes into the candle
+trail, so the EOD `telemetry_M16_<date>_movers.json` holds the day as the exchange
+published it:
+
+- `lists.F&O.gainers["10:45"]` — the 20 rows in the exchange's own order, each with
+  `rank`, `ltp`, `prev_close`, `per_change`, `turnover`, `volume`;
+- `series.<SYMBOL>.lists["F&O.gainers"]` — that symbol's stay: `candles`, `first`,
+  `last`, `rank_first`/`rank_last`/`rank_best`/`rank_worst`,
+  `per_change_first`/`per_change_last`, and `spells` (how many separate times it
+  was on the list);
+- `coverage` — candles with a fresh list out of 72, cells and symbol count plus the
+  status tally, so an afternoon of NSE outages is visible rather than silent.
+
+Candles where no fresh list existed are counted in `coverage`, never invented.
+
+**Where it lands.** The alert line, section 9 of the TXT/PDF audit ("NSE movers
+at each alert", which also prints the counterfactual: *a strict top-20 gate would
+have passed k of n checked entries*), the per-alert ledger line, every stock cell
+of the EOD telemetry JSON (`nse_gain_rank`, `nse_gain_of`, `nse_lose_rank`,
+`nse_lose_of`), and the JSON `audit.movers` block (feed health, verdict counts,
+how many alerts were on the list).
+
+**Why it stamps instead of blocking.** Measured on the 123 entries of 30-Nov,
+with membership checked at each alert candle and my ranks reproducing the
+exchange's own F&O list 16/20 at the close:
+
+| rule | entries sent | median close, kept | median close, dropped |
+|---|---|---|---|
+| top-20 of category | 33 / 123 | -0.11 % (15 green) | +0.28 % (50 green) |
+| top-20 or \|move\| >= 2 % | 46 / 123 | -0.16 % | +0.29 % |
+| top-20, F&O only | 76 / 123 | +0.34 % | -0.03 % |
+
+A top-20 list keeps stocks that have already travelled and drops the ones that
+are just starting: it would have removed MOTHERSON +5.70 %, URBANCO +5.09 %,
+KARURVYSYA +5.01 %, SOBHA +3.96 %, HDFCAMC +3.78 %, SUNPHARMA +3.24 %,
+ALKEM +2.94 % and OIL +2.69 %, while keeping TORNTPHARM -4.66 % and
+COFORGE -4.75 % (both at the bottom of the losers list when they fired). The
+stamp plus the audit counterfactual gives the user the gate's verdict on every
+alert for a few sessions before any of it becomes binding.
+
+Probe the feed from anywhere with `python m16_movers.py MOTHERSON`.
+
+## Pre-session readiness
+
+The session is checked before it trades, in three places:
+
+- `2_bootstrap.yml` runs `m16_runner.py --readiness-check` at 08:45 IST, right after
+  the history refresh, and raises a warning annotation when `ready` is false. That is
+  the earliest notice of a stale history day, a missing basket member or a state that
+  cannot roll over.
+- `16_live_m16.yml` runs the same check on every start (read-only, never blocks the
+  shift) and uploads `m16_readiness.log` with the artifacts, so each run's log says
+  whether the session began clean.
+- `1_test.yml` adds it as a diagnostic step beside the unit tests.
+
+The check itself reports, as JSON: the calendar verdict for the target session, the
+prior session it expects history from, per-symbol history freshness (dormant names
+listed separately, extras reported but never blocking), sector baskets, the state
+rollover (today's date, `eod_done`, automatic starts used vs cap), the live workflow's
+own structure (checkout ref, concurrency, cron, gate window, shift budget, handoff
+guard) and whether the Telegram env is present. `ready` requires every one of those.
+`python m16_movers.py` answers the other pre-open question - can this runner reach
+NSE's lists at all.
+
 ## Timing / feed limitations
 
 Default watched-symbol poll cadence is one second (`M16_POLL_SECONDS`, minimum 1). Universe discovery is keyed to the five-minute candle that has actually closed, before 11:00, and it rotates: `M16_DISCOVERY_SLICES` (default 3) splits the sorted universe into fixed slices so each bucket fetches one slice and every symbol is revisited every 15 minutes — inside the delayed-alert window, so a late-found BOS still alerts while price is at the frozen level. Symbols never fetched wait for their slice instead of being pulled into the per-bucket retry budget; symbols that were attempted but are stale keep retrying every bucket. A bucket's discovery wave also stays queued while the sector board refresh is in flight (`M16_SECTOR_RUNWAY_SECONDS`, default 25 s cap), so the board gets the provider budget first instead of failing behind the wave; after the cap discovery proceeds regardless. Health reports one rotation window of slack for symbols outside the current slice and keeps the strict close-freshness rule for the slice that is due, so the rotation itself is never reported as a feed outage. Setting slices to 1 restores whole-universe buckets. Asynchronous fetches and separate active/discovery analysis workers prevent a whole-universe batch from holding up active setups. Late discovery bars are re-fetched within the initial freshness budget. Candle finality is evaluated against the request-start watermark, not the later processing clock: locally cached forming bars are never promoted to completed bars merely by waiting, and a request straddling the close needs a fresh post-close request before it can confirm that candle. This does not prove freshness of provider-side cached quotes.
@@ -239,10 +406,16 @@ The session refuses stale, outside-window and weekend starts. A continuous sessi
 
 - `m16_model.py`: causal setup state machine, cutoffs and event creation.
 - `m16_runner.py`: feed/indicator integration, independent session and outbox.
+- `m16_sector.py`: the persistence board, its dedicated worker, and the per-stock
+  block that feeds telemetry (never able to block an alert).
+- `m16_telemetry.py`: candle grid, the JSONL trail, and the three EOD reports
+  (stocks, sectors, NSE movers) plus an offline `replay`.
+- `m16_movers.py`: NSE top-gainers/losers lists - one stamped line per alert, the
+  per-candle capture in the trail, and a `python m16_movers.py` probe.
 - `state16.json`: daily seeds, cursors, phases, observations, outbox and diagnostics. Atomic writes; corrupt state fails closed. Date rollover starts a new ledger.
 - `activity_M16_YYYY-MM-DD.txt`: attachment-only full-day review. Existing TXT delivery is retained.
 - `audit_M16_YYYY-MM-DD.pdf`: detailed, paginated PDF audit with all saved data in an appendix, sent to both configured bots. TXT and PDF have independent per-bot delivery acknowledgements, so a failed PDF retry does not duplicate a successful TXT. Report-generation or delivery failure leaves EOD incomplete for retry; uncertain crash-sends remain available for manual review.
-- `.github/workflows/16_live_m16.yml`: isolated workflow/concurrency; saves only M16 state/reports. Modes: `session`, `once`, `dry-run`, `test-alert` (ping + labelled sample with both links), `app-link-probe` (Dhan app deep-link candidates), `feed-probe`, `sector-probe`, `readiness-check`.
+- `.github/workflows/16_live_m16.yml`: isolated workflow/concurrency; saves only M16 state/reports. Modes: `session`, `once`, `dry-run`, `test-alert` (ping + labelled sample with both links), `app-link-probe` (Dhan app deep-link candidates), `feed-probe`, `sector-probe`, `movers-probe`, `readiness-check`.
 - `dhan_ids.py` + `dhan_security_ids.csv`: Dhan instrument-master refresh for the extra/mapped names (self-validating; `live_runner.py --refresh-dhan-ids`), so every name has a pinned chart key and a Dhan candle fallback.
 
 ```sh
@@ -252,6 +425,8 @@ python m16_runner.py --test-alert
 python m16_runner.py --probe-app-links --dry-run
 python live_runner.py --refresh-dhan-ids
 python m16_runner.py --readiness-check
+python m16_movers.py                     # probe NSE's lists from this machine
+python m16_telemetry.py 2026-11-30 --replay --state state16.json --out /tmp/t
 python m16_runner.py --session
 python m16_runner.py --replay-date 2026-11-20 --symbols AXISBANK
 ```
@@ -430,11 +605,14 @@ completed current-session candles before/through that signal. Normal pullback
 and BOS must follow tracking; the authorized direct-original-BOS exception stays.
 Future context and preview labels remain excluded.
 
-The NSE top gainers/losers gate was removed at the user's request. Neither All
-Securities nor F&O rankings restrict normal M16 alerts; there is no NSE movers
-fetch dependency. Yahoo prices, freshness checks, timing windows and separate
-M16 Telegram destinations are unchanged. Older EOD comparison reports in results/
-are historical experiments only, not current filters.
+The NSE top gainers/losers *gate* stays removed at the user's request: neither
+All Securities nor F&O rankings restrict a normal M16 alert, and every alert is
+still delivered on its own signal. Since 26-Nov the lists are read again, but
+only to *stamp* alerts and telemetry (next section) - no alert is suppressed,
+and turning `M16_MOVERS=0` off removes even that fetch. Yahoo prices, freshness
+checks, timing windows and separate M16 Telegram destinations are unchanged.
+Older EOD comparison reports in results/ are historical experiments only, not
+current filters.
 
 Replay saved labels/EMA values (no Telegram, no P&L reconstruction):
 `python m16_backtest.py --audit activity_M16_2026-11-25.txt --output results/m16_backtest_normal_2026-11-25.json`

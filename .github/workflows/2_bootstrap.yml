@@ -139,3 +139,17 @@ jobs:
               print('::error::F&O history missing or stale: ' + ', '.join(bad_fno))
               sys.exit(1)
           PYV
+
+      - name: M16 next-session readiness report
+        continue-on-error: true
+        run: |
+          # 08:45 IST, ten minutes before the session workflow starts. Read-only:
+          # calendar, universe history freshness, sector baskets, state rollover and
+          # the live workflow's own structure. "ready": false here is the earliest
+          # warning that today's session would open degraded.
+          python -u m16_runner.py --readiness-check 2>&1 | tee m16_readiness.log
+          if grep -q '"ready": true' m16_readiness.log; then
+            echo "M16 readiness: ready for the next session"
+          else
+            echo "::warning title=M16 not ready::readiness-check reported ready=false; see m16_readiness.log in this run's log"
+          fi

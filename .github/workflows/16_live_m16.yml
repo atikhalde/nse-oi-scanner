@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "session / once / dry-run / bot self-test / app-link-probe / feed-probe / sector-probe / readiness-check"
+        description: "session / once / dry-run / bot self-test / app-link-probe / feed-probe / sector-probe / movers-probe / readiness-check"
         type: choice
         default: session
-        options: [session, once, dry-run, test-alert, app-link-probe, feed-probe, sector-probe, readiness-check]
+        options: [session, once, dry-run, test-alert, app-link-probe, feed-probe, sector-probe, movers-probe, readiness-check]
       manual_recovery:
         description: "Operator recovery override (bypasses automatic restart cap)"
         type: boolean
@@ -90,6 +90,17 @@ jobs:
       # 10 of the best (BAJAJ-AUTO +2.04%, ANGELONE, ABCAPITAL, GODFRYPHLP,
       # ETERNAL, GAIL, AXISBANK, BAJAJFINSV, LICI, SBIN).
       M16_SECTOR_MODE: "advisory"
+      # NSE movers: every alert is stamped with the stock's place on the exchange's
+      # own list (F&O securities for names with an F&O contract, all securities for
+      # the rest; gainers for BUY, losers for SELL) and the ranking travels into the
+      # telemetry cells and the EOD audit. Stamping only - nothing is suppressed.
+      # "0" stops the NSE fetches altogether.
+      M16_MOVERS: "1"
+      M16_MOVERS_SECONDS: "300"
+      # A list older than this (by the exchange's own timestamp) is "unchecked".
+      M16_MOVERS_MAX_AGE: "900"
+      # Whole-session stock + sector telemetry and the EOD JSON reports.
+      M16_TELEMETRY: "1"
       # One alert per symbol/side/candle: when a running alert was delivered,
       # its close confirmation is recorded (duplicate_suppressed) not re-sent.
       # Set "0" to keep both messages.
@@ -131,7 +142,7 @@ jobs:
           from pathlib import Path
           import m16_calendar as cal
           mode = os.environ.get("MODE", "session")
-          if mode in {"dry-run", "test-alert", "app-link-probe", "feed-probe", "sector-probe", "readiness-check"}:
+          if mode in {"dry-run", "test-alert", "app-link-probe", "feed-probe", "sector-probe", "movers-probe", "readiness-check"}:
               print("should_run=true")
               raise SystemExit(0)
           now = datetime.datetime.now(cal.IST)
@@ -180,7 +191,15 @@ jobs:
           # Regression fixtures must never overwrite the live checkout state.
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
-          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit
+          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers
+      - name: M16 pre-session readiness (diagnostic, never blocks the shift)
+        if: steps.market.outputs.should_run == 'true'
+        continue-on-error: true
+        run: |
+          # Read-only: calendar, universe history, sector baskets, state rollover,
+          # this workflow's structure. Printed on every start so the run log itself
+          # says whether the session began clean.
+          python -u m16_runner.py --readiness-check 2>&1 | tee m16_readiness.log || true
       - name: M16 dedicated session
         if: steps.market.outputs.should_run == 'true'
         env:
@@ -192,6 +211,7 @@ jobs:
             app-link-probe) python -u m16_runner.py --probe-app-links ;;
             feed-probe) python -u m16_runner.py --feed-probe ;;
             sector-probe) python -u m16_runner.py --sector-probe ;;
+            movers-probe) python -u m16_movers.py ;;
             dry-run) python -u m16_runner.py --once --dry-run ;;
             once) python -u m16_runner.py --once ;;
             *) python -u m16_runner.py --session --max-runtime-min 325 ;;
@@ -205,21 +225,24 @@ jobs:
             state16.json
             activity_M16_*.txt
             audit_M16_*.pdf
+            telemetry_M16_*
+            m16_readiness.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Preserve M16 state and review
-        if: always() && steps.market.outputs.should_run == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'readiness-check'
+        if: always() && steps.market.outputs.should_run == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
         run: |
           git config user.name paper-bot
           git config user.email paper-bot@users.noreply.github.com
-          for f in state16.json activity_M16_*.txt audit_M16_*.pdf; do
+          for f in state16.json activity_M16_*.txt audit_M16_*.pdf \
+                   telemetry_M16_*.json.gz telemetry_M16_*_sectors.json; do
             [ ! -e "$f" ] || git add -- "$f"
           done
           git diff --cached --quiet || git commit -m "m16cycle $(date -u +%F_%H%M)Z"
           bash workflow_safe_push.sh
 
       - name: Hand off supervised shift until EOD review completes
-        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'readiness-check'
+        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODE: ${{ inputs.mode || 'session' }}

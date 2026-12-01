@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import pandas as pd
+import m16_movers
 import m16_sector
 
 IST = "Asia/Kolkata"
@@ -217,6 +218,10 @@ def emit(st, setup, kind, bar_time, price, now, live):
                  bar=stamp(bar_time).isoformat(), observed=stamp(now).isoformat(), price=float(price),
                  bos=setup.get("bos"), pullback=setup.get("pullback"), seed=setup["signal_bar"],
                  signal=setup["signal"], rally=setup.get("rally_evidence", {}), live=bool(live),
+                 direct_kind=setup.get("direct_kind"),
+                 movers=m16_movers.verdict(setup["symbol"], setup["side"],
+                                           m16_movers.group_of(setup["symbol"]), at=now)
+                 if m16_movers.enabled() else None,
                  sector_gate=gate, sector_mode='advisory' if advisory() else 'gate')
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
@@ -268,6 +273,95 @@ def queued_or_delivered(item):
     if that first item never actually goes out, so nothing is lost.
     """
     return delivered(item) or (item or {}).get('status') in {'pending', 'dry_run'}
+
+
+SWING_LOOKBACK = 20      # candles scanned for the swing extreme the label broke
+SWING_MIN_BARS = 6       # never call a 4-candle range a swing
+
+
+def swing_level(prior, sign):
+    """The level the bar has to close beyond: prior window high (BUY) / low (SELL).
+
+    Just the extreme, on purpose. A stronger rule was measured on 2026-11-30 and
+    rejected: requiring a >=0.15% retracement behind the extreme, with a closed
+    candle between it and the signal, cut the first-BOS fires from 100 to 75 and
+    dropped MOTHERSON (10:40, BOS 163.31, +5.70% to the close) and THOMASCOOK -
+    both correct first breaks - while leaving the median outcome worse
+    (+0.35% -> +0.26%). Tight consolidations break out of the previous candle's
+    high, so "the level is the window extreme the close clears, and nothing has
+    closed beyond it earlier" is the definition that matches the charts.
+    """
+    if prior is None or len(prior) < SWING_MIN_BARS:
+        return None, None
+    column = "high" if sign > 0 else "low"
+    level = float(prior[column].max() if sign > 0 else prior[column].min())
+    at = int(prior[column].idxmax() if sign > 0 else prior[column].idxmin())
+    return level, at
+
+
+def momentum_bos(st, key, bar, context, now, max_lag=30):
+    """The original label closed beyond its own swing extreme: first BOS, no pullback.
+
+    `direct_original_bos` reconstructs a rally -> pullback -> arm pattern and only
+    then confirms at the label's candle. Fast breakouts rarely leave such a
+    pullback: the bar before the signal usually prints a new high, so no pullback
+    can exist after the peak and the search falls through. The engine then seeds a
+    NEW setup from the signal candle, arms on the next pullback and finally alerts
+    on a higher peak - the "1st direct BOS missed, 2nd BOS fired" pattern the user
+    flagged on 30-Nov: BDL 1,101.00 -> 1,113.95, HAL 5,170.22 -> 5,232.20,
+    MAZDOCK 1,906.90 -> 1,924.00, MOTHERSON 163.16 -> 164.44, PARAS 1,345.26 ->
+    1,378.00.
+
+    This path keeps the same causality (closed candles only, same candle cutoff,
+    same EMA rule) but asks the question the chart asks: did THIS candle close
+    beyond the prior swing extreme, freshly? `bos` becomes that extreme - the line
+    the chart draws - instead of a later peak.
+    """
+    original = st["setups"].get(key)
+    required = {"dt", "open", "high", "low", "close", "ema9", "ema10"}
+    if not original or original["phase"] != "rally" or not required.issubset(context.columns):
+        return False
+    t, now = stamp(bar["dt"]), stamp(now)
+    end = t + pd.Timedelta(minutes=5)
+    sign = 1 if original["side"] == "BUY" else -1
+    if end > now or not before(end, "11:00:00") or not ema_holds(bar, sign):
+        return False
+    ctx = context.copy()
+    ctx["dt"] = ctx["dt"].map(stamp)
+    ctx = ctx[(ctx["dt"] <= t) & (ctx["dt"].dt.strftime("%Y-%m-%d") == st["date"])]
+    ctx = ctx.sort_values("dt").drop_duplicates("dt").tail(SWING_LOOKBACK + 1).reset_index(drop=True)
+    if len(ctx) < SWING_MIN_BARS + 1 or stamp(ctx.iloc[-1]["dt"]) != t:
+        return False
+    prior = ctx.iloc[:-1]
+    level, extreme_at = swing_level(prior, sign)
+    if level is None:
+        return False
+    close, prev_close = float(bar["close"]), float(prior.iloc[-1]["close"])
+    if sign * (close - level) <= 0:
+        return False
+    if sign * (prev_close - level) > 0:
+        return False          # broken earlier: this is a continuation, not the first BOS
+    original.update(dict(
+        anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
+        peak=level, peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
+        bos=level, pullback=None, pullback_bar=None,
+        pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
+        phase="confirmed", direct_bos=True, direct_kind="SWING_BOS",
+        pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), last_checked_bar=t.isoformat(),
+        swing_bars=len(prior)))
+    # An older tracked seed may already have alerted this same BOS close: annotate
+    # that alert with this label instead of sending a second message for one break.
+    same = next((e for e in st["events"] if e["symbol"] == original["symbol"] and
+                 e["side"] == original["side"] and stamp(e["bar"]) == t and
+                 e.get("bos") == level and
+                 e["kind"] in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}), None)
+    if same is not None:
+        same.setdefault("coincident_original_signals", []).append(dict(setup=key, signal=original["signal"]))
+        original["direct_bos_event"] = same["id"]
+    else:
+        fresh = 0 <= (now - end).total_seconds() <= max_lag
+        emit(st, original, "DIRECT_BOS_CONFIRMED", t, close, now, fresh)
+    return True
 
 
 def direct_original_bos(st, key, bar, context, now, max_lag=30):
@@ -323,7 +417,9 @@ def direct_original_bos(st, key, bar, context, now, max_lag=30):
             fresh = 0 <= (now-end).total_seconds() <= max_lag
             emit(st, original, "DIRECT_BOS_CONFIRMED", t, float(bar["close"]), now, fresh)
         return True
-    return False
+    # No qualifying pullback existed inside the window: the label's own candle
+    # still broke the swing extreme, so the first BOS is alerted, not skipped.
+    return momentum_bos(st, key, bar, context, now, max_lag)
 
 
 def closed_bar(st, symbol, bar, now, max_lag=30):
