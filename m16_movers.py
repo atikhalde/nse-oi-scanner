@@ -110,10 +110,10 @@ def parse_side(payload, side=None, nse_ts=None):
     """One gainers/losers payload -> {"F&O": {...}, "ALL": {...}} with ranks.
 
     Rank is the position on the published list, so "#4 of 20" is what the page
-    shows. Non-EQ rows (BE, BZ, trade-for-trade) are listed but marked, and rows
-    whose change points the wrong way are dropped: a bonus or split leaves a
-    stale `perChange` on the exchange's own list (TECHM sat in the F&O *gainers*
-    list at -47.6 % after a 1:1 bonus on 30-Nov).
+    shows. `rows` keeps every published line; `ranks` only counts ordinary,
+    right-way rows: BE/BZ/trade-for-trade names are not tradable members here,
+    and a stale change on the wrong side is a corporate-action artifact (TECHM
+    sat in the F&O *gainers* list at -47.6 % after a 1:1 bonus on 30-Nov).
     """
     out = {}
     for name, key in (("F&O", "FOSec"), ("ALL", "allSec")):
@@ -127,6 +127,13 @@ def parse_side(payload, side=None, nse_ts=None):
                 change = float(row.get("perChange"))
             except (TypeError, ValueError):
                 change = None
+            # The published board is kept exactly as the exchange shows it, so the
+            # telemetry report can be read against the page months later. Only
+            # *membership* is restricted to ordinary, right-way rows.
+            listed.append(dict(symbol=symbol, rank=position, series=row.get("series"),
+                               ltp=_num(row.get("ltp")), prev_close=_num(row.get("prev_price")),
+                               per_change=change,
+                               turnover=row.get("turnover"), volume=row.get("trade_quantity")))
             if row.get("series") not in (None, "", "EQ"):
                 non_eq.append(symbol)
                 continue
@@ -139,10 +146,6 @@ def parse_side(payload, side=None, nse_ts=None):
             ranks[symbol] = position
             if change is not None:
                 changes[symbol] = change
-            listed.append(dict(symbol=symbol, rank=position, series=row.get("series"),
-                               ltp=_num(row.get("ltp")), prev_close=_num(row.get("prev_price")),
-                               per_change=change,
-                               turnover=row.get("turnover"), volume=row.get("trade_quantity")))
         out[name] = dict(ranks=ranks, changes=changes, count=len(set(entries)),
                          rows=listed, published=len(rows(payload, key)),
                          non_eq=non_eq, excluded=excluded,
@@ -251,7 +254,9 @@ def health(at=None):
                 age_seconds=None if age is None else round(age), as_of=snap["as_of"],
                 nse_ts=snap.get("nse_ts"), host=snap.get("host"),
                 lists={side: {name: {"count": v["count"], "published": v["published"],
-                                     "non_eq": len(v["non_eq"])}
+                                     "non_eq": len(v["non_eq"]),
+                                     "excluded": len(v["excluded"]),
+                                     "nse_ts": v.get("nse_ts")}
                               for name, v in cats.items()}
                        for side, cats in snap["lists"].items()},
                 max_age_seconds=max_age_seconds())

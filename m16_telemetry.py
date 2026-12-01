@@ -481,11 +481,6 @@ def main(argv):
     return 0
 
 
-if __name__ == "__main__":
-    import sys
-    sys.exit(main(sys.argv[1:]))
-
-
 def build_movers(day, records):
     """Turn the movers block of the candle trail into the third EOD report.
 
@@ -558,3 +553,8 @@ def build_movers(day, records):
                               candles_with_list=statuses.get("OK", 0),
                               pct=round(statuses.get("OK", 0) / len(candles) * 100, 1) if candles else 0.0,
                               cells=cells, symbols=len(series), list_status=statuses))
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

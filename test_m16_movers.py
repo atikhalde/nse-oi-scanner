@@ -55,6 +55,15 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parsed["ALL"]["non_eq"], ["PRAXIS-RE3"])
         self.assertEqual(parsed["ALL"]["published"], 2)
 
+    def test_the_published_board_keeps_rows_that_do_not_count_as_members(self):
+        parsed = M.parse_side(gainers([row("BOSCHLTD", 7.99), row("TECHM", -47.6),
+                                       row("LASA", 4.99, series="BE")]), "gainers")
+        self.assertEqual([r["symbol"] for r in parsed["F&O"]["rows"]],
+                         ["BOSCHLTD", "TECHM", "LASA"])
+        self.assertEqual([r["rank"] for r in parsed["F&O"]["rows"]], [1, 2, 3])
+        self.assertEqual(parsed["F&O"]["ranks"], {"BOSCHLTD": 1})   # membership
+        self.assertEqual(parsed["F&O"]["published"], 3)
+
     def test_wrong_way_change_is_a_corporate_action_artifact(self):
         # 30-Nov: TECHM sat in the F&O *gainers* list at -47.6% after a 1:1 bonus.
         parsed = M.parse_side(gainers([row("BOSCHLTD", 7.99), row("TECHM", -47.6)]), "gainers")

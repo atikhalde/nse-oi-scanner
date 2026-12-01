@@ -141,7 +141,7 @@ def telemetry_audit_block(st):
 
 
 def deliver_telemetry(st):
-    """Build and send the two EOD JSON reports; independent retry per file."""
+    """Build and send the three EOD JSON reports; independent retry per file."""
     import m16_telemetry
     records = m16_telemetry.load(telemetry_path(st["date"]))
     if not records:
