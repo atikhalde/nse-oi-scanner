@@ -329,6 +329,16 @@ Provenance is never blurred:
 status or exception) when it cannot reach NSE, and the same trace is in the EOD
 telemetry's `audit.movers.trace` — so "unchecked" now says *why*.
 
+**The morning answer.** `--readiness-check` (08:45 bootstrap, and again at session
+start) makes one bounded attempt at the exchange — two hosts, no retries, ≤ 12 s —
+and prints one line plus an `nse_movers` block in its JSON:
+
+    NSE movers reachable: https://www.nseindia.com (curl_cffi) (FOSec 20 rows, allSec 20 rows, exchange stamp 01-Dec-2026 11:28:05; own-bars fallback stays armed)
+    NSE movers unreachable: ... SSLError ... - alerts will say 'Movers (own bars)' and the alert path still works
+
+That is the "is it working today?" check, and it never gates readiness
+(`M16_READINESS_PROBE_MOVERS=0` skips it; the offline CI run sets it).
+
 **Freshness is the exchange's clock, not ours.** The age of a list is measured
 from its own `timestamp` field, so a fetch at 09:20 that returns the previous
 session's close snapshot is "unchecked", not "not on the list". Older than

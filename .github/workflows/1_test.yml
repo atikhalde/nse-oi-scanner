@@ -45,6 +45,10 @@ jobs:
       - name: M16 next-session readiness (diagnostic)
         working-directory: ${{ env.TEST_ROOT }}
         continue-on-error: true
+        env:
+          # The readiness check probes the exchange's movers API when it can; CI
+          # is offline for this and must stay deterministic.
+          M16_READINESS_PROBE_MOVERS: "0"
         run: python -u m16_runner.py --readiness-check | tee readiness.log || true
       - name: connectivity self test
         working-directory: ${{ env.TEST_ROOT }}

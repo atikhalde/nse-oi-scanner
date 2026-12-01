@@ -488,6 +488,55 @@ class FetchLadderTests(unittest.TestCase):
 FIXTURE = pathlib.Path(__file__).with_name("analysis") / "fixtures" / "nse_movers_2026-12-01.json"
 
 
+class ProbeTests(unittest.TestCase):
+    """The pre-session probe answers "can this machine reach NSE" in seconds."""
+
+    def setUp(self):
+        M._sessions.clear()
+        with M._lock:
+            del M._trace[:]
+        self.addCleanup(M._sessions.clear)
+
+    def test_a_serving_host_is_reported_with_its_rows_and_stamp(self):
+        class Served:
+            status_code = 200
+            def get(self, url, **_kw):
+                return self
+            def json(self):
+                return {"FOSec": {"data": [row("SWIGGY", 6.05)], "timestamp": "01-Dec-2026 11:28:05"},
+                        "allSec": {"data": [row("MTARTECH", 20.0)], "timestamp": "01-Dec-2026 11:28:05"}}
+        with patch.object(M, "_session_for", lambda transport, host, timeout=20: Served()):
+            result = M.probe()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["rows"], {"FOSec": 1, "allSec": 1})
+        self.assertEqual(result["nse_ts"], "01-Dec-2026 11:28:05")
+        self.assertIn("NSE movers reachable", M.describe_probe(result))
+
+    def test_a_refused_machine_says_so_and_points_at_the_fallback(self):
+        class Refused:
+            status_code = 200
+            def get(self, url, **_kw):
+                raise OSError("TLS closed")
+        with patch.object(M, "_session_for", lambda transport, host, timeout=20: Refused()):
+            result = M.probe()
+        self.assertFalse(result["ok"])
+        text = M.describe_probe(result)
+        self.assertIn("NSE movers unreachable", text)
+        self.assertIn("own bars", text)
+        self.assertIn("TLS closed", text)
+
+    def test_the_probe_is_bounded(self):
+        import time as _time
+        class Slow:
+            status_code = 200
+            def get(self, url, **_kw):
+                _time.sleep(0.05)
+                raise OSError("slow refusal")
+        with patch.object(M, "_session_for", lambda transport, host, timeout=20: Slow()):
+            started = _time.time()
+            M.probe(timeout=0.05, deadline=0.2)
+        self.assertLess(_time.time() - started, 5.0)
+
 class RealCaptureTests(unittest.TestCase):
     """A real NSE capture (2026-12-01, 11:28 gainers / 11:38 losers), end to end.
 

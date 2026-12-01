@@ -1821,8 +1821,14 @@ def previous_regular_session_day(target_day):
     return None
 
 
-def readiness_check(target_day=None):
-    """Read-only pre-session readiness verification; never mutates state or calls Telegram."""
+def readiness_check(target_day=None, probe_movers=None):
+    """Read-only pre-session readiness verification; never mutates state or calls Telegram.
+
+    `probe_movers` adds one bounded attempt at the exchange's movers API (a few
+    seconds, never a blocker): the answer decides whether tomorrow's alerts read
+    "NSE movers" or "Movers (own bars)", and printing it at 08:45 saves a manual
+    probe. `M16_READINESS_PROBE_MOVERS=0` skips it (offline test runs).
+    """
     import re
     import yaml
 
@@ -1911,6 +1917,17 @@ def readiness_check(target_day=None):
         workflow_issues.append("workflow file missing")
     workflow_ok = not workflow_issues
 
+    if probe_movers is None:
+        probe_movers = os.getenv("M16_READINESS_PROBE_MOVERS", "1") != "0"
+    movers_probe = None
+    if probe_movers:
+        try:
+            import m16_movers
+            movers_probe = m16_movers.probe()
+            print(m16_movers.describe_probe(movers_probe))
+        except Exception as exc:
+            movers_probe = dict(ok=False, error=f"{type(exc).__name__}: {exc}"[:120])
+
     ready = bool(
         calendar_ok
         and active_syms
@@ -1957,6 +1974,7 @@ def readiness_check(target_day=None):
             automatic_starts_cap=cap,
         ),
         workflow=dict(ok=workflow_ok, issues=workflow_issues),
+        nse_movers=movers_probe,
         environment=dict(
             primary_telegram_configured=bool(os.getenv("M16_BOT_TOKEN") and os.getenv("M16_CHAT_ID")),
             mirror_telegram_configured=bool(os.getenv("M16_BOT_TOKEN_2") and os.getenv("M16_CHAT_ID_2")),
