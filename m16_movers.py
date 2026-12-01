@@ -160,6 +160,7 @@ def candidate_lists(payload, depth=0):
 def _block(raw, side, nse_ts, derived_from=None):
     """One category -> ranks, changes, the published board and the member count."""
     entries, ranks, changes, non_eq, excluded, listed = [], {}, {}, [], [], []
+    non_eq_ranks = {}
     for position, row in enumerate(raw or [], 1):
         symbol = str(row.get("symbol") or "").strip().upper()
         if not symbol:
@@ -177,6 +178,7 @@ def _block(raw, side, nse_ts, derived_from=None):
                            turnover=row.get("turnover"), volume=row.get("trade_quantity")))
         if row.get("series") not in (None, "", "EQ"):
             non_eq.append(symbol)
+            non_eq_ranks[symbol] = position
             continue
         # A stale change on the wrong side is a corporate-action artifact.
         if change is not None and side in ("gainers", "losers"):
@@ -189,7 +191,8 @@ def _block(raw, side, nse_ts, derived_from=None):
             changes[symbol] = change
     out = dict(ranks=ranks, changes=changes, count=len(set(entries)),
                rows=listed, published=len(raw or []),
-               non_eq=non_eq, excluded=excluded, nse_ts=nse_ts)
+               non_eq=non_eq, non_eq_ranks=non_eq_ranks,
+               excluded=excluded, nse_ts=nse_ts)
     if derived_from:
         out["derived_from"] = derived_from
     return out
@@ -475,7 +478,7 @@ def derive(quotes, at=None, top_n=TOP_N):
             out[side] = dict(ranks={row["symbol"]: row["rank"] for row in listed},
                              changes={row["symbol"]: row["per_change"] for row in listed},
                              count=len(listed), rows=listed, published=len(listed),
-                             non_eq=[], excluded=[], nse_ts=None)
+                             non_eq=[], non_eq_ranks={}, excluded=[], nse_ts=None)
         return out
 
     everyone = sorted(changes)
@@ -666,10 +669,12 @@ def verdict(symbol, side, group, at=None):
             continue
         out.update(status="OK", source=snap.get("source"), as_of=snap.get("as_of"),
                    age_seconds=round(age), of=block_["count"],
+                   published=block_.get("published"),
                    rank=block_["ranks"].get(symbol),
                    per_change=block_["changes"].get(symbol),
                    nse_ts=block_.get("nse_ts") or snap.get("nse_ts"),
-                   non_eq=symbol in block_["non_eq"])
+                   non_eq=symbol in block_.get("non_eq", []),
+                   non_eq_rank=block_.get("non_eq_ranks", {}).get(symbol))
         out["on_list"] = symbol in block_["ranks"]
         return out
     if stale:
@@ -692,6 +697,11 @@ def line(value, at=None):
     if value.get("status") == "OK" and value.get("as_of"):
         when = f" at {stamp(value['as_of']).strftime('%H:%M')}"
     if value.get("status") == "OK":
+        if value.get("non_eq"):
+            where = (f"#{value['non_eq_rank']} of "
+                     f"{value.get('published') or value.get('of') or TOP_N}")
+            return (f"{lead}: {where} on the {label} {what} is a trade-for-trade row "
+                    f"(BE/BZ), not a member")
         if value.get("on_list"):
             change = value.get("per_change")
             change = f", day {float(change):+.2f}%" if change is not None else ""

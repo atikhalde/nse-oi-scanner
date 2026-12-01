@@ -1,6 +1,7 @@
 """NSE movers: what the alert, the telemetry and the audit say about the list."""
 import json
 import os
+import pathlib
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -482,6 +483,78 @@ class FetchLadderTests(unittest.TestCase):
         self.assertEqual(parsed["F&O"]["ranks"], {"BOSCHLTD": 1, "MOTHERSON": 2})  # renumbered
         self.assertEqual(parsed["F&O"]["derived_from"], "allSec")
         self.assertEqual(parsed["ALL"]["ranks"], {"BOSCHLTD": 1, "URBANCO": 2, "MOTHERSON": 3})
+
+
+FIXTURE = pathlib.Path(__file__).with_name("analysis") / "fixtures" / "nse_movers_2026-12-01.json"
+
+
+class RealCaptureTests(unittest.TestCase):
+    """A real NSE capture (2026-12-01, 11:28 gainers / 11:38 losers), end to end.
+
+    This is the feed the alert reads: the same payload, the same parser, the same
+    line the chat message carries.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        payload = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        cls.snap = M.parse({side: payload[side] for side in ("gainers", "losers")},
+                           at=ts("2026-12-01 11:40"))
+
+    def setUp(self):
+        M.set_snapshot(self.snap)
+        self.addCleanup(M.set_snapshot, None)
+
+    def test_the_exchange_timestamp_is_kept(self):
+        self.assertEqual(self.snap["nse_ts"], "01-Dec-2026 11:28:05")
+        self.assertEqual(self.snap["source"], "NSE")
+
+    def test_fno_gainers_are_the_published_order_and_changes(self):
+        block = self.snap["lists"]["gainers"]["F&O"]
+        self.assertEqual((block["count"], block["published"]), (20, 20))
+        self.assertEqual(block["ranks"]["SWIGGY"], 1)
+        self.assertEqual(block["ranks"]["POWERINDIA"], 20)
+        self.assertAlmostEqual(block["changes"]["SWIGGY"], 6.05, places=2)
+        # NSE orders by rupee change, not percent: NAVINFLUOR (+1.97) sits at 15
+        # and BSE (+1.96) at 16, so the published position is what we report.
+        self.assertEqual(block["rows"][14]["symbol"], "NAVINFLUOR")
+        self.assertEqual(block["rows"][15]["symbol"], "BSE")
+
+    def test_all_securities_losers_keep_the_board_but_drop_be_rows(self):
+        block = self.snap["lists"]["losers"]["ALL"]
+        self.assertEqual((block["count"], block["published"], len(block["non_eq"])), (14, 20, 6))
+        self.assertEqual(block["rows"][0]["symbol"], "SMLMAH-RE")
+        self.assertEqual(block["ranks"]["SUVIDHAA"], 2)      # position kept
+        self.assertNotIn("SMLMAH-RE", block["ranks"])        # not a member
+
+    def test_alert_lines_match_the_page(self):
+        self.assertEqual(M.line(M.verdict("SWIGGY", "BUY", "F&O", at=ts("2026-12-01 11:40"))),
+                         "NSE movers: #1 of 20 F&O gainers at 11:40, day +6.05%")
+        self.assertEqual(M.line(M.verdict("MOTHERSON", "SELL", "F&O", at=ts("2026-12-01 11:40"))),
+                         "NSE movers: #6 of 20 F&O losers at 11:40, day -3.37%")
+        self.assertEqual(M.line(M.verdict("BDL", "BUY", "F&O", at=ts("2026-12-01 11:40"))),
+                         "NSE movers: not on the F&O gainers top-20 at 11:40")
+
+    def test_a_trade_for_trade_row_says_why_it_is_not_a_member(self):
+        line = M.line(M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40")))
+        self.assertIn("#1 of 20", line)
+        self.assertIn("trade-for-trade", line)
+        self.assertNotIn("not on the", line)
+
+    def test_a_name_outside_the_scan_still_reads_on_the_all_securities_list(self):
+        line = M.line(M.verdict("MTARTECH", "BUY", "NON-F&O", at=ts("2026-12-01 11:40")))
+        self.assertEqual(line, "NSE movers: #1 of 20 all-securities gainers at 11:40, day +20.00%")
+
+    def test_staleness_runs_on_the_exchange_clock(self):
+        value = M.verdict("SWIGGY", "BUY", "F&O", at=ts("2026-12-01 12:00"))
+        self.assertEqual((value["status"], value["on_list"]), ("stale", None))
+        self.assertEqual(M.line(value), "NSE movers: unchecked (list 32 min old)")
+
+    def test_telemetry_cells_carry_the_exchange_rank_and_source(self):
+        self.assertEqual(M.ranks_for("SWIGGY", "F&O", at=ts("2026-12-01 11:40")),
+                         {"movers_gain_rank": 1, "movers_gain_of": 20, "movers_source": "NSE"})
+        self.assertEqual(M.ranks_for("MTARTECH", "NON-F&O", at=ts("2026-12-01 11:40")),
+                         {"movers_gain_rank": 1, "movers_gain_of": 20, "movers_source": "NSE"})
 
 
 if __name__ == "__main__":
