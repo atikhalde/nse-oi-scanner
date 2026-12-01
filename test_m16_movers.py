@@ -223,7 +223,7 @@ class AlertAndAuditTests(unittest.TestCase):
                          dict(transport="curl_cffi", host="https://www.nseindia.com",
                               url="/api/live-analysis-variations?index=gainers",
                               error="SSLError: TLS reset")])))
-        summary = "\n".join(dict(A.sections(state))["9. NSE movers at each alert"])
+        summary = "\n".join(dict(A.sections(state))["9. Movers at each alert (exchange list, else our own bars)"])
         self.assertIn("from the exchange: 0", summary)
         self.assertIn("from our own bars: 1 (1 on the list)", summary)
         self.assertIn("never reachable this session", summary)
@@ -239,7 +239,7 @@ class AlertAndAuditTests(unittest.TestCase):
                      outbox={event["id"]: dict(event=event, status="sent",
                                                deliveries={"chat": "sent"})})
         sections = dict(A.sections(state))
-        summary = "\n".join(sections["9. NSE movers at each alert"])
+        summary = "\n".join(sections["9. Movers at each alert (exchange list, else our own bars)"])
         self.assertIn("would have passed 1 of 1 entries checked against the exchange", summary)
         self.assertIn("MOTHERSON BUY #2 of 3 (F&O gainers, exchange)", summary)
         ledger = "\n".join(sections["10. Bot delivery and stale-send audit"])
@@ -247,7 +247,7 @@ class AlertAndAuditTests(unittest.TestCase):
 
     def test_audit_says_so_when_nothing_was_recorded(self):
         state = dict(date="2026-11-30", events=[], setups={}, outbox={}, diagnostics=[])
-        summary = "\n".join(dict(A.sections(state))["9. NSE movers at each alert"])
+        summary = "\n".join(dict(A.sections(state))["9. Movers at each alert (exchange list, else our own bars)"])
         self.assertIn("No movers verdicts recorded", summary)
 
     def test_telemetry_audit_block_carries_the_feed_health(self):
@@ -345,6 +345,26 @@ class OwnBarsFallbackTests(unittest.TestCase):
         M.set_snapshot(None)
         self.assertEqual(M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))["status"],
                          "unavailable")
+
+    def test_half_an_exchange_snapshot_is_filled_by_the_fallback_per_side(self):
+        # gainers arrived, losers did not (two separate NSE calls)
+        M.set_snapshot(dict(as_of=ts("2026-11-30 10:45").isoformat(), source="NSE", nse_ts=None,
+                            lists={"gainers": M.parse_side(gainers([row("BOSCHLTD", 7.99)]),
+                                                           "gainers")}))
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, COFORGE=-4.75), at=ts("2026-11-30 10:45")))
+        buy = M.verdict("BOSCHLTD", "BUY", "F&O", at=ts("2026-11-30 10:46"))
+        sell = M.verdict("COFORGE", "SELL", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((buy["status"], buy["source"]), ("OK", "NSE"))
+        self.assertEqual((sell["status"], sell["source"]), ("OK", "own-bars"))
+
+    def test_the_candle_block_never_mixes_sources(self):
+        M.set_snapshot(dict(as_of=ts("2026-11-30 10:45").isoformat(), source="NSE", nse_ts=None,
+                            lists={"gainers": M.parse_side(gainers([row("BOSCHLTD", 7.99)]),
+                                                           "gainers")}))
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, COFORGE=-4.75), at=ts("2026-11-30 10:45")))
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual((block["status"], block["source"]), ("OK", "own-bars"))
+        self.assertEqual([r["symbol"] for r in block["F&O"]["gainers"]], ["MOTHERSON"])
 
     def test_block_records_which_source_it_came_from(self):
         M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))

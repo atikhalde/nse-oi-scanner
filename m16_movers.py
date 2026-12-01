@@ -532,20 +532,46 @@ def _fresh(snap, at):
     return age is not None and age <= max_age_seconds()
 
 
+def _complete(snap):
+    """Both sides present. One side can fail on its own (NSE serves gainers and
+    losers from separate calls), and half a picture must not win."""
+    return all(side in ((snap or {}).get("lists") or {}) for side in ("gainers", "losers"))
+
+
 def active(at=None):
     """What a line should be read from: the exchange when fresh, else own bars.
 
     Freshness wins over provenance: a 20-minute-old exchange list is less useful
-    than a ranking built from the last candle, and both say which they are.
+    than a ranking built from the last candle, and both say which they are. A
+    half-fetched exchange snapshot (one side missing) loses to a complete
+    fallback rather than reporting "unavailable" for half the alerts.
     """
     at = stamp(at or now_ist())
     exchange = snapshot()
-    if _fresh(exchange, at):
-        return exchange
     derived = derived_snapshot() if derived_enabled() else None
-    if _fresh(derived, at):
+    if _fresh(exchange, at) and _complete(exchange):
+        return exchange
+    if _fresh(derived, at) and _complete(derived):
+        return derived
+    if exchange and _complete(exchange):
+        return exchange
+    if derived and _complete(derived):
         return derived
     return exchange or derived
+
+
+def _candidates():
+    """Snapshots to answer one side from, best first: exchange, then own bars.
+
+    A verdict is about one side, so the exchange is preferred even when only one
+    of its sides arrived; the fallback covers the missing side. Each line is
+    labelled with the source it actually used.
+    """
+    out = []
+    for candidate in (snapshot(), derived_snapshot() if derived_enabled() else None):
+        if candidate is not None and all(candidate is not item for item in out):
+            out.append(candidate)
+    return out
 
 
 def health(at=None):
@@ -616,6 +642,10 @@ def verdict(symbol, side, group, at=None):
     status: OK       — the list (exchange or own bars) is fresh, answer definitive
             stale    — a list exists but is older than M16_MOVERS_MAX_AGE
             unavailable — no list at all
+
+    The preferred snapshot is the active one, but a side can be missing from it
+    (NSE serves gainers and losers from separate calls), so the other snapshot is
+    consulted before answering "unavailable".
     """
     at = stamp(at or now_ist())
     symbol = str(symbol or "").strip().upper()
@@ -623,23 +653,30 @@ def verdict(symbol, side, group, at=None):
     cat = category(group)
     out = dict(status="unavailable", side=side, category=cat, list=want, source=None,
                on_list=None, rank=None, of=None, per_change=None, as_of=None, nse_ts=None)
-    snap = active(at)
-    if not snap or not want:
+    if not want:
         return out
-    out["as_of"], out["nse_ts"] = snap.get("as_of"), snap.get("nse_ts")
-    out["source"] = snap.get("source")
-    block_ = (snap.get("lists") or {}).get(want, {}).get(cat)
-    if not block_:
+    stale = None
+    for snap in _candidates():
+        block_ = (snap.get("lists") or {}).get(want, {}).get(cat)
+        if not block_:
+            continue
+        age = data_age(snap, block_, at)
+        if age is None or age > max_age_seconds():
+            stale = stale or (snap, block_, age)
+            continue
+        out.update(status="OK", source=snap.get("source"), as_of=snap.get("as_of"),
+                   age_seconds=round(age), of=block_["count"],
+                   rank=block_["ranks"].get(symbol),
+                   per_change=block_["changes"].get(symbol),
+                   nse_ts=block_.get("nse_ts") or snap.get("nse_ts"),
+                   non_eq=symbol in block_["non_eq"])
+        out["on_list"] = symbol in block_["ranks"]
         return out
-    age = data_age(snap, block_, at)
-    if age is None or age > max_age_seconds():
-        out.update(status="stale", age_seconds=None if age is None else round(age))
-        return out
-    out.update(status="OK", age_seconds=round(age), of=block_["count"],
-               rank=block_["ranks"].get(symbol), per_change=block_["changes"].get(symbol),
-               nse_ts=block_.get("nse_ts") or out["nse_ts"],
-               non_eq=symbol in block_["non_eq"])
-    out["on_list"] = symbol in block_["ranks"]
+    if stale:
+        snap, _block, age = stale
+        out.update(status="stale", source=snap.get("source"), as_of=snap.get("as_of"),
+                   nse_ts=snap.get("nse_ts"),
+                   age_seconds=None if age is None else round(age))
     return out
 
 

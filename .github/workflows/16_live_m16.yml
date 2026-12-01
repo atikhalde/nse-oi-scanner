@@ -217,7 +217,7 @@ jobs:
             app-link-probe) python -u m16_runner.py --probe-app-links ;;
             feed-probe) python -u m16_runner.py --feed-probe ;;
             sector-probe) python -u m16_runner.py --sector-probe ;;
-            movers-probe) python -u m16_movers.py ;;
+            movers-probe) python -u m16_movers.py || echo "::warning title=NSE movers::the exchange refused every route (trace above); the live session falls back to its own bars" ;;
             dry-run) python -u m16_runner.py --once --dry-run ;;
             once) python -u m16_runner.py --once ;;
             *) python -u m16_runner.py --session --max-runtime-min 325 ;;

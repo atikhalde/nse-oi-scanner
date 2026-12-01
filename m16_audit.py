@@ -10,7 +10,7 @@ import pandas as pd
 
 
 def movers_text(event):
-    """NSE movers verdict for one event, as the audit states it."""
+    """The movers verdict for one event, as the audit states it."""
     value = (event or {}).get('movers')
     if not value:
         return ''
@@ -44,10 +44,14 @@ def movers_summary(st):
              f"from our own bars: {len(own)} "
              f"({len([e for e in own if e['movers'].get('on_list')])} on the list) | "
              f"stale: {len(stale)} | unavailable: {len(missing)}",
-             f"Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
-             f"passed {len(passed)} of {len(entries_exch)} entries checked against the exchange's "
-             f"own lists and blocked {len(entries_exch) - len(passed)}"
-             + (f"; against our own bars it would have passed {len(passed_own)} of {len(entries)}."
+             ("Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
+              f"passed {len(passed)} of {len(entries_exch)} entries checked against the exchange's "
+              f"own lists and blocked {len(entries_exch) - len(passed)}"
+              if entries_exch else
+              "Counterfactual, nothing was suppressed: no entry was checked against the exchange's "
+              "own lists this session")
+             + (f"; against our own bars it would have passed {len(passed_own)} of "
+                f"{len(entries)} entries."
                 if own else "."),
              'Category follows the stock: F&O securities list for names with an F&O contract, '
              'all securities for the rest. BUY is checked against gainers, SELL against losers. '
@@ -166,7 +170,7 @@ def sections(st):
                      f"directional best {favorable:+.3f}%, worst {adverse:+.3f}%, last {change:+.3f}% | last recorded {later[-1]['dt']}")
     yield '8. Later price behavior - observations, NOT trade P&L', [
         'Exclude the event candle. No assumed entry execution, stop, target, fees or guaranteed tradable prices. Values can remain negative/positive throughout; they are raw extrema, not clipped MFE/MAE.'] + (paths or ['No events to evaluate.'])
-    yield '9. NSE movers at each alert', movers_summary(st)
+    yield '9. Movers at each alert (exchange list, else our own bars)', movers_summary(st)
     yield '10. Bot delivery and stale-send audit', alert_ledger(st)
     yield '11. Feed, engine and retention diagnostics', [pformat(d, width=110) for d in st.get('diagnostics', [])] or ['No diagnostics recorded; this alone does not prove uninterrupted data coverage.']
     coverage = []

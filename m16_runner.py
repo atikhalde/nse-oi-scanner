@@ -159,8 +159,9 @@ def deliver_telemetry(st):
     for payload, kind, caption in (
             (stocks, "stocks", f"M16 telemetry {st['date']} - 349 stocks, every 5 min (JSON)"),
             (sectors, "sectors", f"M16 telemetry {st['date']} - 30 sectors, every 5 min (JSON)"),
-            (movers, "movers", f"M16 telemetry {st['date']} - NSE F&O and all-securities "
-                               "gainers/losers, every 5 min (JSON)")):
+            (movers, "movers", f"M16 telemetry {st['date']} - F&O and all-securities "
+                               "gainers/losers, every 5 min (exchange list when reachable, "
+                               "else our own bars) (JSON)")):
         payload["audit"] = audit
         path = telemetry_path(st["date"]).with_name(f"telemetry_M16_{st['date']}_{kind}.json")
         try:
