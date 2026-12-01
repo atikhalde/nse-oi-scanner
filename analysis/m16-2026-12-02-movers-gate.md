@@ -78,3 +78,48 @@ Replay of the saved 1-Dec audit with no lists installed (an outage): every entry
 `pass_unchecked`, so the session behaves exactly as it did before the gate existed.
 That is the intended failure mode; `M16_MOVERS_GATE_UNAVAILABLE=block` is there for the
 day the user wants it strict.
+
+## Why the gate was toothless on the morning of 2026-12-02
+
+Two separate reasons, and only the first is about this branch.
+
+**1. The gate is not deployed.** PR #102 is still open; the live workflow runs `main`,
+which has the stamping but no gate. What the alerts showed was the stamping line —
+`Movers: unchecked (no NSE list and no own-bars reference yet)`.
+
+**2. The own-bars fallback has never worked in the live process.** This one is a real
+bug, and it would have made the gate *silently* pass everything even after it shipped:
+
+* `m16_sector.refresh()` runs in a `ProcessPoolExecutor` worker. Its `stock_block()`
+  called `m16_movers.note_quotes(...)` — which installs the ranking in that **worker's**
+  memory.
+* The alert path, the gate and the telemetry all read the list in the **parent**
+  process, whose `_derived` snapshot was therefore always `None`.
+* So with NSE refusing the runners (TLS reset), every alert read "no own-bars
+  reference yet" on a day the sector board itself was warm from 09:20 — 72/72
+  candles on 1-Dec — and `telemetry_M16_2026-12-01_movers.json` holds only the ten
+  afternoon candles where the exchange fetch happened to succeed.
+
+**The fix.** The board now hands its `(last, prev_close)` pairs back with the snapshot
+(`own_quotes`), and `m16_runner.install_own_movers()` installs them **in the parent**
+before the candle is recorded — popped out of the dict first, so the state and the
+telemetry JSONL never carry 349 extra pairs per candle. Verified end to end: a board
+result with prices now yields `source: own-bars` in the parent's telemetry block, and
+`decision()` answers `pass` / `block` without NSE.
+
+**And it says when it cannot judge.** If the gate is armed but there is still no usable
+list at 09:50, one line per session is printed and recorded in `diagnostics`:
+`M16 movers gate: still no usable gainers/losers list today …; entries pass unchecked
+under policy pass.` `m16_movers.health()` also carries
+`gate.enforceable` / `gate.own_bars_installed`, so `--readiness-check` and the EOD can be
+read at a glance.
+
+## How to verify it on the next session
+
+1. `python m16_runner.py --readiness-check` — the `nse_movers.gate` block shows
+   `mode: gate`, and after the first board refresh `own_bars_installed: true`.
+2. In the EOD: `Movers gate: mode gate | … N pass, M block — M entries suppressed and
+   never sent`, and each entry's line reads
+   `NSE movers: #7 of 20 F&O gainers …` or `Movers (own bars): #…`.
+3. If NSE is up, prefer it: `M16_MOVERS_GATE_SOURCE=exchange` refuses to satisfy the
+   gate from our own bars at all.

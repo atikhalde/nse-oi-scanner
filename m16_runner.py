@@ -70,6 +70,50 @@ def telemetry_window_close():
     return "15:20:00" if telemetry_enabled() else "12:35:00"
 
 
+def install_own_movers(snapshot):
+    """Rank our own gainers/losers in THIS process from the board's own prices.
+
+    The board refresh runs in a worker process, so the fallback it notes there is
+    lost to the parent - which is where the alert path and the gate read the list.
+    Every alert on 2026-12-01 therefore said "no own-bars reference yet" even
+    though the board had been warm since 09:20. The refresh now hands its
+    (last, prev_close) pairs back, and this installs them here; it returns how
+    many quotes were used so the caller can log it.
+    """
+    quotes = (snapshot or {}).pop("own_quotes", None)
+    if not quotes:
+        return 0
+    import m16_movers
+    try:
+        m16_movers.note_quotes(quotes, at=(snapshot or {}).get("close"))
+    except Exception:
+        return 0
+    return len(quotes)
+
+
+def movers_gate_notice(st, now):
+    """One line per session if the gate is armed but has no list to judge by.
+
+    Silence was the problem on 2026-12-01/02: every alert said "no own-bars
+    reference yet" and nothing said the gate was therefore passing everything.
+    """
+    import m16_movers
+    if st.get("movers_gate_notice") or not m16_movers.enabled() or m16_movers.gate_mode() == "off":
+        return None
+    if model.before(now, "09:50:00"):
+        return None
+    health = m16_movers.health(now)
+    if health["gate"]["enforceable"]:
+        return None
+    text = ("M16 movers gate: still no usable gainers/losers list today (no NSE list and no "
+            f"own-bars ranking); entries pass unchecked under policy {m16_movers.unavailable_policy()}.")
+    st["movers_gate_notice"] = dict(at=model.stamp(now).isoformat(), text=text)
+    st.setdefault("diagnostics", []).append(dict(at=model.stamp(now).isoformat(),
+                                                 reason="movers gate unchecked", detail=text))
+    print(text)
+    return text
+
+
 def record_telemetry(st, snapshot):
     """Append the candle to the JSONL trail, return the state-sized snapshot.
 
@@ -1500,7 +1544,9 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
                 try:
-                    snapshot = record_telemetry(st, sector_future.result())
+                    result = sector_future.result()
+                    st["own_movers_quotes"] = install_own_movers(result)
+                    snapshot = record_telemetry(st, result)
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
                         if len(snapshot.get("sectors", {})) >= len(boards[-1].get("sectors", {})):
@@ -1527,6 +1573,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                         del trail[:-20]
                     st["sector_health"] = dict(ok=False, active=True, reason=reason, at=now.isoformat())
                 sector_future = None
+            movers_gate_notice(st, now)
             first_close_ready = not model.before(now, "09:20:00")
             current_close = model.stamp(now).floor("5min")
             close_age = (model.stamp(now) - current_close).total_seconds()
@@ -2113,8 +2160,9 @@ def main():
             return
         if model.before(now, telemetry_window_close()):
             try:
-                st.setdefault("sector_snapshots", []).append(
-                    record_telemetry(st, m16_sector.refresh(shared.now_ist())))
+                result = m16_sector.refresh(shared.now_ist())
+                install_own_movers(result)
+                st.setdefault("sector_snapshots", []).append(record_telemetry(st, result))
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:

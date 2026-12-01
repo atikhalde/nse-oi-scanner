@@ -572,13 +572,110 @@ class BoardWiringTests(unittest.TestCase):
 
         bars = {"MOTHERSON": self.frames(), "BOSCHLTD": self.frames()}
         history = {"MOTHERSON": {"prev_close": 100.0}, "BOSCHLTD": {"prev_close": 110.0}}
-        stocks, _covered = SEC.stock_block(Stub, None, bars, history, seconds="2026-11-30 09:30")
+        stocks, _covered, quotes = SEC.stock_block(Stub, None, bars, history, seconds="2026-11-30 09:30")
         self.assertIn("MOTHERSON", stocks)
+        self.assertEqual(quotes, {"MOTHERSON": (106.08, 100.0), "BOSCHLTD": (106.08, 110.0)})
         snap = M.derived_snapshot()
         self.assertIsNotNone(snap)
         self.assertEqual(snap["source"], "own-bars")
         self.assertEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["symbol"], "MOTHERSON")
         self.assertAlmostEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["per_change"], 6.08, places=2)
+
+
+class OwnBarsReachTheParentProcessTests(unittest.TestCase):
+    """The fallback has to land where the alerts are made, not in a worker.
+
+    The board refresh runs in a worker process (ProcessPoolExecutor). Until
+    2026-12-02 it called note_quotes() there, so the parent - which stamps every
+    alert and decides the gate - never had an own-bars list at all. Every alert
+    read "Movers: unchecked (no NSE list and no own-bars reference yet)" on a day
+    the board itself was warm from 09:20.
+    """
+
+    def setUp(self):
+        M.set_snapshot(None)
+        M.set_derived(None)
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def snapshot_from_board(self):
+        """What m16_sector.refresh now returns: the sector block + its prices."""
+        return {"close": "2026-11-30T10:45:00+05:30", "sectors": {"AUTO": {}},
+                "own_quotes": {"MOTHERSON": (163.60, 152.80), "BOSCHLTD": (39000.0, 36000.0)}}
+
+    def test_the_board_hands_its_prices_to_this_process(self):
+        self.assertIsNone(M.derived_snapshot())
+        used = R.install_own_movers(self.snapshot_from_board())
+        self.assertEqual(used, 2)
+        snap = M.derived_snapshot()
+        self.assertIsNotNone(snap)
+        self.assertEqual(snap["source"], "own-bars")
+        self.assertEqual(M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))["status"], "OK")
+
+    def test_the_gate_can_then_be_enforced_without_nse(self):
+        R.install_own_movers(self.snapshot_from_board())
+        self.assertEqual(M.decision("MOTHERSON", "BUY", at=ts("2026-11-30 10:46"))["action"], "pass")
+        self.assertEqual(M.decision("BDL", "BUY", at=ts("2026-11-30 10:46"))["action"], "block")
+        health = M.health(at=ts("2026-11-30 10:46"))
+        self.assertTrue(health["gate"]["enforceable"])
+        self.assertTrue(health["gate"]["own_bars_installed"])
+        self.assertEqual(health["own_bars"]["symbols"], 2)
+
+    def test_the_candle_trail_records_the_own_bars_lists(self):
+        R.install_own_movers(self.snapshot_from_board())
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual((block["status"], block["source"]), ("OK", "own-bars"))
+        self.assertEqual(block["F&O"]["gainers"][0]["symbol"], "BOSCHLTD")
+
+    def test_the_quotes_never_go_into_the_stored_snapshot(self):
+        snapshot = self.snapshot_from_board()
+        R.install_own_movers(snapshot)
+        self.assertNotIn("own_quotes", snapshot)     # popped, so state/telemetry stay small
+
+    def test_a_board_without_prices_is_harmless(self):
+        self.assertEqual(R.install_own_movers({"close": "2026-11-30T10:45:00+05:30"}), 0)
+        self.assertIsNone(M.derived_snapshot())
+        self.assertEqual(M.decision("MOTHERSON", "BUY", at=ts("2026-11-30 10:46"))["action"],
+                         "pass_unchecked")
+
+
+class GateVisibilityTests(unittest.TestCase):
+    """If the gate cannot judge, the session must say so once - not stay silent."""
+
+    def setUp(self):
+        M.set_snapshot(None)
+        M.set_derived(None)
+        self.addCleanup(M.set_snapshot, None)
+        self.addCleanup(M.set_derived, None)
+        env = patch.dict(os.environ, {"M16_MOVERS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def at(self, text):
+        import pandas as pd
+        return pd.Timestamp(f"2026-11-30 {text}", tz=M.IST)
+
+    def test_no_list_by_0950_raises_exactly_one_notice(self):
+        st = dict(diagnostics=[], date="2026-11-30")
+        first = R.movers_gate_notice(st, self.at("09:50:00"))
+        self.assertIn("pass unchecked", first)
+        self.assertIsNone(R.movers_gate_notice(st, self.at("10:30:00")))   # once per session
+        self.assertEqual([d["reason"] for d in st["diagnostics"]], ["movers gate unchecked"])
+
+    def test_nothing_is_said_before_0950_or_when_the_gate_is_off(self):
+        st = dict(diagnostics=[], date="2026-11-30")
+        self.assertIsNone(R.movers_gate_notice(st, self.at("09:30:00")))
+        with patch.dict(os.environ, {"M16_MOVERS_GATE": "off"}):
+            self.assertIsNone(R.movers_gate_notice(st, self.at("10:00:00")))
+
+    def test_a_working_list_keeps_it_quiet(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99), at=ts("2026-11-30 09:45")))
+        st = dict(diagnostics=[], date="2026-11-30")
+        self.assertIsNone(R.movers_gate_notice(st, self.at("09:50:00")))
+        self.assertEqual(st["diagnostics"], [])
 
 
 class FetchLadderTests(unittest.TestCase):

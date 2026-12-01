@@ -669,7 +669,15 @@ def health(at=None):
                               symbols=(derived or {}).get("quotes"),
                               fresh=_fresh(derived, at)),
                 trace=fetch_trace(4),
-                max_age_seconds=max_age_seconds())
+                max_age_seconds=max_age_seconds(),
+                # What the gate would do right now, and whether the own-bars
+                # ranking exists in THIS process (a worker-process snapshot does
+                # not count: every alert on 2026-12-01 said "unchecked" for that
+                # reason until the board handed its prices back).
+                gate=dict(mode=gate_mode() if enabled() else "off",
+                          unavailable=unavailable_policy(), source=source_policy(),
+                          enforceable=bool(_fresh(exchange, at) or _fresh(derived, at)),
+                          own_bars_installed=derived is not None))
 
 
 # ---------------------------------------------------------------- telemetry block

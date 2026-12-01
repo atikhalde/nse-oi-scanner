@@ -201,13 +201,17 @@ def refresh(now, shared_bars=None):
     for sec, value in day_return.items():
         if value is not None and isinstance(value, (int, float)) and math.isfinite(float(value)):
             sectors[sec]['day_ret'] = round(float(value), 4)
-    stocks, coverage = stock_block(S, board, safe_bars, history, seconds=close)
+    stocks, coverage, own_quotes = stock_block(S, board, safe_bars, history, seconds=close)
     return dict(close=close.isoformat(), observed=pd.Timestamp.now(tz='Asia/Kolkata').isoformat(),
                 sectors=sectors, stocks=stocks, coverage=coverage,
                 meta=meta, complete=not missing_sectors,
                 missing_sectors=missing_sectors, missing_members=missing_members,
                 dormant_members=sorted(dormant),
-                rank_policy='known_rank + missing_sector_count <= 3')
+                rank_policy='known_rank + missing_sector_count <= 3',
+                # The last price and previous close of every member, so the parent
+                # process can rank its own gainers/losers: this refresh runs in a
+                # worker process, and a snapshot noted here never reaches it.
+                own_quotes=own_quotes)
 
 
 def stock_block(S, board, safe_bars, history, seconds=None):
@@ -261,4 +265,4 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             covered[sec]['covered'] += 1
     if own_quotes:
         m16_movers.note_quotes(own_quotes, at=close_ts)
-    return stocks, covered
+    return stocks, covered, own_quotes

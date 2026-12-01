@@ -416,6 +416,18 @@ Provenance is never blurred:
   exchange one (freshness wins over provenance, and the label says which);
 - `M16_MOVERS_DERIVED=0` removes the fallback and returns to exchange-only.
 
+**The fallback is ranked in the parent process, not the worker.** The board refresh
+runs in a `ProcessPoolExecutor` worker; until 2026-12-02 it called
+`m16_movers.note_quotes()` there, so the ranking lived in the worker's memory and the
+parent — which stamps the alerts and decides the gate — never had one. Every alert on
+1-Dec read "no own-bars reference yet" while the board was warm from 09:20. The refresh
+now returns its `(last, prev_close)` pairs as `own_quotes` and
+`m16_runner.install_own_movers()` installs them in the parent before the candle is
+recorded (popped first, so state and telemetry stay small). If the gate is armed and
+still has no usable list at 09:50, one line per session says so and is written to
+`diagnostics`; `m16_movers.health()["gate"]` reports `enforceable` and
+`own_bars_installed` for the readiness check and the audit.
+
 `python m16_movers.py` prints every route it tried (`transport`, `host`, `url`,
 status or exception) when it cannot reach NSE, and the same trace is in the EOD
 telemetry's `audit.movers.trace` — so "unchecked" now says *why*.
