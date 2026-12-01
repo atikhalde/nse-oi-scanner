@@ -762,9 +762,17 @@ class ExtraUniverseTests(unittest.TestCase):
         self.assertGreaterEqual(len(sectors), 25)
 
     def test_every_extra_name_clears_the_intraday_floors(self):
-        """Price, liquidity, range (2.5%) and history: the four membership tests."""
+        """Price, liquidity, range (2.5%) and history: the four membership tests.
+
+        Measured to the freeze date. The floors are rolling 20-session means, so by
+        2026-12-01 six names sat 0.01-0.08pp under the range floor purely because
+        the window rolled onto a narrow session - a prune decision for the morning
+        drift report, not a reason to fail the live workflow's regressions (whose
+        failure skips the EOD handoff). See analysis/m16_verify_universe.py.
+        """
         import statistics as st
         from collections import defaultdict
+        lock_date = '2026-11-30'
         bad = []
         for sym, _ in R.extra_universe():
             path = R.ROOT / 'data' / 'history' / f'{sym}.csv'
@@ -774,6 +782,8 @@ class ExtraUniverseTests(unittest.TestCase):
             high, low, close, vol = defaultdict(float), defaultdict(lambda: float('inf')), {}, defaultdict(float)
             for row in csv.DictReader(path.open()):
                 day = row['dt'][:10]
+                if day > lock_date:
+                    continue
                 high[day] = max(high[day], float(row['high']))
                 low[day] = min(low[day], float(row['low']))
                 close[day] = float(row['close'])
@@ -844,12 +854,19 @@ class LockedUniverseTests(unittest.TestCase):
         self.assertEqual(len(self.V.sector_map()), 349)
 
     def test_the_verifier_reports_no_drift(self):
-        problems, facts = self.V.check()
+        problems, facts = self.V.check(self.V.LOCK_DATE)
         self.assertEqual(problems, [])
         self.assertEqual((facts['fno'], facts['extras'], facts['total']), (210, 139, 349))
 
+    def test_the_live_verifier_only_ever_reports_floor_drift(self):
+        """Live floors may drift under a frozen list; structure never may."""
+        problems, facts = self.V.check()
+        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (210, 139, 349))
+        unexpected = [p for p in problems if not p.startswith('extras that no longer clear the floors:')]
+        self.assertEqual(unexpected, [])
+
     def test_the_locked_universe_covers_31_sectors(self):
-        self.assertEqual(self.V.check()[1]['extra_sectors'], 31)
+        self.assertEqual(self.V.check(self.V.LOCK_DATE)[1]['extra_sectors'], 31)
 
     def test_the_verifier_catches_a_wrong_lock(self):
         with patch.object(self.V, 'LOCKED_EXTRAS', 140):
@@ -869,7 +886,7 @@ class LockedUniverseTests(unittest.TestCase):
 
     def test_the_verifier_exits_zero_on_the_locked_universe(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(self.V.main([]), 0)
+            self.assertEqual(self.V.main(['--as-of', self.V.LOCK_DATE]), 0)
         self.assertIn('exactly the locked 349', out.getvalue())
 
 

@@ -52,7 +52,14 @@ def rows_of(path):
     return out
 
 
-def stats(symbol):
+def stats(symbol, until=None):
+    """20-session means for one symbol; `until` freezes the window at a past day.
+
+    The floors are rolling means, so they move under a frozen list every session.
+    `until="YYYY-MM-DD"` reproduces the measurement taken when the universe was
+    frozen (used by the verifier's lock-date mode and by the test suite), while the
+    default measures the live window for the prune decision.
+    """
     path = os.path.join(HIST, symbol + ".csv")
     if not os.path.exists(path):
         return None
@@ -60,6 +67,8 @@ def stats(symbol):
     with open(path) as fh:
         for row in csv.DictReader(fh):
             day = row["dt"][:10]
+            if until and day > until:
+                continue
             high[day] = max(high[day], float(row["high"]))
             low[day] = min(low[day], float(row["low"]))
             close[day] = float(row["close"])
@@ -75,10 +84,10 @@ def stats(symbol):
                 range_pct=st.mean(ranges), sessions=len(days))
 
 
-def why_not(symbol, min_turnover=None, min_range=None):
+def why_not(symbol, min_turnover=None, min_range=None, until=None):
     min_turnover = MIN_TURNOVER_CR if min_turnover is None else min_turnover
     min_range = MIN_RANGE_PCT if min_range is None else min_range
-    s = stats(symbol)
+    s = stats(symbol, until)
     if s is None:
         return "no history"
     if s["turnover"] < min_turnover:
@@ -97,16 +106,28 @@ def flag(argv, name, default):
     return default
 
 
+def text(argv, name, default=None):
+    for i, arg in enumerate(argv):
+        if arg == name and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith(name + "="):
+            return arg.split("=", 1)[1]
+    return default
+
+
 def main(argv):
     apply = "--apply" in argv
     min_turnover = flag(argv, "--min-turnover", MIN_TURNOVER_CR)
     min_range = flag(argv, "--min-range", MIN_RANGE_PCT)
+    as_of = text(argv, "--as-of")
     extras = rows_of(EXTRA)
-    cuts = [(r[0], r[1] if len(r) > 1 else "", why_not(r[0], min_turnover, min_range)) for r in extras]
+    cuts = [(r[0], r[1] if len(r) > 1 else "", why_not(r[0], min_turnover, min_range, as_of))
+            for r in extras]
     cuts = [c for c in cuts if c[2]]
 
-    fno_fail = [s for s, *_ in rows_of(FNO) if why_not(s, min_turnover, min_range)]
-    print(f"floors: Rs {min_turnover:g}cr/day turnover, {min_range:g}% day range")
+    fno_fail = [s for s, *_ in rows_of(FNO) if why_not(s, min_turnover, min_range, as_of)]
+    print(f"floors: Rs {min_turnover:g}cr/day turnover, {min_range:g}% day range"
+          + (f", measured to {as_of}" if as_of else ""))
     print(f"extra universe: {len(extras)} names, {len(cuts)} not intraday friendly")
     print(f"F&O universe: {len(rows_of(FNO))} names, {len(fno_fail)} fail the same test "
           "(left alone - F&O membership is the contract)" + (f": {', '.join(fno_fail[:12])}"

@@ -140,6 +140,17 @@ jobs:
               sys.exit(1)
           PYV
 
+      - name: Report universe drift (never blocks the refresh)
+        continue-on-error: true
+        run: |
+          # The floors are rolling 20-session means, so they move under a frozen list
+          # every day: on 2026-12-01 six extras sat 0.01-0.08pp under the 2.5% range
+          # floor only because the window rolled onto a narrow session. That is a
+          # prune decision to review, never a reason to stop the morning - and the
+          # live workflow's regressions must not fail on it, because a failed
+          # regression step skips the EOD handoff.
+          python -u analysis/m16_verify_universe.py || echo "::warning title=Universe drift::the extras no longer clear the floors; review the names above with analysis/m16_prune_intraday.py"
+
       - name: M16 next-session readiness report
         continue-on-error: true
         run: |
