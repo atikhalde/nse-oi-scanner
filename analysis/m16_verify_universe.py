@@ -43,11 +43,12 @@ from m16_prune_intraday import (  # noqa: E402
 _STATS = {}
 
 
-def cached_stats(symbol):
+def cached_stats(symbol, as_of=None):
     """stats() memoised - the verifier walks the same 349 symbols three times."""
-    if symbol not in _STATS:
-        _STATS[symbol] = stats(symbol)
-    return _STATS[symbol]
+    key = (symbol, as_of)
+    if key not in _STATS:
+        _STATS[key] = stats(symbol, as_of)
+    return _STATS[key]
 
 
 LOCKED_FNO = 210
@@ -55,6 +56,15 @@ LOCKED_EXTRAS = 139
 LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 349
 MIN_PRICE = 100.0
 SYMBOL_RE = re.compile(r"[A-Z0-9&-]{2,20}")
+
+# The session whose close decided the freeze. The floors are rolling 20-session
+# means, so they move under a fixed list every day: measured live on 2026-12-01,
+# six extras had slipped 0.01-0.08pp under the 2.5% range floor because the window
+# rolled onto a narrow session, not because the names changed. `as_of=LOCK_DATE`
+# answers "was this list chosen correctly, and are the files still that list"; the
+# live mode (the default) is the prune signal, printed every morning by the
+# bootstrap and failed loudly by workflow 1.
+LOCK_DATE = "2026-11-30"
 
 
 def extra_rows():
@@ -75,8 +85,12 @@ def sector_map():
         return [(r["symbol"].strip(), r["sector"].strip()) for r in csv.DictReader(fh)]
 
 
-def check():
-    """Return (problems, facts). `problems` empty means the universe is locked."""
+def check(as_of=None):
+    """Return (problems, facts). `problems` empty means the universe is locked.
+
+    `as_of` freezes the floor measurement at a past session (LOCK_DATE reproduces
+    the freeze decision); the default measures the live window.
+    """
     problems = []
     extras = extra_rows()
     fno = fno_symbols()
@@ -122,16 +136,16 @@ def check():
         problems.append(f"F&O names missing from the sector map: {', '.join(fno_missing)}")
 
     # 4. the four floors, on the extras only (F&O membership is the contract)
-    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT)) for s in extra_names]
+    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT, as_of)) for s in extra_names]
     fails = [(s, why) for s, why in fails if why]
     if fails:
         problems.append("extras that no longer clear the floors: "
                         + ", ".join(f"{s} ({why})" for s, why in fails))
 
-    rng = [(s, cached_stats(s)["range_pct"]) for s in extra_names if cached_stats(s)]
-    turn = [(s, cached_stats(s)["turnover"]) for s in extra_names if cached_stats(s)]
+    rng = [(s, cached_stats(s, as_of)["range_pct"]) for s in extra_names if cached_stats(s, as_of)]
+    turn = [(s, cached_stats(s, as_of)["turnover"]) for s in extra_names if cached_stats(s, as_of)]
     fno_quiet = [s for s in fno if s not in set(extra_names)]
-    fno_rng = [(s, cached_stats(s)["range_pct"]) for s in fno_quiet if cached_stats(s)]
+    fno_rng = [(s, cached_stats(s, as_of)["range_pct"]) for s in fno_quiet if cached_stats(s, as_of)]
     facts = {
         "fno": len(fno),
         "extras": len(extras),
@@ -142,16 +156,23 @@ def check():
         "thinnest_extra": min(turn, key=lambda x: x[1]) if turn else None,
         "fno_below_range": sum(1 for _, v in fno_rng if v < MIN_RANGE_PCT),
         "fno_under_100": sum(1 for s in fno_quiet
-                             if cached_stats(s) and cached_stats(s)["close"] < MIN_PRICE),
+                             if cached_stats(s, as_of) and cached_stats(s, as_of)["close"] < MIN_PRICE),
     }
     return problems, facts
 
 
 def main(argv):
     quiet = "--quiet" in argv
-    problems, facts = check()
+    as_of = None
+    for i, arg in enumerate(argv):
+        if arg == "--as-of" and i + 1 < len(argv):
+            as_of = argv[i + 1]
+        elif arg.startswith("--as-of="):
+            as_of = arg.split("=", 1)[1]
+    problems, facts = check(as_of)
     if not quiet:
-        print(f"locked universe: {LOCKED_TOTAL} = {LOCKED_FNO} F&O + {LOCKED_EXTRAS} extras")
+        print(f"locked universe: {LOCKED_TOTAL} = {LOCKED_FNO} F&O + {LOCKED_EXTRAS} extras"
+              + (f" (floors measured to {as_of})" if as_of else ""))
         print(f"on disk        : {facts['total']} = {facts['fno']} F&O + {facts['extras']} extras, "
               f"{facts['sectors']} sector labels")
         if facts["quietest_extra"]:

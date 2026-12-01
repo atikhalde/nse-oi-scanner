@@ -68,6 +68,22 @@ is not the price the alert quotes, and a 1% target needs a name that travels 2.5
 a session before the entry noise. Re-check with `analysis/m16_prune_intraday.py` (dry
 run, then `--apply`) and `analysis/m16_volume_report.py` for the table behind each cut.
 
+**The floors are rolling means, so they drift under a frozen list.** Two of them
+(rs 10cr turnover, 2.5% day range) are means over the last 20 sessions, and the
+window rolls once a day. On 2026-12-01 — one session after the freeze — six extras
+measured 2.42-2.49% because the window had rolled onto a narrow session, not because
+the names had changed: JBMA, DEEPAKNTR, CHAMBLFERT, HAPPSTMNDS, ABBOTINDIA,
+AJANTPHARM. The membership decision is therefore taken **as of the freeze date**
+(`LOCK_DATE` in `analysis/m16_verify_universe.py`, `--as-of` on both tools): it
+answers "was this list chosen correctly, and are the files still that list". The
+live measurement is separate and is a **prune signal, not a session gate** — the
+daily bootstrap prints it with a warning, workflow 1 fails loudly on it, and a name
+is dropped only when repeated mornings put it clearly under a floor. Nothing in the
+live path may hinge on it: until 2026-12-01 the unit test behind it ran inside
+workflow 16's regression step, and a failing regression step skips the EOD handoff,
+so a 0.01pp wobble in a 20-session mean could have cost the day's audit and
+telemetry documents.
+
 **Alert latency.** A tracked setup is re-read once per candle, 2 s after the close
 (`candle_sweep`, one request per setup per candle). Before this, a symbol only got
 fresh bars when its 1-in-3 discovery slice came round, so a CLOSE_CONFIRMED or
