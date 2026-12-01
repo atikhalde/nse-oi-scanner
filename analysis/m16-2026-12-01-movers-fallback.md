@@ -104,3 +104,48 @@ session (already running) is unaffected** — it started before this fix; the
   trace and turns red only into a `::warning::`, so a refused runner is information
   rather than a failed workflow.
 * **The EOD caption** no longer calls the third report "NSE" when it may be own bars.
+
+## Does the feed work *in the alert*? (checked against a real capture)
+
+`analysis/fixtures/nse_movers_2026-12-01.json` is a trimmed capture of the exchange's
+payload (FOSec + allSec, both sides: gainers at 11:28:05, losers at 11:38:51). Fed
+through `parse()` → `verdict()` → `alert_text()`, the alert path reproduces the page
+exactly:
+
+```
+SWIGGY      BUY  F&O  ->  NSE movers: #1 of 20 F&O gainers at 11:40, day +6.05%
+POWERINDIA  BUY  F&O  ->  NSE movers: #20 of 20 F&O gainers at 11:40, day +1.75%
+BDL         BUY  F&O  ->  NSE movers: not on the F&O gainers top-20 at 11:40
+MOTHERSON   SELL F&O  ->  NSE movers: #6 of 20 F&O losers at 11:40, day -3.37%
+TECHM       SELL F&O  ->  NSE movers: #4 of 20 F&O losers at 11:40, day -3.63%
+MTARTECH    BUY  ALL  ->  NSE movers: #1 of 20 all-securities gainers at 11:40, day +20.00%
+SMLMAH-RE   SELL ALL  ->  NSE movers: #1 of 20 on the all-securities losers is a
+                          trade-for-trade row (BE/BZ), not a member
+```
+
+and one rendered chat message:
+
+```
+M16 · ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED
+SWIGGY · BUY @ 189.34
+BOS 188.39 · pullback None · BUY ema9>ema10 (seed 10:05) · tier B
+Entry +0.50% beyond BOS · EXTENDED — a retest of BOS is the better entry
+Sector NEWAGE 68.40 · rank 6
+NSE movers: #1 of 20 F&O gainers at 11:40, day +6.05%
+```
+
+The parser details the capture settled:
+
+* the all-securities losers board is 20 rows but only **14 members** — six BE rows
+  (SMLMAH-RE, GTECJAINX, NIRAJISPAT, VERANDA, VIJIFIN, BALAXI) stay on the board with
+  their published position and are reported as trade-for-trade, never as "not on the
+  list" and never as a member;
+* NSE orders by **rupee** change, not percent (NAVINFLUOR +1.97 is #15, BSE +1.96 #16),
+  so rank is the published position, as the stamp says;
+* staleness runs on the exchange's own clock: the 11:28 list read at 12:00 is
+  `unchecked (list 32 min old)` even though we parsed it a second earlier.
+
+So the parser, the verdict, the line, the telemetry cell (`movers_gain_rank: 1,
+movers_gain_of: 20, movers_source: NSE`) and the audit all work on the real feed. What
+does not work — and what this whole change is about — is the runner's **network access**
+to nseindia.com.
