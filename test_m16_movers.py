@@ -129,7 +129,8 @@ class VerdictTests(unittest.TestCase):
         M.set_snapshot(None)
         value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))
         self.assertEqual((value["status"], value["on_list"]), ("unavailable", None))
-        self.assertEqual(M.line(value), "NSE movers: unchecked (NSE list unavailable)")
+        self.assertEqual(M.line(value),
+                         "Movers: unchecked (no NSE list and no own-bars reference yet)")
 
     def test_line_names_the_rank_and_the_move(self):
         value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))
@@ -137,7 +138,8 @@ class VerdictTests(unittest.TestCase):
 
     def test_telemetry_ranks_are_per_category_and_drop_empty_ones(self):
         ranks = M.ranks_for("MOTHERSON", "F&O", at=ts("2026-11-30 10:46"))
-        self.assertEqual(ranks, {"nse_gain_rank": 2, "nse_gain_of": 3})
+        self.assertEqual(ranks, {"movers_gain_rank": 2, "movers_gain_of": 3,
+                                 "movers_source": "NSE"})
         self.assertEqual(M.ranks_for("BDL", "F&O", at=ts("2026-11-30 10:46")), {})
 
     def test_disabling_the_module_stamps_nothing(self):
@@ -201,6 +203,33 @@ class AlertAndAuditTests(unittest.TestCase):
         sector_at = next(i for i, line in enumerate(lines) if line.startswith("Sector "))
         self.assertEqual(lines[sector_at + 1], "NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%")
 
+    def test_an_own_bars_alert_says_own_bars_and_never_unchecked(self):
+        M.set_snapshot(None)
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99),
+                               at=ts("2026-11-30 10:45")))
+        text = R.alert_text(self.event(live=False))
+        self.assertIn("Movers (own bars): #2 of 2 F&O gainers at 10:45, day +7.08%", text)
+        self.assertNotIn("unchecked", text)
+        self.assertNotIn("NSE movers", text)
+
+    def test_the_audit_splits_exchange_from_own_bars(self):
+        M.set_snapshot(None)
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99),
+                               at=ts("2026-11-30 10:45")))
+        event = self.event()
+        self.addCleanup(M.set_snapshot, None)
+        state = dict(date="2026-11-30", events=[event], setups={}, diagnostics=[], feed_health={},
+                     outbox={}, telemetry_audit=dict(movers=dict(trace=[
+                         dict(transport="curl_cffi", host="https://www.nseindia.com",
+                              url="/api/live-analysis-variations?index=gainers",
+                              error="SSLError: TLS reset")])))
+        summary = "\n".join(dict(A.sections(state))["9. NSE movers at each alert"])
+        self.assertIn("from the exchange: 0", summary)
+        self.assertIn("from our own bars: 1 (1 on the list)", summary)
+        self.assertIn("never reachable this session", summary)
+        self.assertIn("TLS reset", summary)
+        self.assertIn("(F&O gainers, own bars)", summary)
+
     def test_alert_without_a_verdict_has_no_movers_line(self):
         self.assertNotIn("NSE movers", R.alert_text(self.event(movers=None)))
 
@@ -211,15 +240,15 @@ class AlertAndAuditTests(unittest.TestCase):
                                                deliveries={"chat": "sent"})})
         sections = dict(A.sections(state))
         summary = "\n".join(sections["9. NSE movers at each alert"])
-        self.assertIn("would have passed 1 of 1 checked entries", summary)
-        self.assertIn("MOTHERSON BUY #2 of 3", summary)
+        self.assertIn("would have passed 1 of 1 entries checked against the exchange", summary)
+        self.assertIn("MOTHERSON BUY #2 of 3 (F&O gainers, exchange)", summary)
         ledger = "\n".join(sections["10. Bot delivery and stale-send audit"])
         self.assertIn("NSE movers: #2 of 3 F&O gainers", ledger)
 
     def test_audit_says_so_when_nothing_was_recorded(self):
         state = dict(date="2026-11-30", events=[], setups={}, outbox={}, diagnostics=[])
         summary = "\n".join(dict(A.sections(state))["9. NSE movers at each alert"])
-        self.assertIn("No NSE movers verdicts recorded", summary)
+        self.assertIn("No movers verdicts recorded", summary)
 
     def test_telemetry_audit_block_carries_the_feed_health(self):
         state = dict(date="2026-11-30", events=[self.event()], setups={}, diagnostics=[])
@@ -236,6 +265,203 @@ class UniverseTests(unittest.TestCase):
         self.assertEqual(M.group_of("URBANCO"), "NON-F&O")
         self.assertEqual(M.category("NON-F&O"), "ALL")
         self.assertEqual(M.category("F&O"), "F&O")
+
+
+
+
+def quotes(**changes):
+    """{symbol: (last, prev_close)} from percentage moves, for the own-bars path."""
+    return {symbol: (round(100.0 * (1 + pct / 100), 2), 100.0) for symbol, pct in changes.items()}
+
+
+class OwnBarsFallbackTests(unittest.TestCase):
+    """NSE refuses a lot of cloud ranges outright. M2 never needed it: rank the
+    universe from our own bars. That is the fallback, and it must never pretend
+    to be the exchange."""
+
+    def setUp(self):
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_MAX_AGE": "900"})
+        env.start()
+        self.addCleanup(env.stop)
+        M.set_snapshot(None)
+
+    def test_derive_ranks_both_sides_of_our_own_bars(self):
+        snap = M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99, PRESTIGE=5.30, COFORGE=-4.75),
+                        at=ts("2026-11-30 10:45"))
+        self.assertEqual(snap["source"], "own-bars")
+        self.assertTrue(snap["derived"])
+        gainers = snap["lists"]["gainers"]["F&O"]
+        self.assertEqual([row["symbol"] for row in gainers["rows"]],
+                         ["BOSCHLTD", "MOTHERSON", "PRESTIGE"])
+        self.assertEqual(gainers["ranks"], {"BOSCHLTD": 1, "MOTHERSON": 2, "PRESTIGE": 3})
+        losers = snap["lists"]["losers"]["F&O"]
+        self.assertEqual([(r["symbol"], r["rank"]) for r in losers["rows"]], [("COFORGE", 1)])
+
+    def test_the_fno_view_keeps_only_fno_names(self):
+        snap = M.derive(quotes(MOTHERSON=7.08, URBANCO=9.10), at=ts("2026-11-30 10:45"))
+        self.assertEqual(set(snap["lists"]["gainers"]["F&O"]["ranks"]), {"MOTHERSON"})
+        self.assertEqual(set(snap["lists"]["gainers"]["ALL"]["ranks"]), {"MOTHERSON", "URBANCO"})
+
+    def test_verdict_reads_the_fallback_and_says_so(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99), at=ts("2026-11-30 10:45")))
+        value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((value["status"], value["on_list"], value["rank"]), ("OK", True, 2))
+        self.assertEqual(value["source"], "own-bars")
+        self.assertEqual(M.line(value), "Movers (own bars): #2 of 2 F&O gainers at 10:45, day +7.08%")
+
+    def test_an_off_list_name_gets_a_real_answer_not_unchecked(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99), at=ts("2026-11-30 10:45")))
+        value = M.verdict("BDL", "BUY", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertIn("not on the F&O gainers top-2", M.line(value))
+        self.assertNotIn("unchecked", M.line(value))
+
+    def test_a_fresh_exchange_list_wins_over_the_fallback(self):
+        M.set_snapshot(snapshot())
+        M.set_derived(M.derive(quotes(MOTHERSON=-3.0), at=ts("2026-11-30 10:45")))
+        value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((value["source"], value["rank"]), ("NSE", 2))
+
+    def test_a_stale_exchange_list_loses_to_a_fresh_fallback(self):
+        M.set_snapshot(snapshot(at="2026-11-30 10:05", when="30-Nov-2026 10:00:00"))
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))
+        value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((value["status"], value["source"]), ("OK", "own-bars"))
+
+    def test_a_stale_fallback_is_still_unchecked(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:05")))
+        value = M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 11:00"))
+        self.assertEqual((value["status"], value["on_list"]), ("stale", None))
+        self.assertIn("Movers (own bars): unchecked", M.line(value))
+
+    def test_note_quotes_installs_it_and_the_flag_turns_it_off(self):
+        M.note_quotes(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45"))
+        self.assertEqual(M.health(at=ts("2026-11-30 10:46"))["source"], "own-bars")
+        with patch.dict(os.environ, {"M16_MOVERS_DERIVED": "0"}):
+            self.assertIsNone(M.note_quotes(quotes(BOSCHLTD=3.0), at=ts("2026-11-30 10:46")))
+            self.assertIsNone(M.health(at=ts("2026-11-30 10:46"))["source"])
+
+    def test_exchange_snapshot_clears_the_fallback(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))
+        M.set_snapshot(None)
+        self.assertEqual(M.verdict("MOTHERSON", "BUY", "F&O", at=ts("2026-11-30 10:46"))["status"],
+                         "unavailable")
+
+    def test_block_records_which_source_it_came_from(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual((block["status"], block["source"]), ("OK", "own-bars"))
+        self.assertEqual(block["F&O"]["gainers"][0]["symbol"], "MOTHERSON")
+
+    def test_telemetry_cells_label_a_derived_rank(self):
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))
+        ranks = M.ranks_for("MOTHERSON", "F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual(ranks, {"movers_gain_rank": 1, "movers_gain_of": 1,
+                                 "movers_source": "own-bars"})
+
+
+class BoardWiringTests(unittest.TestCase):
+    """The board refresh already holds every last price; that is where the
+    own-bars fallback is fed from. Nothing extra is fetched."""
+
+    def setUp(self):
+        env = patch.dict(os.environ, {"M16_MOVERS": "1", "M16_MOVERS_DERIVED": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        M.set_snapshot(None)
+
+    def frames(self):
+        import pandas as pd
+        index = pd.DatetimeIndex(pd.to_datetime(["2026-11-30 09:15", "2026-11-30 09:20",
+                                                 "2026-11-30 09:25"]), tz="Asia/Kolkata")
+        return pd.DataFrame({"dt": index, "open": [100.0, 101, 102], "high": [101.0, 102, 107],
+                             "low": [99.5, 100.5, 101.5], "close": [100.5, 101.5, 106.08],
+                             "volume": [1000, 1200, 1500]})
+
+    def test_the_board_hands_its_prices_to_the_fallback(self):
+        import m16_sector as SEC
+
+        class Stub:
+            SEC_STOCKS = {"AUTO": ["MOTHERSON", "BOSCHLTD"]}
+            SECTOR_OF = {"MOTHERSON": "AUTO", "BOSCHLTD": "AUTO"}
+
+            @staticmethod
+            def rank_sector_stocks(*_args, **_kw):
+                return {}
+
+        bars = {"MOTHERSON": self.frames(), "BOSCHLTD": self.frames()}
+        history = {"MOTHERSON": {"prev_close": 100.0}, "BOSCHLTD": {"prev_close": 110.0}}
+        stocks, _covered = SEC.stock_block(Stub, None, bars, history, seconds="2026-11-30 09:30")
+        self.assertIn("MOTHERSON", stocks)
+        snap = M.derived_snapshot()
+        self.assertIsNotNone(snap)
+        self.assertEqual(snap["source"], "own-bars")
+        self.assertEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["symbol"], "MOTHERSON")
+        self.assertAlmostEqual(snap["lists"]["gainers"]["F&O"]["rows"][0]["per_change"], 6.08, places=2)
+
+
+class FetchLadderTests(unittest.TestCase):
+    """The fetch ladder has to try the browser fingerprint, then plain requests,
+    and it has to leave a trace of what was refused."""
+
+    def setUp(self):
+        M._sessions.clear()
+        with M._lock:
+            del M._trace[:]
+        self.addCleanup(M._sessions.clear)
+
+    def test_a_refused_transport_falls_through_to_the_next_one(self):
+        class Refused:
+            status_code = 403
+            def get(self, url, **_kw):
+                return self
+        class Served:
+            status_code = 200
+            def get(self, url, **_kw):
+                self.url = url
+                return self
+            def json(self):
+                return gainers([row("BOSCHLTD", 7.99)])
+        calls = []
+
+        def session_for(transport, host):
+            calls.append((transport, host))
+            return Refused() if transport == "curl_cffi" else Served()
+        with patch.object(M, "_session_for", session_for):
+            payload, where = M.fetch("gainers")
+        self.assertIsNotNone(payload)
+        self.assertIn("requests", where)
+        self.assertEqual({c[0] for c in calls}, {"curl_cffi", "requests"})
+        self.assertTrue(any(item.get("status") == 403 for item in M.fetch_trace(40)))
+
+    def test_a_200_with_html_is_not_a_success(self):
+        class Html:
+            status_code = 200
+            def get(self, url, **_kw):
+                return self
+            def json(self):
+                raise ValueError("Expecting value: line 1 column 1")
+        with patch.object(M, "_session_for", lambda transport, host: Html()):
+            payload, where = M.fetch("gainers", timeout=1)
+        self.assertIsNone(payload)
+        self.assertTrue(any(item.get("note") == "not JSON" for item in M.fetch_trace(40)))
+
+    def test_the_trace_says_what_went_wrong(self):
+        class Boom:
+            status_code = 200
+            def get(self, url, **_kw):
+                raise OSError("TLS reset by peer")
+        with patch.object(M, "_session_for", lambda transport, host: Boom()):
+            M.fetch("losers", timeout=1)
+        self.assertIn("TLS reset", M.trace_text(6))
+
+    def test_fno_is_rebuilt_when_the_payload_has_no_fno_category(self):
+        payload = {"allSec": {"data": [row("BOSCHLTD", 7.99), row("URBANCO", 9.10),
+                                       row("MOTHERSON", 7.08)],
+                              "timestamp": "30-Nov-2026 10:40:00"}}
+        parsed = M.parse_side(payload, "gainers")
+        self.assertEqual(parsed["F&O"]["ranks"], {"BOSCHLTD": 1, "MOTHERSON": 2})  # renumbered
+        self.assertEqual(parsed["F&O"]["derived_from"], "allSec")
+        self.assertEqual(parsed["ALL"]["ranks"], {"BOSCHLTD": 1, "URBANCO": 2, "MOTHERSON": 3})
 
 
 if __name__ == "__main__":

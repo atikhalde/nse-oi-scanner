@@ -477,7 +477,8 @@ def main(argv):
     print(f"{len(records)} candles -> {stock_path} ({stocks['coverage']['pct']}% of "
           f"{len(symbols)}x{len(records)} stock cells), {sector_path}, "
           f"{movers_path} ({movers['coverage']['candles_with_list']}/{len(records)} candles "
-          f"with an exchange list, {movers['coverage']['symbols']} symbols)")
+          f"with an exchange list, {movers['coverage']['candles_derived']} from own bars, "
+          f"{movers['coverage']['symbols']} symbols)")
     return 0
 
 
@@ -495,13 +496,17 @@ def build_movers(day, records):
     cats, sides = m16_movers.CATS, m16_movers.LISTS
     candles = [r["t"] for r in records]
     lists = {cat: {side: {} for side in sides} for cat in cats}
-    series, cells, statuses = {}, 0, {}
+    series, cells, statuses, sources = {}, 0, {}, {}
     for record_ in records:
         block = record_.get("movers") or {}
         status = block.get("status") or "missing"
         statuses[status] = statuses.get(status, 0) + 1
         if status != "OK":
             continue
+        # NSE's own lists and the own-bars fallback are counted apart: an
+        # own-bars candle is a reference, never "the exchange published this".
+        source = block.get("source") or "NSE"
+        sources[source] = sources.get(source, 0) + 1
         for cat in cats:
             for side in sides:
                 published = [row for row in ((block.get(cat) or {}).get(side) or [])
@@ -535,7 +540,7 @@ def build_movers(day, records):
                               per_change_last=round(changes[-1], 2) if changes else None,
                               spells=spells)
         entry["lists"] = moves
-    with_list = sum(1 for status in statuses if status == "OK")
+    with_list = statuses.get("OK", 0)
     return dict(schema=SCHEMA, kind="movers", date=day,
                 generated=datetime.now().astimezone().isoformat(timespec="seconds"),
                 session={"first_bar": FIRST_CANDLE, "last_bar": LAST_CANDLE,
@@ -550,8 +555,11 @@ def build_movers(day, records):
                        "candles": "5-minute candles the symbol was on that list"},
                 lists=lists, series=series,
                 coverage=dict(candles_expected=len(candles),
-                              candles_with_list=statuses.get("OK", 0),
-                              pct=round(statuses.get("OK", 0) / len(candles) * 100, 1) if candles else 0.0,
+                              candles_with_list=sources.get("NSE", 0),
+                              candles_derived=sources.get("own-bars", 0),
+                              pct=round(sources.get("NSE", 0) / len(candles) * 100, 1) if candles else 0.0,
+                              pct_any=round(with_list / len(candles) * 100, 1) if candles else 0.0,
+                              sources=sources,
                               cells=cells, symbols=len(series), list_status=statuses))
 
 

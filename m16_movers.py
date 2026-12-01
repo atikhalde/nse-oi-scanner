@@ -1,13 +1,27 @@
 """NSE top movers (gainers / losers) — the list a stock has to be on to be a mover.
 
-Reads the same JSON the NSE "Top Gainers / Losers" page reads
-(https://www.nseindia.com/market-data/top-gainers-losers):
+Two sources, in this order:
 
-    live-analysis-variations?index=gainers   -> {"FOSec": {...}, "allSec": {...}, ...}
-    live-analysis-variations?index=loosers
+1. **The exchange's own lists.** Reads the JSON the NSE "Top Gainers / Losers"
+   page reads (https://www.nseindia.com/market-data/top-gainers-losers):
 
-`FOSec` is the F&O securities list, `allSec` is all securities — 20 published rows
-each, ordered by the exchange. A symbol is "on the list" when it appears there.
+       live-analysis-variations?index=gainers   -> {"FOSec": {...}, "allSec": {...}, ...}
+       live-analysis-variations?index=loosers
+
+   `FOSec` is the F&O securities list, `allSec` is all securities — 20 published
+   rows each, ordered by the exchange. The ladder is the one the M9 gate and M2
+   used in production: a Chrome-fingerprinted curl_cffi session (plain requests
+   gets blocked or reset from datacenter IPs), the page primed for cookies, two
+   hosts and two endpoint spellings, then a plain `requests` fallback.
+
+2. **Our own bars (the M2 reference).** NSE refuses a lot of cloud ranges
+   outright — TLS reset, no status code, nothing to parse. M2 never depended on
+   it: it ranked its own universe by % change against the previous close and
+   called the top 20 each side the movers. M16 now does the same as a *fallback*:
+   `note_quotes()` takes the last trade and previous close of every tracked symbol
+   (the board refresh already has them), `derive()` ranks them, and every line
+   says so — `Movers (own bars)` — so an own-bars answer is never mistaken for an
+   exchange answer. `M16_MOVERS_DERIVED=0` turns the fallback off.
 
 This module only *reports*: it stamps every M16 alert and every telemetry row with
 the stock's position on the list, and never suppresses anything on its own. The
@@ -33,15 +47,25 @@ SIDES = {"BUY": "gainers", "SELL": "losers"}
 INDEX = {"gainers": "gainers", "losers": "loosers"}   # NSE's own spelling
 CATEGORY = {"F&O": "FOSec", "NON-F&O": "allSec", "ALL": "allSec"}
 MAX_AGE = 900.0                                        # a 15-minute-old list is not "now"
+TOP_N = 20                                             # the page publishes 20 rows
+EXCHANGE, OWN = "NSE", "own-bars"
 
 _lock = threading.Lock()
-_snapshot = None
+_snapshot = None        # the exchange's lists
+_derived = None         # the same shape, ranked from our own bars
 _thread = None
+_sessions = {}          # (transport, host) -> warm session
+_trace = []             # every fetch attempt this process made, newest last
 
 
 def enabled():
     """`M16_MOVERS=0` stops the fetches and the stamping entirely."""
     return os.getenv("M16_MOVERS", "1") != "0"
+
+
+def derived_enabled():
+    """`M16_MOVERS_DERIVED=0` keeps the own-bars fallback off (exchange only)."""
+    return enabled() and os.getenv("M16_MOVERS_DERIVED", "1") != "0"
 
 
 def interval_seconds():
@@ -73,7 +97,8 @@ def data_age(snap, block=None, at=None):
     """Seconds since the *exchange* last updated the list, not since we fetched it.
 
     A fresh fetch of yesterday's close snapshot is still a stale list, and 09:15
-    is exactly when that happens.
+    is exactly when that happens. The own-bars fallback has no exchange timestamp,
+    so its age is simply how long ago we ranked our bars.
     """
     at = stamp(at or now_ist())
     stamp_text = (block or {}).get("nse_ts") or (snap or {}).get("nse_ts")
@@ -103,7 +128,71 @@ def rows(payload, key):
     if isinstance(block, dict):
         data = block.get("data")
         return data if isinstance(data, list) else []
-    return data if isinstance(block, list) else []
+    return block if isinstance(block, list) else []
+
+
+def candidate_lists(payload, depth=0):
+    """Every list of quote rows anywhere in a payload, biggest first.
+
+    The exchange has renamed its category keys before (`FOSec`/`allSec` today,
+    `data`/`underlying` in other endpoints). Rather than fail on a rename, fall
+    back to the shape of the rows.
+    """
+    found = []
+
+    def walk(node, level):
+        if level > 6:
+            return
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value, level + 1)
+        elif isinstance(node, list):
+            if node and all(isinstance(x, dict) for x in node) and \
+                    any(str(x.get("symbol") or "").strip() for x in node):
+                found.append(node)
+            for value in node:
+                walk(value, level + 1)
+
+    walk(payload, depth)
+    return sorted(found, key=len, reverse=True)
+
+
+def _block(raw, side, nse_ts, derived_from=None):
+    """One category -> ranks, changes, the published board and the member count."""
+    entries, ranks, changes, non_eq, excluded, listed = [], {}, {}, [], [], []
+    for position, row in enumerate(raw or [], 1):
+        symbol = str(row.get("symbol") or "").strip().upper()
+        if not symbol:
+            continue
+        try:
+            change = float(row.get("perChange"))
+        except (TypeError, ValueError):
+            change = None
+        # The published board is kept exactly as the exchange shows it, so the
+        # telemetry report can be read against the page months later. Only
+        # *membership* is restricted to ordinary, right-way rows.
+        listed.append(dict(symbol=symbol, rank=position, series=row.get("series"),
+                           ltp=_num(row.get("ltp")), prev_close=_num(row.get("prev_price")),
+                           per_change=change,
+                           turnover=row.get("turnover"), volume=row.get("trade_quantity")))
+        if row.get("series") not in (None, "", "EQ"):
+            non_eq.append(symbol)
+            continue
+        # A stale change on the wrong side is a corporate-action artifact.
+        if change is not None and side in ("gainers", "losers"):
+            if (side == "gainers" and change <= 0) or (side == "losers" and change >= 0):
+                excluded.append(symbol)
+                continue
+        entries.append(symbol)
+        ranks[symbol] = position
+        if change is not None:
+            changes[symbol] = change
+    out = dict(ranks=ranks, changes=changes, count=len(set(entries)),
+               rows=listed, published=len(raw or []),
+               non_eq=non_eq, excluded=excluded, nse_ts=nse_ts)
+    if derived_from:
+        out["derived_from"] = derived_from
+    return out
 
 
 def parse_side(payload, side=None, nse_ts=None):
@@ -114,42 +203,33 @@ def parse_side(payload, side=None, nse_ts=None):
     right-way rows: BE/BZ/trade-for-trade names are not tradable members here,
     and a stale change on the wrong side is a corporate-action artifact (TECHM
     sat in the F&O *gainers* list at -47.6 % after a 1:1 bonus on 30-Nov).
+
+    If the payload has no F&O category (a rename, or an endpoint that only
+    publishes all securities), the F&O view is rebuilt from the all-securities
+    rows that are F&O names in our own universe — same 20 rows, same order.
     """
     out = {}
-    for name, key in (("F&O", "FOSec"), ("ALL", "allSec")):
-        block = (payload or {}).get(key) or {}
-        entries, ranks, changes, non_eq, excluded, listed = [], {}, {}, [], [], []
-        for position, row in enumerate(rows(payload, key), 1):
-            symbol = str(row.get("symbol") or "").strip().upper()
-            if not symbol:
-                continue
-            try:
-                change = float(row.get("perChange"))
-            except (TypeError, ValueError):
-                change = None
-            # The published board is kept exactly as the exchange shows it, so the
-            # telemetry report can be read against the page months later. Only
-            # *membership* is restricted to ordinary, right-way rows.
-            listed.append(dict(symbol=symbol, rank=position, series=row.get("series"),
-                               ltp=_num(row.get("ltp")), prev_close=_num(row.get("prev_price")),
-                               per_change=change,
-                               turnover=row.get("turnover"), volume=row.get("trade_quantity")))
-            if row.get("series") not in (None, "", "EQ"):
-                non_eq.append(symbol)
-                continue
-            # A stale change on the wrong side is a corporate-action artifact.
-            if change is not None and side in ("gainers", "losers"):
-                if (side == "gainers" and change <= 0) or (side == "losers" and change >= 0):
-                    excluded.append(symbol)
-                    continue
-            entries.append(symbol)
-            ranks[symbol] = position
-            if change is not None:
-                changes[symbol] = change
-        out[name] = dict(ranks=ranks, changes=changes, count=len(set(entries)),
-                         rows=listed, published=len(rows(payload, key)),
-                         non_eq=non_eq, excluded=excluded,
-                         nse_ts=(block.get("timestamp") if isinstance(block, dict) else None) or nse_ts)
+    all_rows = rows(payload, "allSec")
+    fo_rows = rows(payload, "FOSec")
+    if not all_rows and not ("allSec" in (payload or {}) or "FOSec" in (payload or {})):
+        # Neither key is there: the endpoint renamed them. Use the row shape.
+        candidates = candidate_lists(payload)
+        if candidates:
+            all_rows = candidates[0]
+            if len(candidates) > 1:
+                fo_rows = candidates[1]
+    if not fo_rows and all_rows:
+        known = fno_universe()
+        fo_rows = [row for row in all_rows
+                   if str(row.get("symbol") or "").strip().upper() in known] if known else []
+        derived_from = "allSec" if fo_rows else None
+    else:
+        derived_from = None
+    for name, raw, extra in (("F&O", fo_rows, derived_from), ("ALL", all_rows, None)):
+        block = (payload or {}).get(CATEGORY[name]) or {}
+        out[name] = _block(raw, side,
+                           (block.get("timestamp") if isinstance(block, dict) else None) or nse_ts,
+                           derived_from=extra)
     return out
 
 
@@ -162,63 +242,136 @@ def parse(payloads, at=None):
             lists[side] = parse_side(payload, side)
     if not lists:
         return None
-    return dict(as_of=at.isoformat(), lists=lists, host=None,
+    return dict(as_of=at.isoformat(), lists=lists, host=None, source=EXCHANGE,
                 nse_ts=next((v.get("nse_ts") for side in lists.values()
                              for v in side.values() if v.get("nse_ts")), None))
 
 
 # ---------------------------------------------------------------- fetching
-_session = None
+def _note(transport, host, url, **detail):
+    """Remember one attempt; the probe and the health block print these."""
+    with _lock:
+        _trace.append(dict(at=now_ist().strftime("%H:%M:%S"), transport=transport,
+                           host=host, url=url, **detail))
+        del _trace[:-40]
 
 
-def _session_for(host):
-    """Chrome-fingerprinted session (plain requests is blocked from datacenters)."""
-    global _session
-    if _session is None:
-        try:
-            from curl_cffi import requests as browser
-            _session = browser.Session(impersonate="chrome")
-        except Exception:
-            _session = requests.Session()
-            _session.headers.update(UA)
-        try:
-            _session.get(host + PAGE, timeout=20)
-        except Exception:
-            pass
-    return _session
+def fetch_trace(limit=6):
+    with _lock:
+        return list(_trace[-limit:])
 
 
-def fetch(side, timeout=15):
-    """One list, first host that answers with rows. Returns (payload, host)."""
+def trace_text(limit=3):
+    parts = []
+    for item in fetch_trace(limit):
+        what = item.get("error") or (f"HTTP {item['status']}" if item.get("status") else
+                                     item.get("note") or "ok")
+        parts.append(f"{item['transport']} {item['host'].split('//')[-1]} {item['url']}"
+                     f" -> {what}")
+    return "; ".join(parts) or "no attempt recorded"
+
+
+def _session_for(transport, host):
+    """A warm session per (transport, host): page primed, cookies kept."""
+    key = (transport, host)
+    session = _sessions.get(key)
+    if session is not None:
+        return session
+    if transport == "curl_cffi":
+        from curl_cffi import requests as browser
+        session = browser.Session(impersonate="chrome")
+    else:
+        session = requests.Session()
+        session.headers.update(UA)
+    try:
+        session.get(host + PAGE, timeout=20)          # cookie prime for the page
+    except Exception as exc:
+        _note(transport, host, PAGE, note=f"prime {type(exc).__name__}")
+    _sessions[key] = session
+    return session
+
+
+def _drop_session(transport, host):
+    _sessions.pop((transport, host), None)
+
+
+def _urls(side):
+    """The endpoint spellings NSE has served this data under."""
     index = INDEX[side]
-    for host in HOSTS:
-        for attempt in range(2):
+    plain = "live-analysis-gainers" if side == "gainers" else "live-analysis-loosers"
+    return [f"/api/live-analysis-variations?index={index}", f"/api/{plain}"]
+
+
+def _payload_rows(payload):
+    return any(rows(payload, key) for key in ("FOSec", "allSec")) or bool(candidate_lists(payload))
+
+
+def fetch(side, timeout=12):
+    """One list, first transport/host/endpoint that answers with rows.
+
+    The ladder walks browsers first (curl_cffi keeps a real TLS fingerprint, the
+    only thing some edges accept), then plain requests; for each it tries both
+    hosts and both endpoint spellings. A transport-level failure (TLS reset, DNS)
+    drops that host for the rest of the call instead of being retried: when NSE
+    refuses a cloud range it refuses it every time.
+
+    Never raises: every attempt lands in `_trace`, so a runner that is refused can
+    say *why* instead of "unavailable".
+    """
+    for transport in ("curl_cffi", "requests"):
+        if transport == "curl_cffi":
             try:
-                session = _session_for(host)
-                response = session.get(f"{host}{URL}?index={index}", timeout=timeout,
-                                       headers={"Referer": host + PAGE, **UA})
-                if response.status_code != 200:
-                    time.sleep(1.0)
-                    continue
-                payload = response.json()
-                if any(rows(payload, key) for key in ("FOSec", "allSec")):
-                    return payload, host
+                import curl_cffi  # noqa: F401
             except Exception:
-                time.sleep(1.0)
+                continue
+        for host in HOSTS:
+            unreachable = False
+            for url in _urls(side):
+                discarding = False
+                for _attempt in (1, 2):
+                    try:
+                        session = _session_for(transport, host)
+                        response = session.get(host + url, timeout=timeout,
+                                               headers={"Referer": host + PAGE, **UA})
+                    except Exception as exc:
+                        _note(transport, host, url,
+                              error=f"{type(exc).__name__}: {exc}"[:100])
+                        unreachable = True
+                        break
+                    if response.status_code != 200:
+                        _note(transport, host, url, status=response.status_code)
+                        if response.status_code in (401, 403, 429):
+                            _drop_session(transport, host)   # stale cookies
+                            discarding = True
+                        break
+                    try:
+                        payload = response.json()
+                    except ValueError:                       # 200 with an HTML body
+                        _note(transport, host, url, status=200, note="not JSON")
+                        _drop_session(transport, host)
+                        break
+                    if _payload_rows(payload):
+                        _note(transport, host, url, status=200, note="ok")
+                        return payload, f"{host} ({transport})"
+                    _note(transport, host, url, status=200, note="unrecognised payload")
+                    break
+                if unreachable:
+                    break
+                if discarding:
+                    continue
+            # next host
     return None, None
 
 
 def refresh(at=None):
     """Fetch both lists and store them. Never raises; returns the snapshot."""
-    global _snapshot, _session
+    global _snapshot
     payloads, host = {}, None
     for side in ("gainers", "losers"):
         payload, where = fetch(side)
         if payload:
             payloads[side] = payload
             host = where
-        else:
-            _session = None          # rebuild the cookie jar on the next try
     fresh = parse(payloads, at=at)
     with _lock:
         if fresh is None:
@@ -232,63 +385,192 @@ def refresh(at=None):
         return _snapshot
 
 
-def snapshot():
-    with _lock:
-        return _snapshot
-
-
-def set_snapshot(value):
-    """Tests and replay: install a snapshot as if it had just been fetched."""
-    global _snapshot
-    with _lock:
-        _snapshot = value
-
-
-def health(at=None):
-    at = stamp(at or now_ist())
-    snap = snapshot()
-    if not snap:
-        return dict(ok=False, reason="no NSE movers list fetched yet", at=at.isoformat())
-    age = data_age(snap, None, at)
-    return dict(ok=age is not None and age <= max_age_seconds(),
-                age_seconds=None if age is None else round(age), as_of=snap["as_of"],
-                nse_ts=snap.get("nse_ts"), host=snap.get("host"),
-                lists={side: {name: {"count": v["count"], "published": v["published"],
-                                     "non_eq": len(v["non_eq"]),
-                                     "excluded": len(v["excluded"]),
-                                     "nse_ts": v.get("nse_ts")}
-                              for name, v in cats.items()}
-                       for side, cats in snap["lists"].items()},
-                max_age_seconds=max_age_seconds())
-
-
-# ---------------------------------------------------------------- universe split
+# ---------------------------------------------------------------- the own-bars fallback
 _EXTRA = None
+_FNO = None
+
+
+def _symbols_from(path):
+    seen = set()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or line.lower().startswith("symbol,"):
+                    continue
+                parts = [x.strip() for x in line.split(",")]
+                if parts and parts[0]:
+                    seen.add(parts[0].upper())
+    except OSError:
+        pass
+    return seen
+
+
+def _root():
+    return os.path.dirname(os.path.abspath(__file__))
 
 
 def extra_universe():
     """Names with no F&O contract (same file the runner splits trade tables with)."""
     global _EXTRA
     if _EXTRA is None:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "m16_extra_universe.csv")
-        seen = set()
-        try:
-            with open(path, encoding="utf-8") as handle:
-                for line in handle:
-                    line = line.strip()
-                    if not line or line.startswith("#") or line.lower().startswith("symbol,"):
-                        continue
-                    parts = [x.strip() for x in line.split(",")]
-                    if len(parts) >= 2 and parts[0] and parts[1]:
-                        seen.add(parts[0].upper())
-        except OSError:
-            pass
-        _EXTRA = seen
+        _EXTRA = _symbols_from(os.path.join(_root(), "m16_extra_universe.csv"))
     return _EXTRA
+
+
+def fno_universe():
+    """The F&O names the exchange publishes on its own `FOSec` list."""
+    global _FNO
+    if _FNO is None:
+        _FNO = _symbols_from(os.path.join(_root(), "fno_universe.csv"))
+    return _FNO
 
 
 def group_of(symbol):
     return "NON-F&O" if str(symbol or "").strip().upper() in extra_universe() else "F&O"
+
+
+def derive(quotes, at=None, top_n=TOP_N):
+    """{symbol: (last, prev_close)} -> a movers snapshot ranked from our own bars.
+
+    This is the M2 rule (rank the universe by % change against the previous close,
+    top 20 each side), in the same shape as the exchange snapshot so every reader
+    downstream keeps working. It is labelled `own-bars` everywhere: it is a
+    reference, not the exchange's published list.
+    """
+    at = stamp(at or now_ist())
+    changes = {}
+    for symbol, pair in (quotes or {}).items():
+        try:
+            last, prev = float(pair[0]), float(pair[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not prev or prev <= 0 or last <= 0:
+            continue
+        changes[str(symbol).strip().upper()] = dict(last=last, prev=prev,
+                                                    change=(last / prev - 1) * 100.0)
+    if not changes:
+        return None
+    fno = fno_universe()
+
+    def board(members, top):
+        """The top-N gainers and top-N losers, ranked 1..N like the page.
+
+        Same sign rule as the exchange lists: a gainer is up on the day, a loser
+        is down. Top-20 of a falling market is not a gainers list.
+        """
+        out = {}
+        rising = sorted(members, key=lambda s: -changes[s]["change"])
+        falling = sorted(members, key=lambda s: changes[s]["change"])
+        for side, ordered in (("gainers", [s for s in rising if changes[s]["change"] > 0]),
+                              ("losers", [s for s in falling if changes[s]["change"] < 0])):
+            picked = ordered[:top]
+            listed = []
+            for position, symbol in enumerate(picked, 1):
+                value = changes[symbol]
+                listed.append(dict(symbol=symbol, rank=position, series="EQ",
+                                   ltp=round(value["last"], 2),
+                                   prev_close=round(value["prev"], 2),
+                                   per_change=round(value["change"], 2)))
+            out[side] = dict(ranks={row["symbol"]: row["rank"] for row in listed},
+                             changes={row["symbol"]: row["per_change"] for row in listed},
+                             count=len(listed), rows=listed, published=len(listed),
+                             non_eq=[], excluded=[], nse_ts=None)
+        return out
+
+    everyone = sorted(changes)
+    members = [symbol for symbol in everyone if symbol in fno] if fno else everyone
+    views = {"F&O": board(members, top_n), "ALL": board(everyone, top_n)}
+    lists = {side: {cat: views[cat][side] for cat in ("F&O", "ALL")}
+             for side in ("gainers", "losers")}
+    return dict(as_of=at.isoformat(), host=None, source=OWN, derived=True, nse_ts=None,
+                lists=lists, quotes=len(changes))
+
+
+def note_quotes(quotes, at=None):
+    """Install the own-bars fallback from the board refresh's own prices."""
+    global _derived
+    if not derived_enabled():
+        return None
+    snap = derive(quotes, at=at)
+    if snap is None:
+        return None
+    with _lock:
+        _derived = snap
+    return snap
+
+
+def derived_snapshot():
+    with _lock:
+        return _derived
+
+
+def set_derived(value):
+    """Tests and replay: install the fallback as if the board had just ranked it."""
+    global _derived
+    with _lock:
+        _derived = value
+
+
+def snapshot():
+    with _lock:
+        return _snapshot
+
+
+def set_snapshot(value):
+    """Tests and replay: install an exchange snapshot, dropping any fallback."""
+    global _snapshot, _derived
+    with _lock:
+        _snapshot = value
+        _derived = None
+
+
+def _fresh(snap, at):
+    if not snap:
+        return False
+    age = data_age(snap, None, at)
+    return age is not None and age <= max_age_seconds()
+
+
+def active(at=None):
+    """What a line should be read from: the exchange when fresh, else own bars.
+
+    Freshness wins over provenance: a 20-minute-old exchange list is less useful
+    than a ranking built from the last candle, and both say which they are.
+    """
+    at = stamp(at or now_ist())
+    exchange = snapshot()
+    if _fresh(exchange, at):
+        return exchange
+    derived = derived_snapshot() if derived_enabled() else None
+    if _fresh(derived, at):
+        return derived
+    return exchange or derived
+
+
+def health(at=None):
+    at = stamp(at or now_ist())
+    exchange = snapshot()
+    derived = derived_snapshot() if derived_enabled() else None
+    exchange_age = data_age(exchange, None, at) if exchange else None
+    derived_age = data_age(derived, None, at) if derived else None
+    source = (exchange or {}).get("source") if _fresh(exchange, at) else (
+        (derived or {}).get("source") if _fresh(derived, at) else None)
+    return dict(ok=source is not None, source=source,
+                exchange=dict(fetched=bool(exchange),
+                              age_seconds=None if exchange_age is None else round(exchange_age),
+                              as_of=(exchange or {}).get("as_of"),
+                              nse_ts=(exchange or {}).get("nse_ts"),
+                              host=(exchange or {}).get("host"),
+                              fresh=_fresh(exchange, at)),
+                own_bars=dict(available=bool(derived),
+                              enabled=derived_enabled(),
+                              age_seconds=None if derived_age is None else round(derived_age),
+                              as_of=(derived or {}).get("as_of"),
+                              symbols=(derived or {}).get("quotes"),
+                              fresh=_fresh(derived, at)),
+                trace=fetch_trace(4),
+                max_age_seconds=max_age_seconds())
 
 
 # ---------------------------------------------------------------- telemetry block
@@ -297,22 +579,23 @@ CATS = ("F&O", "ALL")
 
 
 def block(at=None):
-    """The four published lists, as they stand now, for one telemetry candle.
+    """The four lists in force now (exchange, else own bars), for one candle.
 
     Compact on purpose: it is appended to the candle trail every five minutes
     (four lists x 20 rows), and only the fields a reader needs later.
     """
     at = stamp(at or now_ist())
-    snap = snapshot()
+    snap = active(at)
     if not snap:
         return dict(status="unavailable", at=at.isoformat())
     age = data_age(snap, None, at)
     if age is None or age > max_age_seconds():
         return dict(status="stale", at=at.isoformat(), as_of=snap.get("as_of"),
-                    nse_ts=snap.get("nse_ts"),
+                    source=snap.get("source"), nse_ts=snap.get("nse_ts"),
                     age_seconds=None if age is None else round(age))
     out = dict(status="OK", at=at.isoformat(), as_of=snap.get("as_of"),
-               nse_ts=snap.get("nse_ts"), age_seconds=round(age))
+               source=snap.get("source"), nse_ts=snap.get("nse_ts"),
+               age_seconds=round(age))
     for cat in CATS:
         out[cat] = {}
         for side in LISTS:
@@ -330,7 +613,7 @@ def category(group):
 def verdict(symbol, side, group, at=None):
     """Where this stock stands on the list that matters for its side.
 
-    status: OK       — the list is fresh and the answer is definitive
+    status: OK       — the list (exchange or own bars) is fresh, answer definitive
             stale    — a list exists but is older than M16_MOVERS_MAX_AGE
             unavailable — no list at all
     """
@@ -338,24 +621,25 @@ def verdict(symbol, side, group, at=None):
     symbol = str(symbol or "").strip().upper()
     want = SIDES.get(str(side or "").upper())
     cat = category(group)
-    out = dict(status="unavailable", side=side, category=cat, list=want,
+    out = dict(status="unavailable", side=side, category=cat, list=want, source=None,
                on_list=None, rank=None, of=None, per_change=None, as_of=None, nse_ts=None)
-    snap = snapshot()
+    snap = active(at)
     if not snap or not want:
         return out
     out["as_of"], out["nse_ts"] = snap.get("as_of"), snap.get("nse_ts")
-    block = (snap.get("lists") or {}).get(want, {}).get(cat)
-    if not block:
+    out["source"] = snap.get("source")
+    block_ = (snap.get("lists") or {}).get(want, {}).get(cat)
+    if not block_:
         return out
-    age = data_age(snap, block, at)
+    age = data_age(snap, block_, at)
     if age is None or age > max_age_seconds():
         out.update(status="stale", age_seconds=None if age is None else round(age))
         return out
-    out.update(status="OK", age_seconds=round(age), of=block["count"],
-               rank=block["ranks"].get(symbol), per_change=block["changes"].get(symbol),
-               nse_ts=block.get("nse_ts") or out["nse_ts"],
-               non_eq=symbol in block["non_eq"])
-    out["on_list"] = symbol in block["ranks"]
+    out.update(status="OK", age_seconds=round(age), of=block_["count"],
+               rank=block_["ranks"].get(symbol), per_change=block_["changes"].get(symbol),
+               nse_ts=block_.get("nse_ts") or out["nse_ts"],
+               non_eq=symbol in block_["non_eq"])
+    out["on_list"] = symbol in block_["ranks"]
     return out
 
 
@@ -363,6 +647,8 @@ def line(value, at=None):
     """The one line an alert or an audit row carries. Empty when unchecked."""
     if not value:
         return ""
+    derived = value.get("source") == OWN
+    lead = "Movers (own bars)" if derived else "NSE movers"
     label = {"F&O": "F&O", "ALL": "all-securities"}[value.get("category", "ALL")]
     what = {"gainers": "gainers", "losers": "losers"}.get(value.get("list"), "movers")
     when = ""
@@ -372,20 +658,20 @@ def line(value, at=None):
         if value.get("on_list"):
             change = value.get("per_change")
             change = f", day {float(change):+.2f}%" if change is not None else ""
-            return (f"NSE movers: #{value.get('rank')} of {value.get('of')} {label} {what}"
+            return (f"{lead}: #{value.get('rank')} of {value.get('of')} {label} {what}"
                     f"{when}{change}")
-        return f"NSE movers: not on the {label} {what} top-{value.get('of') or 20}{when}"
+        return f"{lead}: not on the {label} {what} top-{value.get('of') or TOP_N}{when}"
     if value.get("status") == "stale":
         minutes = max(1, round((value.get("age_seconds") or 0) / 60))
-        return f"NSE movers: unchecked (list {minutes} min old)"
-    return "NSE movers: unchecked (NSE list unavailable)"
+        return f"{lead}: unchecked (list {minutes} min old)"
+    return "Movers: unchecked (no NSE list and no own-bars reference yet)"
 
 
 def ranks_for(symbol, group, at=None):
     """Both list positions for one telemetry cell, or empty when unverified."""
     at = stamp(at or now_ist())
     out = {}
-    snap = snapshot()
+    snap = active(at)
     if not snap:
         return out
     rank_age = data_age(snap, None, at)
@@ -394,13 +680,17 @@ def ranks_for(symbol, group, at=None):
     cat = category(group)
     symbol = str(symbol or "").upper()
     for side, tag in (("gainers", "gain"), ("losers", "lose")):
-        block = (snap.get("lists") or {}).get(side, {}).get(cat)
-        if not block:
+        block_ = (snap.get("lists") or {}).get(side, {}).get(cat)
+        if not block_:
             continue
-        rank = block["ranks"].get(symbol)
-        out[f"nse_{tag}_rank"] = rank or None
-        out[f"nse_{tag}_of"] = block["count"] if rank else None
-    return {k: v for k, v in out.items() if v is not None}
+        rank = block_["ranks"].get(symbol)
+        out[f"movers_{tag}_rank"] = rank or None
+        out[f"movers_{tag}_of"] = block_["count"] if rank else None
+    clean = {k: v for k, v in out.items() if v is not None}
+    if not clean:
+        return {}
+    clean["movers_source"] = snap.get("source")
+    return clean
 
 
 # ---------------------------------------------------------------- background loop
@@ -418,12 +708,17 @@ def start(log=None, at=None):
             while now_ist() < stop_at:
                 try:
                     snap = refresh()
-                    if log and snap:
-                        log("m16 movers: " + json.dumps(
-                            {side: {name: v["count"] for name, v in cats.items()}
-                             for side, cats in (snap.get("lists") or {}).items()}))
-                except Exception:
-                    pass
+                    if log:
+                        if snap:
+                            log("m16 movers: NSE " + json.dumps(
+                                {side: {name: v["count"] for name, v in cats.items()}
+                                 for side, cats in (snap.get("lists") or {}).items()},
+                                default=str))
+                        else:
+                            log("m16 movers: NSE refused the lists — " + trace_text())
+                except Exception as exc:
+                    if log:
+                        log(f"m16 movers: refresh failed ({type(exc).__name__}: {exc})")
                 time.sleep(interval_seconds())
 
         _thread = threading.Thread(target=loop, name="m16-movers", daemon=True)
@@ -437,10 +732,11 @@ def stop():
         thread, _thread = _thread, None
     if thread is not None:
         thread.join(timeout=0.1)
+        _sessions.clear()
 
 
 def main(argv=None):
-    """Probe the exchange's lists from wherever this runs.
+    """Probe the lists from wherever this runs.
 
         python m16_movers.py            # both lists, both categories
         python m16_movers.py MOTHERSON  # that symbol's verdict on each side
@@ -449,7 +745,10 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     snap = refresh()
     if not snap:
-        print("NSE movers: no list reachable (the alert path treats this as unchecked)")
+        print("NSE movers: no list reachable — every attempt:")
+        for item in fetch_trace(40)[-8:]:
+            print("  " + json.dumps(item, default=str))
+        print("the alert path then falls back to its own bars (own-bars reference)")
         return 1
     print(f"fetched {snap['as_of']} host {snap.get('host')} exchange timestamp {snap.get('nse_ts')}")
     for side, cats in snap["lists"].items():

@@ -99,6 +99,12 @@ jobs:
       M16_MOVERS_SECONDS: "300"
       # A list older than this (by the exchange's own timestamp) is "unchecked".
       M16_MOVERS_MAX_AGE: "900"
+      # NSE refuses a lot of cloud ranges outright (TLS reset before any status
+      # code). When the exchange cannot be reached, rank our own universe by
+      # % change against the previous close - the M2 rule - and say so on every
+      # line ("Movers (own bars)"). The exchange always wins when it answers.
+      # "0" turns the fallback off and leaves alerts stamped unchecked.
+      M16_MOVERS_DERIVED: "1"
       # Whole-session stock + sector telemetry and the EOD JSON reports.
       M16_TELEMETRY: "1"
       # One alert per symbol/side/candle: when a running alert was delivered,

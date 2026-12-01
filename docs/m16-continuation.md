@@ -301,6 +301,33 @@ line under the sector context:
     NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%
     NSE movers: not on the F&O gainers top-3 at 10:45
     NSE movers: unchecked (list 25 min old)
+    Movers (own bars): #7 of 20 F&O gainers at 10:45, day +2.10%
+    Movers: unchecked (no NSE list and no own-bars reference yet)
+
+**Two sources, and every line says which.** The exchange's lists are preferred:
+`live-analysis-variations?index=gainers|loosers` over a Chrome-fingerprinted
+curl_cffi session with the page primed for cookies, both hosts
+(`www.nseindia.com`, `www.nseindia.in`), both endpoint spellings, then plain
+`requests` with a `Referer`. NSE still refuses a lot of cloud ranges outright —
+the GitHub runners got a TLS reset before any status code on 1-Dec, which is why
+every alert read `unchecked` — so when nothing answers, M16 ranks **its own**
+universe by % change against the previous close and takes the sign-correct top 20
+each side: the M2 rule. The board refresh already holds every last price, so the
+fallback costs no extra request.
+
+Provenance is never blurred:
+
+- the line says `Movers (own bars)` and the audit tag says `own bars`, so an
+  own-bars rank is never read as "the exchange published this";
+- the telemetry block carries `source` per candle, and `coverage` counts
+  `candles_with_list` (exchange) and `candles_derived` (own bars) apart;
+- a fresh exchange list always wins; a fresh own-bars ranking beats a stale
+  exchange one (freshness wins over provenance, and the label says which);
+- `M16_MOVERS_DERIVED=0` removes the fallback and returns to exchange-only.
+
+`python m16_movers.py` prints every route it tried (`transport`, `host`, `url`,
+status or exception) when it cannot reach NSE, and the same trace is in the EOD
+telemetry's `audit.movers.trace` — so "unchecked" now says *why*.
 
 **Freshness is the exchange's clock, not ours.** The age of a list is measured
 from its own `timestamp` field, so a fetch at 09:20 that returns the previous
@@ -330,9 +357,10 @@ Candles where no fresh list existed are counted in `coverage`, never invented.
 **Where it lands.** The alert line, section 9 of the TXT/PDF audit ("NSE movers
 at each alert", which also prints the counterfactual: *a strict top-20 gate would
 have passed k of n checked entries*), the per-alert ledger line, every stock cell
-of the EOD telemetry JSON (`nse_gain_rank`, `nse_gain_of`, `nse_lose_rank`,
-`nse_lose_of`), and the JSON `audit.movers` block (feed health, verdict counts,
-how many alerts were on the list).
+of the EOD telemetry JSON (`movers_gain_rank`, `movers_gain_of`,
+`movers_lose_rank`, `movers_lose_of`, `movers_source`), and the JSON
+`audit.movers` block (feed health, the fetch trace, verdict counts split by
+source, how many alerts were on the list).
 
 **Why it stamps instead of blocking.** Measured on the 123 entries of 30-Nov,
 with membership checked at each alert candle and my ranks reproducing the

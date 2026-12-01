@@ -150,14 +150,14 @@ class BuildTests(unittest.TestCase):
 
 class MoversBuildTests(unittest.TestCase):
     def record_for(self, bucket, fno_gainers=(), fno_losers=(), all_gainers=(), all_losers=(),
-                   status="OK"):
+                   status="OK", source="NSE"):
         if status != "OK":
             return dict(schema=T.SCHEMA, t=bucket, sectors={}, stocks={},
                         movers=dict(status=status))
         rows = lambda items: [dict(symbol=s, rank=i, per_change=c, ltp=100.0)
                               for i, (s, c) in enumerate(items, 1)]
         return dict(schema=T.SCHEMA, t=bucket, sectors={}, stocks={},
-                    movers=dict(status="OK", nse_ts="30-Nov-2026 10:40:00",
+                    movers=dict(status="OK", source=source, nse_ts="30-Nov-2026 10:40:00",
                                 **{"F&O": {"gainers": rows(fno_gainers), "losers": rows(fno_losers)},
                                    "ALL": {"gainers": rows(all_gainers), "losers": rows(all_losers)}}))
 
@@ -201,6 +201,18 @@ class MoversBuildTests(unittest.TestCase):
         self.assertEqual(payload["coverage"]["list_status"], {"OK": 1, "stale": 1, "unavailable": 1})
         self.assertNotIn("09:25", payload["lists"]["F&O"]["gainers"])
         self.assertEqual(payload["coverage"]["pct"], 33.3)
+
+    def test_own_bars_candles_are_counted_apart_from_the_exchange(self):
+        records = [self.record_for("09:20", [("BDL", 3.0)]),
+                   self.record_for("09:25", [("BDL", 3.4)], source="own-bars"),
+                   self.record_for("09:30", status="stale")]
+        payload = T.build_movers(DAY, records)
+        cov = payload["coverage"]
+        self.assertEqual((cov["candles_with_list"], cov["candles_derived"]), (1, 1))
+        self.assertEqual(cov["sources"], {"NSE": 1, "own-bars": 1})
+        self.assertEqual(cov["pct"], 33.3)          # exchange only
+        self.assertEqual(cov["pct_any"], 66.7)      # exchange or own bars
+        self.assertEqual(payload["lists"]["F&O"]["gainers"]["09:25"][0]["symbol"], "BDL")
 
     def test_both_categories_and_sides_are_separate(self):
         records = [self.record_for("09:20", fno_losers=[("COFORGE", -4.75)],

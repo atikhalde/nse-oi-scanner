@@ -1888,6 +1888,10 @@ def readiness_check(target_day=None):
             workflow_issues.append("cancel-in-progress is not false")
         if "actions/upload-artifact@v7" not in wf_text:
             workflow_issues.append("upload-artifact@v7 missing")
+        if 'M16_MOVERS: "1"' not in wf_text:
+            workflow_issues.append("movers feed is not enabled in the live workflow")
+        if "M16_MOVERS_DERIVED" not in wf_text:
+            workflow_issues.append("own-bars movers fallback is not configured")
         crons = [item.get("cron") for item in (wf.get("on") or wf.get(True)).get("schedule", [])]
         if "25 3 * * 1-5" not in crons:
             workflow_issues.append(f"08:55 IST session cron missing (found {crons})")
