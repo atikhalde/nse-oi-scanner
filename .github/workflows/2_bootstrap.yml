@@ -153,3 +153,10 @@ jobs:
           else
             echo "::warning title=M16 not ready::readiness-check reported ready=false; see m16_readiness.log in this run's log"
           fi
+          # One bounded probe of the exchange's movers API: decides whether today's
+          # alerts read "NSE movers" or "Movers (own bars)". Never a blocker.
+          if grep -q "NSE movers reachable" m16_readiness.log; then
+            grep -h "NSE movers reachable" m16_readiness.log | tail -1
+          else
+            echo "::warning title=M16 movers::NSE refused the runner - alerts will rank our own bars and label them"
+          fi

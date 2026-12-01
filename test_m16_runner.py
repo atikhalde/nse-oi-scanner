@@ -2193,9 +2193,37 @@ class MirrorTests(unittest.TestCase):
                         {'ok': True, 'last_day': '2026-10-22'} if sym == 'ICICIPRULI'
                         else {'ok': True, 'last_day': '2026-11-26'}
                     )):
-                ok = R.readiness_check('2026-11-27')
+                ok = R.readiness_check('2026-11-27', probe_movers=False)
             self.assertTrue(ok)
             self.assertEqual(fake_state.read_bytes(), original_bytes)
+
+    def test_readiness_reports_the_nse_movers_probe_without_gating_on_it(self):
+        import contextlib
+        import io
+        import tempfile
+        from pathlib import Path
+        self.addCleanup(setattr, R, 'STATE', R.STATE)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_state = Path(tmp) / 'state16.json'
+            fake_state.write_bytes(json.dumps(dict(M.fresh_state('2026-11-26'), eod_done=True)).encode())
+            refused = dict(ok=False, seconds=0.4, trace=[dict(transport="curl_cffi",
+                                                              host="https://www.nseindia.com",
+                                                              url="/api/live-analysis-variations?index=gainers",
+                                                              error="SSLError: TLS closed")])
+            buffer = io.StringIO()
+            with patch.object(R, 'STATE', fake_state), \
+                    patch.object(R.shared.L, 'SYMS', ['AXISBANK']), \
+                    patch.object(R.shared, 'MEMBERS', {'BANK': ['AXISBANK']}), \
+                    patch.object(R.shared, 'symbol_history',
+                                 side_effect=lambda sym, day: {'ok': True, 'last_day': '2026-11-26'}), \
+                    patch('m16_movers.probe', return_value=refused), \
+                    contextlib.redirect_stdout(buffer):
+                ok = R.readiness_check('2026-11-27')
+            report = json.loads(buffer.getvalue()[buffer.getvalue().index('{'):])
+        self.assertTrue(ok)                       # unreachable NSE never blocks readiness
+        self.assertEqual(report['nse_movers']['ok'], False)
+        self.assertIn('NSE movers unreachable', buffer.getvalue())
+        self.assertIn('Movers (own bars)', buffer.getvalue())
 
     def test_only_provider_rate_limit_failures_trigger_the_global_pause(self):
         for reason in ("no usable M16 feed: yahoo: HTTP 429 shared cooldown",
@@ -2624,7 +2652,7 @@ class OperationalHygieneTests(unittest.TestCase):
                     R.shared, "MEMBERS", {"BANK": ["AXISBANK"]}), patch.object(
                     R.shared, "symbol_history", return_value={"ok": True, "last_day": "2026-11-26"}), patch(
                     "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
-                self.assertFalse(R.readiness_check("2026-11-27"))
+                self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
             report = json.loads(captured["out"])
             issues = " ".join(report["workflow"]["issues"])
             self.assertIn("cron", issues)

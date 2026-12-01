@@ -274,7 +274,7 @@ def trace_text(limit=3):
     return "; ".join(parts) or "no attempt recorded"
 
 
-def _session_for(transport, host):
+def _session_for(transport, host, timeout=20):
     """A warm session per (transport, host): page primed, cookies kept."""
     key = (transport, host)
     session = _sessions.get(key)
@@ -287,7 +287,7 @@ def _session_for(transport, host):
         session = requests.Session()
         session.headers.update(UA)
     try:
-        session.get(host + PAGE, timeout=20)          # cookie prime for the page
+        session.get(host + PAGE, timeout=timeout)     # cookie prime for the page
     except Exception as exc:
         _note(transport, host, PAGE, note=f"prime {type(exc).__name__}")
     _sessions[key] = session
@@ -364,6 +364,71 @@ def fetch(side, timeout=12):
                     continue
             # next host
     return None, None
+
+
+def probe(side="gainers", timeout=4.0, deadline=12.0):
+    """Can *this machine* reach the exchange's API at all? Bounded, never raises.
+
+    One endpoint per host, one attempt, no retries and a wall-clock deadline: a
+    pre-session check has to answer quickly, not exhaustively. Everything it tried
+    lands in the fetch trace.
+    """
+    started = time.time()
+    for transport in ("curl_cffi", "requests"):
+        if transport == "curl_cffi":
+            try:
+                import curl_cffi  # noqa: F401
+            except Exception:
+                continue
+        for host in HOSTS:
+            if time.time() - started > deadline:
+                return dict(ok=False, timeout=True, seconds=round(time.time() - started, 1),
+                            trace=fetch_trace(2))
+            url = _urls(side)[0]
+            try:
+                session = _session_for(transport, host, timeout=timeout)
+                response = session.get(host + url, timeout=timeout,
+                                       headers={"Referer": host + PAGE, **UA})
+            except Exception as exc:
+                _note(transport, host, url, error=f"{type(exc).__name__}: {exc}"[:100])
+                continue
+            if response.status_code != 200:
+                _note(transport, host, url, status=response.status_code)
+                continue
+            try:
+                payload = response.json()
+            except ValueError:
+                _note(transport, host, url, status=200, note="not JSON")
+                continue
+            if not _payload_rows(payload):
+                _note(transport, host, url, status=200, note="unrecognised payload")
+                continue
+            _note(transport, host, url, status=200, note="ok")
+            block = payload.get("allSec") if isinstance(payload.get("allSec"), dict) else {}
+            return dict(ok=True, host=f"{host} ({transport})",
+                        rows={key: len(rows(payload, key)) for key in ("FOSec", "allSec")},
+                        nse_ts=(block or {}).get("timestamp"),
+                        seconds=round(time.time() - started, 1), trace=fetch_trace(2))
+    return dict(ok=False, seconds=round(time.time() - started, 1), trace=fetch_trace(3))
+
+
+def describe_probe(result):
+    """One readable line for a probe result (readiness log, workflow log)."""
+    result = result or {}
+    if result.get("ok"):
+        counts = result.get("rows") or {}
+        return (f"NSE movers reachable: {result.get('host')} "
+                f"(FOSec {counts.get('FOSec', 0)} rows, allSec {counts.get('allSec', 0)} rows, "
+                f"exchange stamp {result.get('nse_ts')}; own-bars fallback stays armed)")
+    if result.get("timeout"):
+        return "NSE movers unreachable before the deadline (own-bars fallback armed)"
+    detail = "; ".join(
+        f"{item.get('transport')} {str(item.get('host', '')).split('//')[-1]} {item.get('url')}"
+        f" -> {item.get('error') or item.get('note') or item.get('status')}"
+        for item in (result.get("trace") or []))
+    return ("NSE movers unreachable"
+            + (f": {detail}" if detail else " (no attempt recorded)")
+            + " - alerts will say 'Movers (own bars)' and the alert path still works")
 
 
 def refresh(at=None):
