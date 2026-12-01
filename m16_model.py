@@ -214,6 +214,13 @@ def emit(st, setup, kind, bar_time, price, now, live):
         live = bool(live)
     else:
         live = live and gate['status'] in {'pass', 'disabled'}
+    # The movers gate: an entry is delivered only for a stock that is on the
+    # gainers list (BUY) or the losers list (SELL) at this moment. Risk updates
+    # about an alert already sent are never suppressed by it.
+    movers_gate = (m16_movers.decision(setup["symbol"], setup["side"], at=now)
+                   if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
+    if not risk_update and movers_gate["action"] in {"block", "block_unchecked"}:
+        live = False
     event = dict(id=key, symbol=setup["symbol"], side=setup["side"], kind=kind,
                  bar=stamp(bar_time).isoformat(), observed=stamp(now).isoformat(), price=float(price),
                  bos=setup.get("bos"), pullback=setup.get("pullback"), seed=setup["signal_bar"],
@@ -222,6 +229,7 @@ def emit(st, setup, kind, bar_time, price, now, live):
                  movers=m16_movers.verdict(setup["symbol"], setup["side"],
                                            m16_movers.group_of(setup["symbol"]), at=now)
                  if m16_movers.enabled() else None,
+                 movers_gate=movers_gate,
                  sector_gate=gate, sector_mode='advisory' if advisory() else 'gate')
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]

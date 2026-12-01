@@ -315,7 +315,61 @@ via `m16_telemetry.replay(day, symbols, "data/history")`, which rebuilds the sam
 from stored bars (sector `day_ret` is a member mean there, and no persistence score exists
 offline - those fields are omitted rather than invented).
 
-## NSE movers: stamped on every alert, never a filter (yet)
+## NSE movers: the entry gate (on by default from 2026-12-02)
+
+**The rule the user asked for:** an entry alert is delivered only when the stock is
+on the exchange's list for its side — **BUY needs the gainers list, SELL the losers
+list**. F&O names are checked against the F&O (FOSec) list, extras against all
+securities (allSec), the same category rule the stamping always used.
+
+`m16_movers.decision()` is the single place the answer is made; `m16_model.emit`
+applies it to every entry kind (`RUNNING_BREAK`, `CLOSE_CONFIRMED`, `CLOSE_ONLY`,
+`DIRECT_BOS_CONFIRMED`). `CLOSE_FAILED` / `CLOSE_UNAVAILABLE` are risk updates about
+an alert that was already delivered and are never suppressed.
+
+| `action` | meaning |
+|---|---|
+| `pass` | on the list for this side — delivered |
+| `block` | a fresh list answered, and this stock is not on it — recorded, never sent |
+| `pass_unchecked` | no usable list — delivered, and the alert says so |
+| `block_unchecked` | no usable list, and `M16_MOVERS_GATE_UNAVAILABLE=block` — suppressed |
+| `advisory` | `M16_MOVERS_GATE=advisory`: annotated, never suppressed |
+| `off` | `M16_MOVERS_GATE=off` or `M16_MOVERS=0`: stamping only, as before |
+
+**Settings.**
+
+- `M16_MOVERS_GATE` — `gate` (default), `advisory`, `off`. An unknown value falls
+  back to `gate`.
+- `M16_MOVERS_GATE_UNAVAILABLE` — `pass` (default) or `block`, for a stale or
+  missing list. Default `pass` because an exchange outage must never silence a
+  session; the entry carries `Movers gate: passed unchecked — no usable gainers
+  list (unavailable); policy pass` on the message and `movers_gate` in the audit.
+- `M16_MOVERS_GATE_SOURCE` — `any` (default: the own-bars ranking answers when the
+  exchange is unreachable) or `exchange` (own bars never satisfy the gate, so the
+  unavailable policy decides).
+
+**What a blocked entry leaves behind.** The event is still recorded (`live: false`,
+`movers_gate.action: block`, rank/source/reason) so the EOD shows exactly what the
+gate removed; nothing enters the outbox and nothing is sent. The setup is consumed
+by that confirmation, exactly as a delivered alert would consume it — there is no
+"wait until it becomes a mover" retry, and the measurement says one is not worth
+building: of 207 blocked entries on 30-Nov/1-Dec only **14 (7 %)** reached the board
+within 30 minutes, and entering at that later price returned **+0.00 %** to the close.
+
+**Measured before it was switched on** (details and caveats in
+`analysis/m16-2026-12-02-movers-gate.md`):
+
+- Replaying 1-Dec with the exchange's own 11:28 capture pinned: **17 of 112** alerts
+  delivered, and all four names that mattered that day passed — POWERINDIA #20,
+  KALYANKJIL #2, GLENMARK #5, PAGEIND #7.
+- Reconstructing the own-bars board causally at each alert (30-Nov + 1-Dec, 253
+  alerts): **46 (18 %)** pass, and the passing cohort did *worse* than the blocked
+  one (**−0.19 % vs +0.18 %** to the close, 37 % vs 52 % up). The gate is a
+  discipline filter chosen by the user, not a measured edge — recorded here as such.
+
+---
+
+## NSE movers: stamped on every alert
 
 The exchange publishes the list the "Top Gainers / Losers" page reads:
 

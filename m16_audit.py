@@ -16,7 +16,11 @@ def movers_text(event):
         return ''
     try:
         import m16_movers
-        return m16_movers.line(value)
+        text = m16_movers.line(value)
+        action = ((event or {}).get('movers_gate') or {}).get('action')
+        if action and action not in {'pass'}:
+            text += f" · gate {action.replace('_', ' ')}"
+        return text
     except Exception:
         return ''
 
@@ -44,6 +48,7 @@ def movers_summary(st):
              f"from our own bars: {len(own)} "
              f"({len([e for e in own if e['movers'].get('on_list')])} on the list) | "
              f"stale: {len(stale)} | unavailable: {len(missing)}",
+             movers_gate_line(st),
              ("Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
               f"passed {len(passed)} of {len(entries_exch)} entries checked against the exchange's "
               f"own lists and blocked {len(entries_exch) - len(passed)}"
@@ -73,6 +78,24 @@ def movers_summary(st):
                      f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}, "
                      f"{tag}) day {float(m.get('per_change') or 0):+.2f}%")
     return lines
+
+
+def movers_gate_line(st):
+    """What the movers gate actually did to this session's entries."""
+    import m16_movers
+    from collections import Counter
+    gated = [e['movers_gate'] for e in st.get('events', []) if isinstance(e.get('movers_gate'), dict)]
+    if not gated:
+        return "Movers gate: no entry carried a gate decision this session."
+    counts = Counter(g.get('action') for g in gated)
+    order = ('pass', 'pass_unchecked', 'advisory', 'block', 'block_unchecked', 'off')
+    parts = [f"{counts[a]} {a.replace('_', ' ')}" for a in order if counts.get(a)]
+    suppressed = counts.get('block', 0) + counts.get('block_unchecked', 0)
+    return (f"Movers gate: mode {m16_movers.gate_mode()} | list missing or stale -> "
+            f"{m16_movers.unavailable_policy()} | accepted source: {m16_movers.source_policy()} | "
+            + ", ".join(parts)
+            + (f" — {suppressed} entr{'y' if suppressed == 1 else 'ies'} suppressed and never sent."
+               if suppressed else " — nothing was suppressed."))
 
 
 def sections(st):

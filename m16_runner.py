@@ -688,10 +688,20 @@ def security_id(symbol):
 
 
 def movers_context_line(event):
-    """One line: where this stock stood on NSE's movers list at the alert."""
+    """Where this stock stood on the movers list, and what the gate did with it."""
     import m16_movers
-    value = (event or {}).get("movers")
-    return m16_movers.line(value) if value else ""
+    event = event or {}
+    value = event.get("movers")
+    lines = [m16_movers.line(value)] if value else []
+    gate = event.get("movers_gate") or {}
+    action = gate.get("action")
+    if action == "pass_unchecked":
+        lines.append(f"Movers gate: passed unchecked — {gate.get('reason')}")
+    elif action == "block_unchecked":
+        lines.append(f"Movers gate: would be blocked — {gate.get('reason')}")
+    elif action == "advisory":
+        lines.append("Movers gate: advisory — the list says no; the alert is kept and marked")
+    return "\n".join(line for line in lines if line)
 
 
 def sector_context_lines(gate):
