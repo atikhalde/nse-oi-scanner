@@ -89,3 +89,18 @@ suite green; readiness `ready: true`, workflow issues `[]`.
 Either way there is no `unchecked` line while the board has bars. **Today's
 session (already running) is unaffected** — it started before this fix; the
 15:35 retry cron only delivers the EOD documents.
+
+## Addendum after the double-check pass
+
+* **Half a snapshot.** NSE serves gainers and losers from two separate calls, so one
+  can fail alone. A verdict now prefers the exchange for the side it has and takes
+  the other side from our own bars (`Movers (own bars)` on that line only), while the
+  telemetry candle block stays single-source — a half-fetched exchange snapshot
+  loses to a complete fallback instead of stamping `unavailable` on half the alerts.
+* **The audit heading** is now "9. Movers at each alert (exchange list, else our own
+  bars)", and the counterfactual says outright when no entry was checked against the
+  exchange at all.
+* **The probe is a diagnostic, not a gate**: `movers-probe` prints the full route
+  trace and turns red only into a `::warning::`, so a refused runner is information
+  rather than a failed workflow.
+* **The EOD caption** no longer calls the third report "NSE" when it may be own bars.
