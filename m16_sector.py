@@ -231,6 +231,7 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             cell[f'rank_{side.lower()}'] = row['rank']
             cell[f'of_{side.lower()}'] = len(members)
             cell.setdefault('components', dict(row['components']))
+    own_quotes, close_ts = {}, None
     for sym, frame in safe_bars.items():
         sec = S.SECTOR_OF.get(sym)
         close_ts = pd.Timestamp(seconds)
@@ -246,6 +247,11 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             continue
         cell = stocks.setdefault(sym, dict(sector=sec))
         cell.update(metrics)
+        # The same last price and previous close the NSE movers ladder cannot
+        # always reach: enough to rank our own gainers/losers (the M2 rule).
+        prev_close = (history.get(sym) or {}).get('prev_close')
+        if metrics.get('close') and prev_close:
+            own_quotes[sym] = (metrics['close'], prev_close)
         # Where the stock stood on NSE's own movers list at this candle.
         try:
             cell.update(m16_movers.ranks_for(sym, m16_movers.group_of(sym), at=close_ts))
@@ -253,4 +259,6 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             pass
         if sec in covered:
             covered[sec]['covered'] += 1
+    if own_quotes:
+        m16_movers.note_quotes(own_quotes, at=close_ts)
     return stocks, covered

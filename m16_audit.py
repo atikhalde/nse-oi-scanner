@@ -22,31 +22,52 @@ def movers_text(event):
 
 
 def movers_summary(st):
-    """How the entries sat on NSE's movers lists, and whether the feed held up."""
+    """How the entries sat on the movers lists, and whether the exchange served us."""
     events = [e for e in st.get('events', []) if (e.get('movers') or {}).get('status')]
     if not events:
-        return ['No NSE movers verdicts recorded for this session.']
+        return ['No movers verdicts recorded for this session.']
+    def source(event):
+        return (event.get('movers') or {}).get('source') or 'NSE'
     ok = [e for e in events if e['movers'].get('status') == 'OK']
+    exch = [e for e in ok if source(e) == 'NSE']
+    own = [e for e in ok if source(e) == 'own-bars']
     on = [e for e in ok if e['movers'].get('on_list')]
     stale = [e for e in events if e['movers'].get('status') == 'stale']
     missing = [e for e in events if e['movers'].get('status') == 'unavailable']
     entries = [e for e in ok if e.get('kind') in {'CLOSE_CONFIRMED', 'CLOSE_ONLY',
                                                    'DIRECT_BOS_CONFIRMED'}]
-    passed = [e for e in entries if e['movers'].get('on_list')]
-    lines = [f"Verdicts recorded: {len(events)} events | list fresh at alert: {len(ok)} "
-             f"({len(on)} on the list, {len(ok) - len(on)} not) | stale list: {len(stale)} | "
-             f"list unavailable: {len(missing)}",
+    entries_exch = [e for e in entries if source(e) == 'NSE']
+    passed = [e for e in entries_exch if e['movers'].get('on_list')]
+    passed_own = [e for e in entries if source(e) == 'own-bars' and e['movers'].get('on_list')]
+    lines = [f"Verdicts recorded: {len(events)} events | from the exchange: {len(exch)} "
+             f"({len([e for e in exch if e['movers'].get('on_list')])} on the list) | "
+             f"from our own bars: {len(own)} "
+             f"({len([e for e in own if e['movers'].get('on_list')])} on the list) | "
+             f"stale: {len(stale)} | unavailable: {len(missing)}",
              f"Counterfactual, nothing was suppressed: a strict top-20 movers gate would have "
-             f"passed {len(passed)} of {len(entries)} checked entries and blocked "
-             f"{len(entries) - len(passed)}.",
+             f"passed {len(passed)} of {len(entries_exch)} entries checked against the exchange's "
+             f"own lists and blocked {len(entries_exch) - len(passed)}"
+             + (f"; against our own bars it would have passed {len(passed_own)} of {len(entries)}."
+                if own else "."),
              'Category follows the stock: F&O securities list for names with an F&O contract, '
              'all securities for the rest. BUY is checked against gainers, SELL against losers. '
-             "The lists are the exchange's published top rows (20 of each), so rank is positional."]
+             "The exchange lists are its published top rows (20 of each), so rank is positional; "
+             "an entry marked 'own bars' is ranked from our own last price vs previous close "
+             "(the M2 rule) and is a reference, not the exchange's answer."]
+    if not exch and own:
+        health = (st.get('telemetry_audit') or {}).get('movers') or {}
+        trace = health.get('trace') or []
+        why = '; '.join(f"{t.get('transport')} {str(t.get('host', '')).split('//')[-1]} "
+                        f"{t.get('url')} -> {t.get('error') or t.get('note') or t.get('status')}"
+                        for t in trace[-3:])
+        lines.append("The exchange's lists were never reachable this session"
+                     + (f" ({why})" if why else "") + "; every line above came from our own bars.")
     for e in on[:40]:
         m = e['movers']
+        tag = "own bars" if source(e) == 'own-bars' else "exchange"
         lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol')} {e.get('side')} "
-                     f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}) "
-                     f"day {float(m.get('per_change') or 0):+.2f}%")
+                     f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}, "
+                     f"{tag}) day {float(m.get('per_change') or 0):+.2f}%")
     return lines
 
 
