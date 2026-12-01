@@ -1448,6 +1448,63 @@ class FirstSwingBreakTests(unittest.TestCase):
         self.assertNotIn('Pullback None', sections)
 
 
+class ShallowPullbackArmTests(unittest.TestCase):
+    """A fast leader pulls back less than 23.6% of its leg before breaking out.
+
+    KALYANKJIL, 01-Dec: label 09:30 @ 681.45, peak 693.50 at 09:45, pullback only to
+    688.70 (0.153 of the 662.05-693.50 leg) and then a close at 695.00 on the 10:20
+    candle. The 0.236 floor never armed, the EMA9/10 touch was 7 points below the bar
+    range, so the seed expired unused at 12:30 and the day's first BOS was never
+    alerted. The band floor is 0.15.
+    """
+
+    def trend(self, pull_low=108.0, pull_high=109.5, pull_close=109.0):
+        return [bar('09:15', o=100, h=101, l=99, c=100, e9=99.5, e10=99.4),
+                bar('09:20', o=100, h=103, l=100, c=102, e9=100.5, e10=100.3),
+                bar('09:25', o=102, h=105, l=102, c=104, e9=101.8, e10=101.5),
+                bar('09:30', o=104, h=107, l=104, c=106, e9=103.2, e10=102.8),
+                bar('09:35', o=106, h=110, l=106, c=109, e9=104.9, e10=104.2),
+                bar('09:40', o=109, h=pull_high, l=pull_low, c=pull_close, e9=106.2, e10=105.6)]
+
+    def primed(self, **kwargs):
+        rows = self.trend(**kwargs)
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[3], pd.DataFrame(rows[:4]))
+        for candle in rows[4:]:
+            M.closed_bar(st, 'A', candle, M.stamp(candle['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        return st, key, rows
+
+    def test_depth_between_the_old_floor_and_the_new_one_arms(self):
+        st, key, rows = self.primed()               # leg 11.0, depth (110-108)/11 = 0.182
+        setup = st['setups'][key]
+        self.assertEqual(setup['phase'], 'armed')
+        self.assertEqual(setup['bos'], 110.0)
+        self.assertEqual(setup['pullback'], 'FIB_0.150_0.382')
+        breakout = bar('09:45', o=109, h=111, l=109, c=110.6, e9=107, e10=106)
+        M.closed_bar(st, 'A', breakout, M.stamp(breakout['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        self.assertEqual(setup['phase'], 'confirmed')
+        self.assertEqual([(e['kind'], e['price'], e['bos']) for e in st['events']],
+                         [('CLOSE_ONLY', 110.6, 110.0)])
+        self.assertEqual(len(st['outbox']), 1)
+
+    def test_a_flatter_pullback_still_does_not_arm(self):
+        for low, high, close in ((108.6, 109.6, 109.2), (109.4, 109.9, 109.6)):
+            st, key, _ = self.primed(pull_low=low, pull_high=high, pull_close=close)
+            setup = st['setups'][key]
+            self.assertEqual(setup['phase'], 'rally', low)      # 0.127 and 0.055 of the leg
+            self.assertNotIn('pullback', setup)
+        breakout = bar('09:45', o=109, h=111, l=109, c=110.6, e9=107, e10=106)
+        M.closed_bar(st, 'A', breakout, M.stamp(breakout['dt']) + pd.Timedelta(minutes=5, seconds=1))
+        self.assertFalse(st['events'])
+
+    def test_a_deep_pullback_is_still_invalidated(self):
+        # Close stays above EMA9/10 (106.2/105.6) so the depth rule is what speaks:
+        # low 104.0 against a leg of 11.0 is a 0.545 retracement.
+        st, key, _ = self.primed(pull_low=104.0, pull_high=106.9, pull_close=106.7)
+        self.assertEqual(st['setups'][key]['phase'], 'invalid')
+        self.assertIn('50%', st['setups'][key]['invalid_reason'])
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {}, clear=True)

@@ -323,7 +323,8 @@ def sample_alert_event(symbol="AXISBANK", price=1259.70):
     """A labelled fake event: its alert text exercises the real symbol/chart markup."""
     now = pd.Timestamp.now(tz="Asia/Kolkata")
     return dict(symbol=symbol, side="BUY", price=float(price), bos=round(float(price) * 0.99, 2),
-                pullback="FIB_0.236_0.382 + EMA9 + EMA10", signal="CLOSE_CONFIRMED",
+                pullback=f"FIB_{model.FIB_BAND[0]:.3f}_{model.FIB_BAND[1]:.3f} + EMA9 + EMA10",
+                signal="CLOSE_CONFIRMED",
                 seed=now, bar=now, observed=now, kind="CLOSE_CONFIRMED",
                 sector_gate={"status": "disabled"})
 

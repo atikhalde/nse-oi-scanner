@@ -278,6 +278,13 @@ def queued_or_delivered(item):
 SWING_LOOKBACK = 20      # candles scanned for the swing extreme the label broke
 SWING_MIN_BARS = 6       # never call a 4-candle range a swing
 SWING_WATCH_MINUTES = 60  # keep watching a missed level for an hour (12 candles)
+FIB_BAND = (0.15, 0.382)   # the pullback band that arms a tracked seed.
+# 0.236 was the floor until 2026-12-01: KALYANKJIL seeded at 09:30, peaked at 693.50
+# at 09:45, pulled back only 0.153 of the leg to 688.70 and broke 695.00 at 10:20 -
+# the band never armed, so the day's first BOS was never alerted. Measured over
+# 11-27/11-30/12-01: a 0.15 floor adds 27 alerts at +0.01% to the close (+0.16% with
+# a -0.75% stop, 41% up) and leaves the pool edge unchanged; 0.20 adds 12 at -0.52%
+# and still misses this chart, 0.10 adds 40 at -0.09%.
 
 
 def swing_level(prior, sign):
@@ -621,7 +628,7 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
         leg = sign * (s["peak"]-s["anchor"])
         if leg <= 0 or sign * (s["peak"]-s["signal_price"]) < .001 * s["signal_price"]:
             continue
-        a, b = sorted((s["peak"]-sign*.236*leg, s["peak"]-sign*.382*leg))
+        a, b = sorted((s["peak"]-sign*FIB_BAND[0]*leg, s["peak"]-sign*FIB_BAND[1]*leg))
         fib = lo <= b and hi >= a
         ema = [n for n in (9, 10) if pd.notna(bar.get(f"ema{n}")) and lo <= float(bar[f"ema{n}"]) <= hi]
         depth = (s["peak"]-lo) / leg if sign == 1 else (hi-s["peak"]) / leg
@@ -632,7 +639,8 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
         if fib or ema:
             s.pop("waiting_reason", None)
             s.update(phase="armed", bos=s["peak"], pullback_bar=t.isoformat(),
-                     pullback=" + ".join((["FIB_0.236_0.382"] if fib else []) + [f"EMA{n}" for n in ema]),
+                     pullback=" + ".join(([f"FIB_{FIB_BAND[0]:.3f}_{FIB_BAND[1]:.3f}"] if fib else []) +
+                                        [f"EMA{n}" for n in ema]),
                      pullback_low=lo, pullback_high=hi)
 
 
