@@ -222,6 +222,41 @@ The reconstructed rally/pullback search above answers "did a *completed* pattern
 
 Measured on 2026-11-30 (`analysis/m16_day_dump.py`, identical bars, old vs new model): 10 → 100 direct-BOS alerts and 42 → 23 close-only alerts; the five charts annotated "1st direct BOS missed" now alert on the level they draw — BDL 09:50 @ 1,101.05 (was 10:50 @ 1,113.95), HAL 10:20 @ 5,167.30 (was 11:20 @ 5,232.20), MAZDOCK 10:20 @ 1,906.80 (was 10:55 @ 1,924.00), MOTHERSON 10:40 @ 163.31 (was 11:00 @ 164.44), PARAS 09:45 @ 1,345.00 (was 10:15 @ 1,378.00).
 
+### The missed level stays under watch (`direct_kind = SWING_BOS_WATCH`)
+
+`momentum_bos` runs **once**, on the label candle. When that close falls a few points
+short of the swing extreme — POWERINDIA, 01-Dec: 32,345 against 32,350, i.e. **0.015 %**,
+while the bar's high (32,370) did trade through — the level is not cleared, so nothing
+fires. The seed then waits for a new peak and a pullback, arms at 10:35 (peak 32,660) and
+alerts at 11:55 @ 32,665 — two hours after the label and 1.02 % worse than the label close.
+
+The level is not relaxed, only re-asked. `arm_swing_watch` freezes the same 20-candle
+extreme at the label candle and `watch_swing_bos` asks the same question on every later
+close (runner: after each closed candle, for every rally-phase seed of the symbol):
+
+* same **close beyond the level** test, same "the previous candle must not already be
+  beyond it" test, same EMA continuity, same pre-11:00 boundary, same freshness budget;
+* the watch runs for **one hour (12 candles)** after the label, and the label candle
+  itself is never re-judged (that close is `momentum_bos`' territory);
+* `bos` is the frozen level, `direct_kind = SWING_BOS_WATCH`, and the alert reads
+  `BOS <level> · level cleared N min after the HH:MM label`.
+
+POWERINDIA now alerts at **10:05 @ 32,395** (`observed 10:10:01`), 20 minutes after its
+label instead of 110: +3.06 % to the close against the +2.20 % the 11:55 alert gave, at
++0.14 % beyond BOS.
+
+Measured over the three saved 2026 sessions (11-27, 11-30, 12-01; 190 final labels, replay
+of `audit_bars` through the live state machine): 39 labels closed short of their level, 16
+of them clear it inside the same window and now alert — **+0.44 % to the close, +0.39 %
+with the −0.75 % stop, 62 % up**, against +0.27 % / +0.37 % / 58 % for the labels that
+clear on their own candle. The replay adds 3/6/6 alerts over the three sessions (no
+duplicates; the seed is consumed, so the later fallback peak alert never happens).
+
+Firing on the **label candle** instead — the literal "alert at 09:45" — was measured and
+rejected: the 39 short closes average **−0.03 %** (−0.17 % with the stop, 42 % up), and
+even the subset that closed in the top third of its own range is flat (+0.00 %, stop
+−0.01 %). POWERINDIA would have been caught, but the cohort as a rule is not the trade.
+
 A stricter variant was tested and rejected: requiring a ≥0.15 % retracement behind the extreme, with a closed candle between it and the signal, cut fires from 100 to 75, dropped MOTHERSON (+5.70 % to the close) and THOMASCOOK, and made the median outcome worse (+0.35 % → +0.26 %). Tight consolidations break out of the previous candle's high, so no pullback may be demanded of a first break.
 
 ## Whole-session telemetry (stocks and sectors, every 5 minutes)

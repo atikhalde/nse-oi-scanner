@@ -1257,6 +1257,111 @@ class DirectOriginalBOSTests(unittest.TestCase):
         self.assertFalse(M.direct_original_bos(st,key,rows[-1],pd.DataFrame({'low':[100]}),at('09:50:01')))
 
 
+class SwingWatchTests(unittest.TestCase):
+    """A label whose close fell short of its level keeps that level under watch.
+
+    POWERINDIA, 01-Dec: the 09:45 BUY-EX closed 32,345 against a 32,350 swing high
+    (0.015% short) and cleared it at 10:05. `momentum_bos` runs once, on the label
+    candle, so the engine then waited for a new peak and a pullback and alerted at
+    11:55 - two hours late and 1.02% worse than the label close.
+    """
+
+    def rows(self):
+        """A swing high at 105, then a label candle that only wicks through it."""
+        out = [bar('09:10', h=101, l=99, c=100), bar('09:15', h=103, l=100, c=102),
+               bar('09:20', h=105, l=102, c=104), bar('09:25', h=104, l=102, c=103),
+               bar('09:30', h=104, l=102, c=103), bar('09:35', h=104, l=102, c=103),
+               bar('09:40', h=104, l=102, c=103, e9=103, e10=103)]
+        out.append(bar('09:45', o=103, h=107, l=103, c=104.9, e9=103, e10=103))
+        return out
+
+    def seeded(self):
+        rows = self.rows()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
+        return st, key, rows
+
+    def test_missed_label_level_is_watched_until_a_close_clears_it(self):
+        st, key, rows = self.seeded()
+        self.assertFalse(M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertEqual(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)), 105)
+        self.assertEqual(st['setups'][key]['swing_watch']['level'], 105)
+        below = rows + [bar('09:50', o=104.9, h=105, l=103, c=104.2, e9=103, e10=103)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', below[-1], pd.DataFrame(below), at('09:55:01')))
+        self.assertFalse(st['events'])
+        clears = below + [bar('09:55', o=104.3, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)]
+        self.assertTrue(M.watch_swing_bos(st, 'A', clears[-1], pd.DataFrame(clears), at('10:00:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'confirmed')
+        self.assertEqual(st['setups'][key]['direct_kind'], 'SWING_BOS_WATCH')
+        self.assertEqual(len(st['events']), 1)
+        event = st['events'][0]
+        self.assertEqual(event['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(event['bos'], 105)
+        self.assertEqual(event['price'], 105.4)
+        self.assertEqual(event['seed'], rows[-1]['dt'])   # still the original label
+        self.assertIn('level cleared 10 min after the 09:45 label', R.alert_text(event))
+        # One alert per level, never two.
+        later = clears + [bar('10:00', o=105.4, h=106, l=105, c=105.8, e9=105, e10=104.5)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', later[-1], pd.DataFrame(later), at('10:05:01')))
+        self.assertEqual(len(st['events']), 1)
+
+    def test_watch_never_fires_on_the_label_candle_itself(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        self.assertFalse(M.watch_swing_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'rally')
+        self.assertFalse(st['events'])
+
+    def test_continuation_after_an_earlier_clear_is_not_the_first_break(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        bars = rows + [bar('09:50', o=105, h=106, l=104.9, c=105.5, e9=104, e10=103.9),
+                       bar('09:55', o=105.5, h=106.2, l=105.4, c=106, e9=105, e10=104.4)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', bars[-1], pd.DataFrame(bars), at('10:00:01')))
+        self.assertEqual(st['setups'][key]['phase'], 'rally')
+
+    def test_watch_stops_at_the_same_eleven_oclock_boundary(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        late = rows + [bar('10:55', o=106, h=106.5, l=105.8, c=106.2, e9=105, e10=104.6)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', late[-1], pd.DataFrame(late), at('11:00:01')))
+        self.assertFalse(st['events'])
+
+    def test_watch_expires_after_an_hour(self):
+        st, key, rows = self.seeded()
+        M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
+        # 09:45 + 60 min covers the 09:50..10:45 candles (twelve of them); 10:50 is outside.
+        stale = rows + [bar('10:50', o=105, h=105.2, l=104.8, c=105.1, e9=104, e10=104)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', stale[-1], pd.DataFrame(stale), at('10:55:01')))
+        self.assertFalse(st['events'])
+
+    def test_a_label_that_cleared_its_level_is_not_watched(self):
+        rows = self.rows()
+        rows[-1]['close'] = 105.6       # closed beyond the level: momentum_bos owns it
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:01')))
+        self.assertIsNone(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)))
+        self.assertNotIn('swing_watch', st['setups'][key])
+
+    def test_runner_watches_the_level_after_a_missed_label(self):
+        rows = self.rows()
+        st = M.fresh_state(DAY)
+        context = lambda: pd.DataFrame(rows).to_dict('list')
+        R.apply(st, 'A', [(rows[-1], 110, 'BUY-EX', context())], at('09:50:01'))
+        self.assertFalse(st['events'])
+        self.assertEqual(st['setups'][list(st['setups'])[0]]['swing_watch']['level'], 105)
+        for candle in (bar('09:50', o=104.9, h=105, l=103, c=104.2, e9=103, e10=103),
+                       bar('09:55', o=104.3, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)):
+            rows.append(candle)
+            R.apply(st, 'A', [(candle, None, None, context())],
+                    at(M.stamp(candle['dt']) + pd.Timedelta(minutes=5, seconds=1)))
+        self.assertEqual([e['kind'] for e in st['events']], ['DIRECT_BOS_CONFIRMED'])
+        self.assertEqual(st['events'][0]['direct_kind'], 'SWING_BOS_WATCH')
+        self.assertEqual(st['events'][0]['bar'], rows[-1]['dt'])
+        self.assertEqual(len(st['outbox']), 1)
+
+
 class FirstSwingBreakTests(unittest.TestCase):
     """A label that lands on the FIRST break of its swing alerts there.
 

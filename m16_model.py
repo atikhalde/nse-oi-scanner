@@ -277,6 +277,7 @@ def queued_or_delivered(item):
 
 SWING_LOOKBACK = 20      # candles scanned for the swing extreme the label broke
 SWING_MIN_BARS = 6       # never call a 4-candle range a swing
+SWING_WATCH_MINUTES = 60  # keep watching a missed level for an hour (12 candles)
 
 
 def swing_level(prior, sign):
@@ -341,14 +342,33 @@ def momentum_bos(st, key, bar, context, now, max_lag=30):
         return False
     if sign * (prev_close - level) > 0:
         return False          # broken earlier: this is a continuation, not the first BOS
-    original.update(dict(
+    return confirm_swing_bos(
+        st, key, bar, level=level,
+        peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
         anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
-        peak=level, peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
-        bos=level, pullback=None, pullback_bar=None,
         pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
-        phase="confirmed", direct_bos=True, direct_kind="SWING_BOS",
-        pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), last_checked_bar=t.isoformat(),
-        swing_bars=len(prior)))
+        pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), swing_bars=len(prior),
+        now=now, end=end, max_lag=max_lag, direct_kind="SWING_BOS")
+
+
+def confirm_swing_bos(st, key, bar, level, peak_bar, anchor, pullback_low, pullback_high,
+                      pattern_start, swing_bars, now, end, max_lag, direct_kind):
+    """One close just cleared the swing extreme: mark the setup confirmed and emit.
+
+    Shared by the label-bar path (`momentum_bos`) and the patient watch
+    (`watch_swing_bos`) so both send the identical alert for the identical rule.
+    """
+    original = st["setups"][key]
+    t = stamp(bar["dt"])
+    sign = 1 if original["side"] == "BUY" else -1
+    close = float(bar["close"])
+    original.update(dict(
+        anchor=anchor, peak=level, peak_bar=peak_bar,
+        bos=level, pullback=None, pullback_bar=None,
+        pullback_low=pullback_low, pullback_high=pullback_high,
+        phase="confirmed", direct_bos=True, direct_kind=direct_kind,
+        pattern_start=pattern_start, last_checked_bar=t.isoformat(),
+        swing_bars=swing_bars))
     # An older tracked seed may already have alerted this same BOS close: annotate
     # that alert with this label instead of sending a second message for one break.
     same = next((e for e in st["events"] if e["symbol"] == original["symbol"] and
@@ -356,12 +376,100 @@ def momentum_bos(st, key, bar, context, now, max_lag=30):
                  e.get("bos") == level and
                  e["kind"] in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}), None)
     if same is not None:
-        same.setdefault("coincident_original_signals", []).append(dict(setup=key, signal=original["signal"]))
+        extra = dict(setup=key, signal=original["signal"])
+        coincident = same.setdefault("coincident_original_signals", [])
+        if extra not in coincident:
+            coincident.append(extra)
         original["direct_bos_event"] = same["id"]
     else:
         fresh = 0 <= (now - end).total_seconds() <= max_lag
         emit(st, original, "DIRECT_BOS_CONFIRMED", t, close, now, fresh)
     return True
+
+
+def arm_swing_watch(st, key, bar, context):
+    """A label whose close fell short keeps its level under watch, not forgotten.
+
+    POWERINDIA on 01-Dec closed 32,345 against a 32,350 swing high at 09:45 and
+    cleared it at 10:05 — but `momentum_bos` runs once, on the label candle, so
+    nothing was watching. The engine then waited for a new peak and a pullback
+    and alerted at 11:55, 1.02% worse than the label close and ~1.9% worse than
+    the level itself would have been. The rule is not relaxed here: same level,
+    same close test, same EMA filter, simply re-asked on every later close.
+    """
+    original = st["setups"].get(key)
+    if not original or original.get("direct_bos") or original["phase"] != "rally":
+        return None
+    if not {"dt", "high", "low", "close"}.issubset(context.columns):
+        return None
+    sign = 1 if original["side"] == "BUY" else -1
+    t = stamp(bar["dt"])
+    ctx = context.copy()
+    ctx["dt"] = ctx["dt"].map(stamp)
+    ctx = ctx[(ctx["dt"] <= t) & (ctx["dt"].dt.strftime("%Y-%m-%d") == st["date"])]
+    ctx = ctx.sort_values("dt").drop_duplicates("dt").tail(SWING_LOOKBACK + 1).reset_index(drop=True)
+    if len(ctx) < SWING_MIN_BARS + 1 or stamp(ctx.iloc[-1]["dt"]) != t:
+        return None
+    prior = ctx.iloc[:-1]
+    level, extreme_at = swing_level(prior, sign)
+    if level is None:
+        return None
+    if sign * (float(bar["close"]) - level) > 0:
+        return None                      # it closed beyond the level: momentum_bos owns this
+    original["swing_watch"] = dict(
+        level=level, from_bar=t.isoformat(), until=(t + pd.Timedelta(minutes=SWING_WATCH_MINUTES)).isoformat(),
+        peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
+        anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
+        pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
+        pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), swing_bars=len(prior),
+        signal_bar=original["signal_bar"])
+    return level
+
+
+def watch_swing_bos(st, symbol, bar, context, now, max_lag=30):
+    """Ask the missed labels' levels again on this close. First clear wins.
+
+    Only bars *after* the label candle are judged, only before the same 11:00
+    boundary `momentum_bos` uses, and only while the setup is still waiting as a
+    rally. Measured on the three 2026 sessions: 16 extra closes clear their level
+    inside the window at +0.44% to the close (+0.39% with the -0.75% stop, 62% up)
+    against +0.27%/+0.37% for the labels that clear on their own candle.
+    """
+    required = {"dt", "open", "high", "low", "close", "ema9", "ema10"}
+    watching = [k for k, s in st["setups"].items()
+                if s["symbol"] == symbol and s["phase"] == "rally"
+                and s.get("swing_watch") and not s.get("direct_bos")]
+    if not watching or not required.issubset(context.columns):
+        return False
+    t, now = stamp(bar["dt"]), stamp(now)
+    end = t + pd.Timedelta(minutes=5)
+    if end > now or not before(end, "11:00:00"):
+        return False
+    ctx = context.copy()
+    ctx["dt"] = ctx["dt"].map(stamp)
+    ctx = ctx[(ctx["dt"] <= t) & (ctx["dt"].dt.strftime("%Y-%m-%d") == st["date"])]
+    ctx = ctx.sort_values("dt").drop_duplicates("dt").tail(SWING_LOOKBACK + 1).reset_index(drop=True)
+    if len(ctx) < 2 or stamp(ctx.iloc[-1]["dt"]) != t:
+        return False
+    close, prev_close = float(bar["close"]), float(ctx.iloc[-2]["close"])
+    fired = False
+    for key in watching:
+        original = st["setups"][key]
+        watch = original["swing_watch"]
+        sign = 1 if original["side"] == "BUY" else -1
+        level = float(watch["level"])
+        if t.isoformat() <= watch["from_bar"] or t.isoformat() > watch["until"]:
+            continue                     # the label's own candle belongs to momentum_bos
+        if not ema_holds(bar, sign):
+            continue                     # keep watching: a failed close is not a failed level
+        if sign * (close - level) <= 0 or sign * (prev_close - level) > 0:
+            continue                     # not cleared yet, or cleared on an earlier close
+        fired = confirm_swing_bos(
+            st, key, bar, level=level, peak_bar=watch["peak_bar"], anchor=watch["anchor"],
+            pullback_low=watch["pullback_low"], pullback_high=watch["pullback_high"],
+            pattern_start=watch["pattern_start"], swing_bars=watch["swing_bars"],
+            now=now, end=end, max_lag=max_lag, direct_kind="SWING_BOS_WATCH") or fired
+    return fired
 
 
 def direct_original_bos(st, key, bar, context, now, max_lag=30):

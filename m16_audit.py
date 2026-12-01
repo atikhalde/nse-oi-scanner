@@ -145,7 +145,11 @@ def sections(st):
                        ("Pullback not required - the original label is the first break of the "
                         f"{s.get('swing_bars', 'prior')}-candle swing (no retracement before it)"
                         if s.get('direct_kind') == 'SWING_BOS' else
-                        f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}"),
+                        ("Pullback not required - the level was cleared by a later close "
+                        f"({(s.get('swing_watch') or {}).get('from_bar', '?')} label watched to "
+                        f"{(s.get('swing_watch') or {}).get('until', '?')})"
+                        if s.get('direct_kind') == 'SWING_BOS_WATCH' else
+                        f"Pullback {s.get('pullback')} at {s.get('pullback_bar')}; low/high {s.get('pullback_low')}/{s.get('pullback_high')}")),
                        'Pre-pullback rally evidence: '+pformat(s.get('rally_evidence', {})),
                        'Last checked closed candle: '+str(s.get('last_checked_bar')), ''])
     yield '5. Every tracked setup - rally, pullback, BOS and final state', detail or ['None.']

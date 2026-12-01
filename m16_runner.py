@@ -548,10 +548,16 @@ def apply(st, symbol, rows, now):
                     produced["board_wait"] = credit
                     if produced["id"] in st["outbox"]:
                         st["outbox"][produced["id"]]["event"] = produced
+        # One frame per candle: seeding, the direct-BOS test and the level watch
+        # all read the same completed history.
+        frame = pd.DataFrame(context)
         if code is not None:
-            key = model.seed(st, symbol, code, name, bar, pd.DataFrame(context))
+            key = model.seed(st, symbol, code, name, bar, frame)
             if key:
-                model.direct_original_bos(st, key, bar, pd.DataFrame(context), now, MAX_LAG + credit)
+                model.direct_original_bos(st, key, bar, frame, now, MAX_LAG + credit)
+                # A label whose close fell just short of its level is not dropped:
+                # the level stays under watch for the next closes (see m16_model).
+                model.arm_swing_watch(st, key, bar, frame)
             setup = st["setups"].get(key, {})
             st.setdefault("signal_audit", []).append(dict(
                 symbol=symbol, bar=bar["dt"], code=code, signal=name, setup=key,
@@ -560,6 +566,9 @@ def apply(st, symbol, rows, now):
                 decision=setup.get("phase", "excluded"),
                 reason=setup.get("invalid_reason", "original signal confirmed directly on BOS" if setup.get("direct_bos") else
                                  "tracked final label" if key else "preview/unsupported code or outside seed window")))
+        # Ask every watched level again on this close: POWERINDIA cleared its
+        # 32,350 swing high at 10:05 and used to wait until 11:55 to say so.
+        model.watch_swing_bos(st, symbol, bar, frame, now, MAX_LAG + credit)
         record_transitions(st, previous, now, "closed candle "+bar["dt"])
         st["cursors"][symbol] = bar["dt"]
     queue_late_entries(st, symbol, rows, now)
@@ -615,13 +624,23 @@ def alert_text(e, markup=False):
                   f"(found {late['delay_minutes']:.1f} min late)")
     else:
         header = f"M16 · {labels.get(e['kind'], e['kind'])}"
+    seed_time = model.stamp(e["seed"]).strftime("%H:%M")
+    direct = e.get("direct_kind")
+    if direct == "SWING_BOS_WATCH":
+        # The label's own candle closed short of the level and the close that
+        # cleared it came later; say how much later, since that is the entry lag.
+        lag_minutes = (model.stamp(e["bar"]) - model.stamp(e["seed"])).total_seconds() / 60
+        bos_line = (f"BOS {e['bos']:.2f} · level cleared {lag_minutes:.0f} min after the "
+                    f"{seed_time} label · {e['signal']} · tier {signal_tier(e['signal'])}\n")
+    elif direct == "SWING_BOS":
+        bos_line = (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
+    else:
+        bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
     text = (f"{header}\n"
             f"{e['symbol']} · {e['side']} @ {e['price']:.2f}\n"
-            + (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
-               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n"
-               if e.get("direct_kind") == "SWING_BOS" else
-               f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-               f"(seed {model.stamp(e['seed']).strftime('%H:%M')}) · tier {signal_tier(e['signal'])}\n")
+            + bos_line
             + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
             + (movers_line + "\n" if movers_line else "")

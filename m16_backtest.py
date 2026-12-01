@@ -10,7 +10,9 @@ import m16_model as M
 
 def replay_saved(audit):
     text = Path(audit).read_text(encoding='utf-8-sig')
-    start = text.index('12. COMPLETE SAVED AUDIT')
+    # The section number moves as report sections are added (13. since the
+    # movers section); key on the title, not the number.
+    start = text.index('COMPLETE SAVED AUDIT')
     saved = ast.literal_eval(text[text.index('\n', start)+1:])
     st = M.fresh_state(saved['date'])
     labels = {(r['symbol'], r['bar']): r for r in saved['signal_audit']}
@@ -25,6 +27,8 @@ def replay_saved(audit):
             key = M.seed(st, sym, int(row['code']), row.get('signal', ''), bar, context)
             if key:
                 M.direct_original_bos(st, key, bar, context, now)
+                M.arm_swing_watch(st, key, bar, context)
+        M.watch_swing_bos(st, sym, bar, pd.DataFrame(contexts[sym][-24:]), now)
         M.expire(st, now)
     return dict(date=saved['date'], symbols=len(saved['audit_bars']),
                 method='Saved labels and EMA values; close+1s hypothetical availability; no intrabar reconstruction',
