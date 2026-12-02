@@ -212,11 +212,13 @@ jobs:
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
           set +e
-          # The movers gate is part of the alert contract, so the regression
-          # step pins it to the live setting instead of inheriting a default.
-          M16_YAHOO_COORDINATE=0 M16_MOVERS_GATE=gate M16_MOVERS_GATE_UNAVAILABLE=block \
-            M16_MOVERS_GATE_SOURCE=any M16_MOVERS_FETCH=0 \
-            python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers test_m16_movers_tape > "${RUNNER_TEMP:-/tmp}/m16_regressions.log" 2>&1
+          # One definition of the suite, shared with the pull-request check
+          # (.github/workflows/16_m16_checks.yml). m16_regressions.sh pins the
+          # environment itself and unsets anything the caller exported, so this
+          # step cannot drift from what a PR validated. Do not inline the
+          # unittest command here: on 2026-12-02 an env change in this step made
+          # three tests fail only in CI and blocked every start until 11:34.
+          ./m16_regressions.sh > "${RUNNER_TEMP:-/tmp}/m16_regressions.log" 2>&1
           status=$?
           set -e
           cat "${RUNNER_TEMP:-/tmp}/m16_regressions.log"

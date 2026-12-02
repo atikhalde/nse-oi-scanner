@@ -1,0 +1,84 @@
+name: "16. M16 checks (pull request gate)"
+
+# Why this workflow exists
+# -----------------------
+# 2026-12-02: PR #108 added M16_MOVERS_FETCH=0 to the live workflow's regression
+# step. No workflow ran that step on a pull request, so the break merged into
+# main, and every live session start from 09:00 to 11:15 died at it. Twelve runs
+# never reached the market; the movers tape has no bucket before 11:30 that day.
+#
+# This workflow runs the *same* command the live job runs, on every pull request
+# and on every push to main, so that failure lands on the PR instead of at 09:20.
+# It deliberately does not use the restricted `pull_request_target` trigger and
+# requests no write permissions: it only needs to run the tests.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "m16_*.py"
+      - "movers_*.py"
+      - "test_m16_*.py"
+      - "m16_regressions.sh"
+      - "requirements.txt"
+      - ".github/workflows/16_m16_checks.yml"
+      - ".github/workflows/16_live_m16.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m16-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Never let a test reach a real chat, even by accident.
+      M16_BOT_TOKEN: ""
+      M16_CHAT_ID: ""
+      M16_BOT_TOKEN_2: ""
+      M16_CHAT_ID_2: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run the live workflow's regression suite unchanged
+        run: |
+          # Same script the live job calls, so "passed on the PR" means
+          # "passed at 08:55". The script pins its own environment.
+          ./m16_regressions.sh --quiet
+      - name: The live workflow must call that same script (no drift)
+        run: |
+          # Cheap structural check, separate from the suite, so a re-inlined
+          # command line in the live workflow fails here and not tomorrow.
+          python3 - <<'PY'
+          import pathlib
+          live = pathlib.Path(".github/workflows/16_live_m16.yml").read_text()
+          step = live.split("M16 offline regressions", 1)[1].split("M16 pre-session readiness", 1)[0]
+          commands = [line for line in step.splitlines()
+                      if line.strip() and not line.strip().startswith("#")]
+          assert any("./m16_regressions.sh" in line for line in commands), (
+              "the live regression step no longer calls m16_regressions.sh: "
+              + "\n".join(commands))
+          assert not any("python -m unittest" in line for line in commands), (
+              "the live step inlines the unittest command again; call the script")
+          print("live regression step calls m16_regressions.sh")
+          PY
+      - name: Upload the regression log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m16-regression-log-${{ github.run_id }}
+          path: |
+            *.log
+          if-no-files-found: ignore
+          retention-days: 7

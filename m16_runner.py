@@ -2186,8 +2186,27 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("a missing movers list is not pinned to block")
         if "M16_MOVERS_GATE_SOURCE" not in wf_text:
             workflow_issues.append("the accepted movers source is not pinned")
-        if "test_m16_movers_tape" not in wf_text:
-            workflow_issues.append("the movers tape regressions are not in the CI step")
+        # The suite lives in one script that both workflows call, so readiness
+        # checks the script (and that the step still calls it) rather than
+        # looking for an inline command line that no longer exists.
+        script_path = ROOT / "m16_regressions.sh"
+        script = script_path.read_text(encoding="utf-8") if script_path.exists() else ""
+        if not script:
+            workflow_issues.append("m16_regressions.sh is missing")
+        else:
+            for module in ("test_m16_runner", "test_m16_sector", "test_m16_rally",
+                           "test_m16_movers", "test_m16_movers_tape"):
+                if module not in script:
+                    workflow_issues.append(f"{module} is not in m16_regressions.sh")
+            if "-u M16_MOVERS_FETCH" not in script:
+                workflow_issues.append(
+                    "m16_regressions.sh no longer clears M16_MOVERS_FETCH; an inherited "
+                    "value fails three fetch-ladder tests only in CI")
+        if "./m16_regressions.sh" not in wf_text:
+            workflow_issues.append("the live regression step does not call m16_regressions.sh")
+        pr_checks = (ROOT / ".github/workflows/16_m16_checks.yml")
+        if not pr_checks.exists() or "./m16_regressions.sh" not in pr_checks.read_text(encoding="utf-8"):
+            workflow_issues.append("no pull-request workflow runs m16_regressions.sh")
         if "movers_tape.py --pack" not in wf_text:
             workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
         if "movers_report_*.pdf" not in wf_text:
