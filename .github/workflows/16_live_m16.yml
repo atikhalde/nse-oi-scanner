@@ -214,8 +214,11 @@ jobs:
           set +e
           # The movers gate is part of the alert contract, so the regression
           # step pins it to the live setting instead of inheriting a default.
+          # No M16_MOVERS_FETCH=0 here: it returns before the fetch ladder that
+          # test_m16_movers.FetchLadderTests exercises (three tests fail), and
+          # those tests already inject their own transports (no network).
           M16_YAHOO_COORDINATE=0 M16_MOVERS_GATE=gate M16_MOVERS_GATE_UNAVAILABLE=block \
-            M16_MOVERS_GATE_SOURCE=any M16_MOVERS_FETCH=0 \
+            M16_MOVERS_GATE_SOURCE=any \
             python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers test_m16_movers_tape > "${RUNNER_TEMP:-/tmp}/m16_regressions.log" 2>&1
           status=$?
           set -e

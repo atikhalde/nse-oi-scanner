@@ -3150,6 +3150,20 @@ class OperationalHygieneTests(unittest.TestCase):
             R.notify_health(st2, at("10:00:00"), dry_run=False)
         self.assertIn("SBIN", st2["monitoring_health"]["affected"])
 
+    def test_the_ci_regression_step_matches_how_the_suite_must_be_run(self):
+        # PR #108 added M16_MOVERS_FETCH=0 to this step, which returns before the
+        # fetch ladder that three test_m16_movers tests exercise: the live job
+        # would have failed at 09:20 while the local suite was green.
+        wf = (Path(__file__).parent / ".github/workflows/16_live_m16.yml").read_text()
+        step = wf.split("M16 offline regressions", 1)[1].split("M16 pre-session readiness", 1)[0]
+        commands = [line for line in step.splitlines() if line.strip()
+                    and not line.strip().startswith("#")]
+        self.assertTrue(any("test_m16_movers" in line for line in commands), commands)
+        self.assertFalse(any("M16_MOVERS_FETCH=0" in line for line in commands), commands)
+        for setting in ("M16_MOVERS_GATE=gate", "M16_MOVERS_GATE_UNAVAILABLE=block",
+                        "M16_MOVERS_GATE_SOURCE=any"):
+            self.assertIn(setting, step)
+
     def test_readiness_check_flags_schedule_and_gate_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
