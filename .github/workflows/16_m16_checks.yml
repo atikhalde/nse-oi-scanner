@@ -16,6 +16,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      # The M16 modules and their tests.
       - "m16_*.py"
       - "movers_*.py"
       - "test_m16_*.py"
@@ -23,6 +24,24 @@ on:
       - "requirements.txt"
       - ".github/workflows/16_m16_checks.yml"
       - ".github/workflows/16_live_m16.yml"
+      # Modules the suite imports *through* m16_runner/m6_runner but that match
+      # none of the globs above. If one of these breaks an M16 test, the gate
+      # must run on that pull request too -- otherwise the break merges and
+      # surfaces at 08:55, which is the 2026-12-02 failure with a different
+      # filename. `test_the_pull_request_gate_covers_every_module_the_suite_imports`
+      # fails if this list drifts from the actual import graph.
+      - "m6_runner.py"
+      - "live_runner.py"
+      - "feeds.py"
+      - "trader.py"
+      - "report.py"
+      - "flow_map.py"
+      - "costs.py"
+      - "dhan_ids.py"
+      - "gate.py"
+      - "learn_log.py"
+      - "master_scanner.py"
+      - "telegram_bot.py"
   push:
     branches: [main]
   workflow_dispatch:
