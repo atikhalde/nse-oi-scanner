@@ -3202,6 +3202,11 @@ class OperationalHygieneTests(unittest.TestCase):
         # This walks the real import graph from the suite's entry modules and
         # fails if any reachable local module is neither matched by the gate's
         # globs nor listed explicitly.
+        #
+        # The entry list is read from m16_regressions.sh, never hardcoded here:
+        # a second copy would let someone add a test module to the suite while
+        # this walker kept looking at the old set. That is the same duplicate
+        # source of truth this whole change exists to remove.
         import fnmatch
         import ast
 
@@ -3211,11 +3216,19 @@ class OperationalHygieneTests(unittest.TestCase):
         globs = [line.strip().strip('-').strip().strip('"')
                  for line in block.splitlines() if line.strip().startswith("- ")]
 
-        entry = ["m16_runner", "m16_movers", "movers_tape", "movers_report",
-                 "test_m16_runner", "test_m16_movers", "test_m16_movers_tape",
-                 "test_m16_transport", "test_m16_feed", "test_m16_telemetry",
-                 "test_m16_audit", "test_m16_sector", "test_m16_rally",
-                 "test_m16_calendar"]
+        script = (root / "m16_regressions.sh").read_text(encoding="utf-8")
+        suite = script.split('MODULES="', 1)[1].split('"', 1)[0]
+        entry = suite.replace("\\\n", " ").split()
+        self.assertTrue(entry, "could not read the module list from m16_regressions.sh")
+
+        # Every M16 test file on disk must be in that list. Without this, a new
+        # test_m16_*.py is simply never executed -- green locally by omission,
+        # and the thing it guards breaks in production unannounced.
+        on_disk = sorted(p.stem for p in root.glob("test_m16_*.py"))
+        self.assertEqual(sorted(set(on_disk) - set(entry)), [], (
+            "these test files exist but m16_regressions.sh never runs them: "
+            f"{on_disk} vs {entry}"))
+
         seen, queue = set(), list(entry)
         while queue:
             mod = queue.pop()
@@ -3285,6 +3298,40 @@ class OperationalHygieneTests(unittest.TestCase):
             self.assertIn("pinned to block", issues)
             self.assertIn("movers_gate", report)
             self.assertIn("opening_note", report["movers_gate"])
+
+    def test_readiness_notices_a_module_leaving_the_regression_suite(self):
+        # Readiness used to validate a hardcoded subset of five module names, so
+        # dropping test_m16_audit (or telemetry/front/calendar) from the script
+        # was invisible: the suite silently shrank and the start still looked
+        # clean. It now reads the script's MODULES and counts them.
+        real_script = (Path(__file__).parent / "m16_regressions.sh").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            live = (Path(__file__).parent / ".github/workflows/16_live_m16.yml").read_text()
+            (root / ".github/workflows/16_live_m16.yml").write_text(live)
+            (root / ".github/workflows/16_m16_checks.yml").write_text(
+                (Path(__file__).parent / ".github/workflows/16_m16_checks.yml").read_text())
+            # One module short, everything else intact.
+            (root / "m16_regressions.sh").write_text(
+                real_script.replace("test_m16_audit ", "", 1))
+            for module in ("test_m16_transport", "test_m16_sector", "test_m16_rally",
+                           "test_m16_calendar", "test_m16_feed", "test_m16_runner",
+                           "test_m16_audit", "test_m16_telemetry", "test_m16_movers",
+                           "test_m16_movers_tape"):
+                (root / f"{module}.py").write_text("")
+            state = root / "state16.json"
+            state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
+            captured = {}
+            with patch.object(R, "ROOT", root), patch.object(R, "STATE", state), patch.object(
+                    R.shared.L, "SYMS", ["AXISBANK"]), patch.object(
+                    R.shared, "MEMBERS", {"BANK": ["AXISBANK"]}), patch.object(
+                    R.shared, "symbol_history", return_value={"ok": True, "last_day": "2026-11-26"}), patch(
+                    "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
+                self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
+            issues = " ".join(json.loads(captured["out"])["workflow"]["issues"])
+            self.assertIn("runs only 9 modules", issues)
+            self.assertIn("m16_regressions.sh", issues)
 
 
 if __name__ == '__main__':

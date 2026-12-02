@@ -72,9 +72,26 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run the live workflow's regression suite unchanged
         run: |
-          # Same script the live job calls, so "passed on the PR" means
-          # "passed at 08:55". The script pins its own environment.
-          ./m16_regressions.sh --quiet
+          # Run it the way the live job does: from a clean `git archive` of the
+          # commit, not from the working checkout. The live job unpacks HEAD into
+          # a temp root precisely so fixtures cannot touch tracked state; running
+          # the gate in a checkout where tests may have left files could pass on
+          # the PR and fail at 08:55.
+          TEST_ROOT=$(mktemp -d)
+          trap 'rm -rf "$TEST_ROOT"' EXIT
+          git archive HEAD | tar -x -C "$TEST_ROOT"
+          cd "$TEST_ROOT"
+          # Same script the live job calls, with the same verbosity, so "passed
+          # on the PR" means "passed at 08:55". The script pins its environment.
+          #
+          # Written to a file *and* the console: the failing step's output is the
+          # only thing that explains a red PR, and the upload below has to find a
+          # real file (it used to glob *.log after nothing wrote one).
+          set +e
+          ./m16_regressions.sh --quiet 2>&1 | tee "$GITHUB_WORKSPACE/m16_regressions.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          exit $status
       - name: The live workflow must call that same script (no drift)
         run: |
           # Cheap structural check, separate from the suite, so a re-inlined
