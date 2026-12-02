@@ -248,7 +248,12 @@ def test_stale_entry_suppressed():
         st["signals"][sym] = {"last_bar": cursor_last, "nbars": 5}
         bars = _df([("09:50", 1494, 1496, 1493, 1495), ("09:55", 1497, 1499, 1496, 1498), ("10:00", 1499, 1501, 1498, entry)])
         sent = []
+        # scan_entries() calls save_state() when it registers an entry. Without
+        # this redirect the test overwrote the live state6.json with its own
+        # 1 KB fixture (1.38 MB -> 1.5 KB), destroying the real session state.
+        old_state6 = M.STATE6
         real = (M.send, M.fetch_symbols, M.symbol_history, M.run_engine_jobs)
+        M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
         M.send = lambda text, silent=False, dry_run=False: sent.append(text) or True
         M.fetch_symbols = lambda symbols, now=None, workers=None: {}
         M.symbol_history = lambda s, d: {"ok": True, "warmup": None, "prev_close": 1400.0,
@@ -260,6 +265,7 @@ def test_stale_entry_suppressed():
                                    {sym: M.symbol_history(sym, DAY)}, dry_run=False,
                                    fetch_missing=False)
         finally:
+            M.STATE6 = old_state6
             M.send, M.fetch_symbols, M.symbol_history, M.run_engine_jobs = real
         return stats, sent, st
 
@@ -704,6 +710,17 @@ def test_entry_parity():
         print(f"    EXPECT {etime} {sym} {side} {name} [{M.SECTOR_OF[sym]}] @ {px:.2f}")
 
     ok_net = M.ALLOW_NETWORK
+    # run_cycle() calls save_state() on every one of the 74 candles. Redirect it
+    # to a temp file: this test used to rewrite the live state6.json 74 times.
+    old_state6 = M.STATE6
+    M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
+    # The 74th candle hits run_eod(), which writes paper_test_M6_*.xlsx and
+    # learn/raw_M6_*.csv into the repo. Redirect both so a test run leaves the
+    # tracked artifacts untouched.
+    old_build, old_harvest = M.report.build, M.learn_log.harvest
+    _tmp_out = Path(tempfile.mkdtemp())
+    M.report.build = lambda *a, **k: str(_tmp_out / "paper_test.xlsx")
+    M.learn_log.harvest = lambda *a, **k: None
     real = (M.build_board, M.fetch_symbols, M.fetch_indices, M.wait_target_ready,
             M.send, M.symbol_history, M.index_history, M.preload)
     sent, seen_boards = [], []
@@ -732,6 +749,8 @@ def test_entry_parity():
     finally:
         (M.build_board, M.fetch_symbols, M.fetch_indices, M.wait_target_ready,
          M.send, M.symbol_history, M.index_history, M.preload) = real
+        M.STATE6 = old_state6
+        M.report.build, M.learn_log.harvest = old_build, old_harvest
         M.ALLOW_NETWORK = ok_net
 
     got = sorted(set(got))
@@ -1042,7 +1061,11 @@ def test_persist_score_gate():
         if not confirmed:
             bars = bars.iloc[-2:].reset_index(drop=True)
         sent = []
+        # scan_entries() persists entries through save_state(); keep that write
+        # off the live state6.json (this test used to truncate it).
+        old_state6 = M.STATE6
         real = (M.send, M.fetch_symbols, M.symbol_history, M.run_engine_jobs)
+        M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
         M.send = lambda text, silent=False, dry_run=False: sent.append(text) or True
         M.fetch_symbols = lambda symbols, now=None, workers=None: {}
         M.symbol_history = lambda s, d: {"ok": True, "warmup": None, "prev_close": prev_close,
@@ -1054,6 +1077,7 @@ def test_persist_score_gate():
                                    {sym: bars}, {sym: M.symbol_history(sym, DAY)},
                                    dry_run=False, fetch_missing=False)
         finally:
+            M.STATE6 = old_state6
             M.send, M.fetch_symbols, M.symbol_history, M.run_engine_jobs = real
         return stats, sent, st
 
@@ -1246,8 +1270,41 @@ def main():
     test_stock_leader_ranking()
     test_big_move_follow_through()
     test_day_activity_audit()
-    print("\nALL M6 RUNNER TESTS PASSED")
+    # The success banner is printed by __main__ after the state guard, so a run
+    # that damaged state6.json can never end with "ALL ... PASSED".
+
+
+# Tracked artifacts no test may modify. state6.json is the live session state;
+# the other two are the EOD report this suite can regenerate.
+PROTECTED_ARTIFACTS = ("state6.json", "paper_test_M6_2026-11-17.xlsx",
+                       "learn/raw_M6_2026-11-17.csv")
+
+
+def _artifact_stamps():
+    stamps = {}
+    for name in PROTECTED_ARTIFACTS:
+        path = M.ROOT / name
+        stamps[name] = (path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else None
+    return stamps
+
+
+def test_no_test_writes_tracked_artifacts(before):
+    """Fail the run if any test modified a tracked artifact.
+
+    Three tests used to call scan_entries()/run_cycle() -- which persist through
+    save_state() and run_eod() -- without redirecting M.STATE6 or the report
+    builder. Running this script overwrote the live 1.38 MB state6.json with a
+    1 KB fixture and rebuilt the EOD xlsx/csv, all with exit code 0. Comparing
+    mtime+size before/after the suite catches that without a re-run.
+    """
+    after = _artifact_stamps()
+    changed = sorted(k for k in before if before[k] != after[k])
+    ok("no test wrote a tracked artifact", changed == [],
+       f"changed={changed} before={before} after={after}")
 
 
 if __name__ == "__main__":
+    _before = _artifact_stamps()
     main()
+    test_no_test_writes_tracked_artifacts(_before)
+    print("\nALL M6 RUNNER TESTS PASSED")

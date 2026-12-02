@@ -2194,10 +2194,23 @@ def readiness_check(target_day=None, probe_movers=None):
         if not script:
             workflow_issues.append("m16_regressions.sh is missing")
         else:
-            for module in ("test_m16_runner", "test_m16_sector", "test_m16_rally",
-                           "test_m16_movers", "test_m16_movers_tape"):
-                if module not in script:
-                    workflow_issues.append(f"{module} is not in m16_regressions.sh")
+            # Validate the actual module list, not a hardcoded subset of it. A
+            # subset let half the suite leave the script unnoticed; deriving the
+            # list from the script's own MODULES means a module can only be
+            # dropped by editing that line, and every remaining name is checked
+            # against the files on disk.
+            suite = ""
+            if 'MODULES="' in script:
+                suite = script.split('MODULES="', 1)[1].split('"', 1)[0]
+            modules = suite.replace("\\\n", " ").split()
+            if not modules:
+                workflow_issues.append("m16_regressions.sh has no MODULES list")
+            for module in modules:
+                if not (ROOT / f"{module}.py").exists():
+                    workflow_issues.append(f"{module} is in m16_regressions.sh but does not exist")
+            if len(modules) < 10:
+                workflow_issues.append(
+                    f"m16_regressions.sh runs only {len(modules)} modules; the suite has 10")
             if "-u M16_MOVERS_FETCH" not in script:
                 workflow_issues.append(
                     "m16_regressions.sh no longer clears M16_MOVERS_FETCH; an inherited "
