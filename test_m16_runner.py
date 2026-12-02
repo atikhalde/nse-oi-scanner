@@ -3192,6 +3192,54 @@ class OperationalHygieneTests(unittest.TestCase):
         self.assertIn("M16_MOVERS_GATE_UNAVAILABLE=block", script)
         self.assertIn("test_m16_movers", script)
 
+    def test_the_pull_request_gate_covers_every_module_the_suite_imports(self):
+        # A paths filter is a promise that the gate runs whenever the suite
+        # could break. The suite reaches feeds/live_runner/trader/report/flow_map
+        # through m6_runner but none of those match "m16_*.py" or "movers_*.py",
+        # so a refactor there could break a test and merge unvalidated -- the
+        # 2026-12-02 failure arriving through a different filename.
+        #
+        # This walks the real import graph from the suite's entry modules and
+        # fails if any reachable local module is neither matched by the gate's
+        # globs nor listed explicitly.
+        import fnmatch
+        import ast
+
+        root = Path(__file__).parent
+        pr = (root / ".github/workflows/16_m16_checks.yml").read_text()
+        block = pr.split("pull_request:", 1)[1].split("push:", 1)[0]
+        globs = [line.strip().strip('-').strip().strip('"')
+                 for line in block.splitlines() if line.strip().startswith("- ")]
+
+        entry = ["m16_runner", "m16_movers", "movers_tape", "movers_report",
+                 "test_m16_runner", "test_m16_movers", "test_m16_movers_tape",
+                 "test_m16_transport", "test_m16_feed", "test_m16_telemetry",
+                 "test_m16_audit", "test_m16_sector", "test_m16_rally",
+                 "test_m16_calendar"]
+        seen, queue = set(), list(entry)
+        while queue:
+            mod = queue.pop()
+            if mod in seen or not (root / f"{mod}.py").exists():
+                continue
+            seen.add(mod)
+            tree = ast.parse((root / f"{mod}.py").read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names = [a.name.split(".")[0] for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    names = [node.module.split(".")[0]]
+                else:
+                    continue
+                queue.extend(n for n in names if (root / f"{n}.py").exists())
+
+        uncovered = sorted(
+            mod for mod in seen
+            if not any(fnmatch.fnmatch(f"{mod}.py", g) for g in globs)
+        )
+        self.assertEqual(uncovered, [], (
+            "these modules are reachable from the regression suite but no change "
+            f"to them would run the pull-request gate (globs: {globs})"))
+
     def test_readiness_check_flags_schedule_and_gate_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
