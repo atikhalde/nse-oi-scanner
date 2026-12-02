@@ -402,6 +402,13 @@ an alert that was already delivered and are never suppressed.
 - `M16_MOVERS_GATE_SOURCE` — `any` (default: the own-bars ranking answers when the
   exchange is unreachable) or `exchange` (own bars never satisfy the gate, so the
   unavailable policy decides).
+- `M16_MOVERS_FETCH=0` — no fetch at all: `fetch()` returns nothing, `start()`
+  starts no thread, and the gate answers `unavailable` / `pass_unchecked` exactly
+  as it does behind a blocked network. `probe()` ignores it. The regression suite
+  needs this: it runs while the market is open, and on a runner that can reach NSE
+  (GitHub's) the movers thread otherwise fills the snapshot mid-test and the gate
+  starts blocking the synthetic fixtures — on 2026-12-02 that alone took the whole
+  session down before it began. `test_m16_calendar` and `test_m16_runner` pin it.
 
 **What a blocked entry leaves behind.** The event is still recorded (`live: false`,
 `movers_gate.action: block`, rank/source/reason) so the EOD shows exactly what the

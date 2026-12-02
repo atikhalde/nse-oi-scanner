@@ -19,13 +19,22 @@ DAY = "2026-11-20"
 
 _MOVERS_TMP = None
 _MOVERS_ROOTS = {}
+_MOVERS_FETCH = None
 
 
 def setUpModule():
     """Point the movers tape/report at a temp dir: the live-session tests below do
     reach the sampling hook, and nothing may land in the checkout (the workflow
-    commits `movers_report_*.pdf`)."""
-    global _MOVERS_TMP
+    commits `movers_report_*.pdf`).
+
+    Also keep the exchange out of the process. On a runner that can reach NSE
+    the movers thread fills the snapshot and the gate starts blocking the
+    synthetic AXISBANK fixtures, which empties the outbox these tests read —
+    that is exactly how the 2026-12-02 session died before it began.
+    """
+    global _MOVERS_TMP, _MOVERS_FETCH
+    _MOVERS_FETCH = os.environ.get("M16_MOVERS_FETCH")
+    os.environ["M16_MOVERS_FETCH"] = "0"
     import movers_report
     import movers_tape
     _MOVERS_TMP = Path(tempfile.mkdtemp())
@@ -38,6 +47,10 @@ def tearDownModule():
     import shutil
     import movers_report
     import movers_tape
+    if _MOVERS_FETCH is None:
+        os.environ.pop("M16_MOVERS_FETCH", None)
+    else:
+        os.environ["M16_MOVERS_FETCH"] = _MOVERS_FETCH
     for module in (movers_tape, movers_report):
         module.ROOT = _MOVERS_ROOTS.get(module.__name__, module.ROOT)
     if _MOVERS_TMP:

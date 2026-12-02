@@ -68,6 +68,21 @@ def enabled():
     return os.getenv("M16_MOVERS", "1") != "0"
 
 
+def fetch_enabled():
+    """`M16_MOVERS_FETCH=0` keeps the exchange out of this process.
+
+    The regression suite runs while the market is open. On a runner that *can*
+    reach NSE — GitHub's, unlike the rest of our tooling — `start()` would fill
+    the snapshot mid-test and the gate would start suppressing the synthetic
+    fixtures, so the same suite would pass offline and fail online. This switch
+    says "no fetch" without touching the gate: everything downstream then
+    reports the list as unavailable or stale, exactly as it does behind a
+    blocked network. `probe()` deliberately ignores it — it exists to answer
+    "can this machine reach the exchange?".
+    """
+    return os.getenv("M16_MOVERS_FETCH", "1") != "0"
+
+
 def derived_enabled():
     """`M16_MOVERS_DERIVED=0` keeps the own-bars fallback off (exchange only)."""
     return enabled() and os.getenv("M16_MOVERS_DERIVED", "1") != "0"
@@ -326,6 +341,9 @@ def fetch(side, timeout=12):
     Never raises: every attempt lands in `_trace`, so a runner that is refused can
     say *why* instead of "unavailable".
     """
+    if not fetch_enabled():
+        _note("offline", "-", f"index={INDEX[side]}", note="M16_MOVERS_FETCH=0")
+        return None, None
     for transport in ("curl_cffi", "requests"):
         if transport == "curl_cffi":
             try:
@@ -902,7 +920,7 @@ def ranks_for(symbol, group, at=None):
 def start(log=None, at=None):
     """Keep the snapshot fresh in a daemon thread. Idempotent, never raises."""
     global _thread
-    if not enabled():
+    if not enabled() or not fetch_enabled():
         return None
     with _lock:
         if _thread is not None and _thread.is_alive():

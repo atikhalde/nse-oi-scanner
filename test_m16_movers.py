@@ -733,6 +733,22 @@ class FetchLadderTests(unittest.TestCase):
             M.fetch("losers", timeout=1)
         self.assertIn("TLS reset", M.trace_text(6))
 
+    def test_the_offline_switch_never_touches_a_transport(self):
+        """`M16_MOVERS_FETCH=0` is what keeps the regression suite offline.
+
+        Without it the suite behaves differently on a network that can reach
+        NSE: the snapshot fills mid-run and the gate blocks the synthetic
+        fixtures. The switch has to stop at the transport boundary.
+        """
+        touched = []
+        with patch.dict(os.environ, {"M16_MOVERS_FETCH": "0"}), patch.object(
+                M, "_session_for", lambda transport, host: touched.append((transport, host))):
+            self.assertEqual(M.fetch("gainers"), (None, None))
+            self.assertEqual(M.fetch("losers"), (None, None))
+            self.assertIsNone(M.start())
+        self.assertEqual(touched, [])
+        self.assertIn("M16_MOVERS_FETCH=0", M.trace_text(4))
+
     def test_fno_is_rebuilt_when_the_payload_has_no_fno_category(self):
         payload = {"allSec": {"data": [row("BOSCHLTD", 7.99), row("URBANCO", 9.10),
                                        row("MOTHERSON", 7.08)],

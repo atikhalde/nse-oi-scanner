@@ -1,10 +1,34 @@
 """Holiday guards must not disguise real feed outages as market closure."""
+import os
 import unittest
 from datetime import datetime
 from unittest.mock import patch
 import m16_calendar as C
 import m16_model as M
 import m16_runner as R
+
+_FETCH = None
+
+
+def setUpModule():
+    """These tests call `R.main()`, which starts the movers fetch thread.
+
+    On a runner that can reach NSE that thread fills the movers snapshot within
+    milliseconds, and every later module sees a real gainers list — so the
+    suite would pass on a blocked network and fail on GitHub's. Keep the
+    exchange out of the process: the gate then reports "unavailable", the state
+    the offline fixtures describe.
+    """
+    global _FETCH
+    _FETCH = os.environ.get("M16_MOVERS_FETCH")
+    os.environ["M16_MOVERS_FETCH"] = "0"
+
+
+def tearDownModule():
+    if _FETCH is None:
+        os.environ.pop("M16_MOVERS_FETCH", None)
+    else:
+        os.environ["M16_MOVERS_FETCH"] = _FETCH
 
 
 def at(day, time='10:00:00'):
