@@ -27,6 +27,11 @@ def gainers(fno=None, allsec=None, when="30-Nov-2026 10:40:00"):
             "NIFTY": {"data": [], "timestamp": when}}
 
 
+def extra_quotes(**changes):
+    """Own-bar quotes for curated non-F&O names (m16_extra_universe.csv)."""
+    return quotes(**changes)
+
+
 def snapshot(at="2026-11-30 10:45", when="30-Nov-2026 10:40:00", fno_gainers=None,
              fno_losers=None, all_gainers=None, all_losers=None):
     payloads = {
@@ -97,15 +102,40 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(value["category"], "F&O")
         self.assertEqual(value["list"], "gainers")
 
-    def test_non_fno_buy_uses_all_securities(self):
-        value = M.verdict("URBANCO", "BUY", "NON-F&O", at=ts("2026-11-30 10:46"))
-        self.assertEqual(value["category"], "ALL")
-        self.assertTrue(value["on_list"])
-        self.assertEqual(value["rank"], 2)          # BE row above it still counted
+    def test_non_fno_never_reads_the_market_wide_all_securities_board(self):
+        # 2026-12-01: 0 of 139 curated extras ever appeared on allSec, while the
+        # same names led their own universe. allSec must not decide this.
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+                               at=ts("2026-11-30 10:45")))
+        buy = M.verdict("URBANCO", "BUY", "NON-F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual(buy["category"], "NON-F&O")
+        self.assertEqual(buy["source"], "own-bars")
+        self.assertEqual((buy["on_list"], buy["rank"]), (True, 1))
+        sell = M.verdict("KARURVYSYA", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((sell["list"], sell["on_list"], sell["rank"]), ("losers", True, 1))
 
-    def test_sell_is_checked_against_the_losers_list(self):
+    def test_all_securities_is_context_and_cannot_rescue_a_non_fno_miss(self):
+        # URBANCO is on the exchange allSec board (rank 2), but there is no
+        # like-for-like own-bars reference: the answer must stay unchecked.
+        value = M.verdict("URBANCO", "BUY", "NON-F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((value["status"], value["on_list"]), ("unavailable", None))
+        self.assertIsNone(value.get("all_sec"))
+        M.set_derived(M.derive(extra_quotes(MOTHERSON=7.08), at=ts("2026-11-30 10:45")))
+        missed = M.verdict("URBANCO", "BUY", "NON-F&O", at=ts("2026-11-30 10:46"))
+        self.assertEqual((missed["status"], missed["on_list"]), ("OK", False))
+        # The published allSec row is reported, and the line says it is context.
+        self.assertEqual(missed["all_sec"]["rank"], 2)
+        line = M.line(missed)
+        self.assertIn("not on the non-F&O reference gainers top-20", line)
+        self.assertIn("#2 on the all-securities gainers, context only", line)
+
+    def test_non_fno_sell_is_checked_against_the_reference_losers_list(self):
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+                               at=ts("2026-11-30 10:45")))
         value = M.verdict("KARURVYSYA", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
         self.assertEqual((value["list"], value["on_list"], value["rank"]), ("losers", True, 1))
+        self.assertEqual(M.line(value),
+                         "Movers (own bars): #1 of 1 non-F&O reference losers at 10:45, day -3.10%")
 
     def test_a_gainer_is_not_a_loser(self):
         self.assertFalse(M.verdict("MOTHERSON", "SELL", "F&O", at=ts("2026-11-30 10:46"))["on_list"])
@@ -175,31 +205,40 @@ class GateTests(unittest.TestCase):
 
     def test_a_gainer_is_not_allowed_as_a_sell_entry(self):
         self.assertEqual(self.decide("MOTHERSON", "SELL")["action"], "block")
+        M.set_derived(M.derive(extra_quotes(KARURVYSYA=-3.1, URBANCO=9.1),
+                               at=ts("2026-11-30 10:45")))
         self.assertEqual(self.decide("KARURVYSYA", "SELL")["action"], "pass")
 
-    def test_a_missing_list_passes_by_default_and_says_so(self):
+    def test_a_missing_list_blocks_by_default_and_says_so(self):
         M.set_snapshot(None)
         value = self.decide()
-        self.assertEqual((value["action"], value["status"]), ("pass_unchecked", "unavailable"))
-        self.assertIn("policy pass", value["reason"])
+        self.assertEqual((value["action"], value["status"]), ("block_unchecked", "unavailable"))
+        self.assertEqual(value["unavailable_policy"], "block")
+        self.assertIn("policy block", value["reason"])
 
-    def test_a_missing_list_blocks_when_the_policy_says_block(self):
+    def test_the_old_pass_policy_is_still_available_explicitly(self):
         M.set_snapshot(None)
-        value = self.decide(M16_MOVERS_GATE_UNAVAILABLE="block")
-        self.assertEqual(value["action"], "block_unchecked")
+        value = self.decide(M16_MOVERS_GATE_UNAVAILABLE="pass")
+        self.assertEqual(value["action"], "pass_unchecked")
+        self.assertIn("policy pass", value["reason"])
 
     def test_a_stale_list_is_unchecked_not_a_verdict(self):
         value = self.decide(at="2026-11-30 11:20")
-        self.assertEqual((value["action"], value["status"]), ("pass_unchecked", "stale"))
+        self.assertEqual((value["action"], value["status"]), ("block_unchecked", "stale"))
 
     def test_own_bars_can_answer_unless_the_gate_demands_the_exchange(self):
         M.set_snapshot(None)
-        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSHLTD=7.99), at=ts("2026-11-30 10:45")))
+        M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99), at=ts("2026-11-30 10:45")))
         self.assertEqual(self.decide()["action"], "pass")
         self.assertEqual(self.decide()["source"], "own-bars")
         value = self.decide(M16_MOVERS_GATE_SOURCE="exchange")
-        self.assertEqual(value["action"], "pass_unchecked")
+        self.assertEqual((value["action"], value["status"]), ("block_unchecked", "OK"))
         self.assertIn("asks for the exchange list", value["reason"])
+
+    def test_a_non_fno_entry_blocks_while_the_reference_is_missing(self):
+        # The exchange is fresh for F&O, but there is no like-for-like board.
+        self.assertEqual(self.decide("MOTHERSON")["action"], "pass")
+        self.assertEqual(self.decide("URBANCO")["action"], "block_unchecked")
 
     def test_advisory_mode_never_blocks_and_off_mode_neither_blocks_nor_judges(self):
         value = self.decide("BDL", M16_MOVERS_GATE="advisory")
@@ -383,22 +422,41 @@ class GateInTheAlertPathTests(unittest.TestCase):
         self.assertTrue(event["live"])
         self.assertEqual(len(st["outbox"]), 1)
 
-    def test_no_list_at_all_passes_the_entry_and_says_how_high(self):
+    def test_no_list_at_all_blocks_the_entry_and_says_why(self):
         M.set_snapshot(None)
         st = self.state()
         event = self.emit(st)
-        self.assertEqual(event["movers_gate"]["action"], "pass_unchecked")
-        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "block_unchecked")
+        self.assertFalse(event["live"])
+        self.assertEqual(st["outbox"], {})
+        self.assertIn("BDL" if False else "MOTHERSON", [e["symbol"] for e in st["events"]])
         text = R.alert_text(event)
-        self.assertIn("Movers gate: passed unchecked", text)
+        self.assertIn("Movers gate: would be blocked", text)
 
-    def test_a_missing_list_can_be_made_fatal(self):
+    def test_the_pass_policy_can_still_be_asked_for_explicitly(self):
         M.set_snapshot(None)
-        with patch.dict(os.environ, {"M16_MOVERS_GATE_UNAVAILABLE": "block"}):
+        with patch.dict(os.environ, {"M16_MOVERS_GATE_UNAVAILABLE": "pass"}):
             st = self.state()
             event = self.emit(st)
+        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "pass_unchecked")
+        self.assertIn("Movers gate: passed unchecked", R.alert_text(event))
+
+    def test_a_non_fno_fixture_blocks_until_the_reference_exists(self):
+        # The exchange allSec board lists URBANCO, but the non-F&O gate needs
+        # the like-for-like reference. Regression for the 2026-12-01 day where
+        # 75 extra setups all blocked with on_list=False.
+        st = self.state("URBANCO")
+        event = self.emit(st, "URBANCO")
         self.assertFalse(event["live"])
-        self.assertEqual(event["movers_gate"]["action"], "block_unchecked")
+        self.assertEqual(event["movers_gate"]["category"], "NON-F&O")
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, MOTHERSON=7.08),
+                               at=ts("2026-11-30 10:45")))
+        st = self.state("URBANCO")
+        event = self.emit(st, "URBANCO")
+        self.assertTrue(event["live"])
+        self.assertEqual(event["movers_gate"]["action"], "pass")
+        self.assertEqual(len(st["outbox"]), 1)
 
     def test_advisory_mode_keeps_every_entry(self):
         with patch.dict(os.environ, {"M16_MOVERS_GATE": "advisory"}):
@@ -425,8 +483,9 @@ class UniverseTests(unittest.TestCase):
     def test_group_split_matches_the_extra_universe_file(self):
         self.assertEqual(M.group_of("MOTHERSON"), "F&O")
         self.assertEqual(M.group_of("URBANCO"), "NON-F&O")
-        self.assertEqual(M.category("NON-F&O"), "ALL")
+        self.assertEqual(M.category("NON-F&O"), "NON-F&O")
         self.assertEqual(M.category("F&O"), "F&O")
+        self.assertEqual(M.CATS, ("F&O", "ALL", "NON-F&O"))
 
 
 
@@ -639,7 +698,21 @@ class OwnBarsReachTheParentProcessTests(unittest.TestCase):
         self.assertEqual(R.install_own_movers({"close": "2026-11-30T10:45:00+05:30"}), 0)
         self.assertIsNone(M.derived_snapshot())
         self.assertEqual(M.decision("MOTHERSON", "BUY", at=ts("2026-11-30 10:46"))["action"],
-                         "pass_unchecked")
+                         "block_unchecked")
+
+    def test_extra_universe_quotes_reach_the_non_fno_reference(self):
+        # Regression: m16_sector.stock_block only emits M6 sector members, so
+        # extras never reached own_quotes and every non-F&O entry blocked on a
+        # missing reference even though its own bars existed.
+        snapshot = dict(self.snapshot_from_board(),
+                        own_quotes={"MOTHERSON": (163.60, 152.80), "URBANCO": (109.1, 100.0)})
+        used = R.install_own_movers(snapshot)
+        self.assertEqual(used, 2)
+        self.assertEqual(M.decision("URBANCO", "BUY", at=ts("2026-11-30 10:46"))["action"], "pass")
+        self.assertEqual(M.decision("URBANCO", "BUY", at=ts("2026-11-30 10:46"))["source"], "own-bars")
+        block = M.block(at=ts("2026-11-30 10:46"))
+        self.assertEqual(block["NON-F&O"]["gainers"][0]["symbol"], "URBANCO")
+        self.assertEqual(block["non_fno_source"], "own-bars")
 
 
 class GateVisibilityTests(unittest.TestCase):
@@ -661,7 +734,8 @@ class GateVisibilityTests(unittest.TestCase):
     def test_no_list_by_0950_raises_exactly_one_notice(self):
         st = dict(diagnostics=[], date="2026-11-30")
         first = R.movers_gate_notice(st, self.at("09:50:00"))
-        self.assertIn("pass unchecked", first)
+        self.assertIn("entries block until a list is available", first)
+        self.assertIn("policy block", first)
         self.assertIsNone(R.movers_gate_notice(st, self.at("10:30:00")))   # once per session
         self.assertEqual([d["reason"] for d in st["diagnostics"]], ["movers gate unchecked"])
 
@@ -858,15 +932,29 @@ class RealCaptureTests(unittest.TestCase):
         self.assertEqual(M.line(M.verdict("BDL", "BUY", "F&O", at=ts("2026-12-01 11:40"))),
                          "NSE movers: not on the F&O gainers top-20 at 11:40")
 
-    def test_a_trade_for_trade_row_says_why_it_is_not_a_member(self):
-        line = M.line(M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40")))
-        self.assertIn("#1 of 20", line)
+    def test_a_trade_for_trade_row_is_named_but_never_a_pass(self):
+        # SMLMAH-RE is row 1 on the exchange's allSec losers list, but a BE/BZ
+        # row is not a member and allSec cannot gate a non-F&O entry anyway.
+        value = M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40"))
+        self.assertEqual((value["status"], value["on_list"]), ("unavailable", None))
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+                               at=ts("2026-12-01 11:38")))
+        value = M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40"))
+        self.assertEqual((value["status"], value["on_list"]), ("OK", False))
+        line = M.line(value)
         self.assertIn("trade-for-trade", line)
-        self.assertNotIn("not on the", line)
+        self.assertIn("context only", line)
 
-    def test_a_name_outside_the_scan_still_reads_on_the_all_securities_list(self):
-        line = M.line(M.verdict("MTARTECH", "BUY", "NON-F&O", at=ts("2026-12-01 11:40")))
-        self.assertEqual(line, "NSE movers: #1 of 20 all-securities gainers at 11:40, day +20.00%")
+    def test_a_name_outside_the_scan_is_reported_as_context_only(self):
+        # MTARTECH is #1 on allSec gainers here, but a non-F&O entry is judged
+        # on the like-for-like reference, so the line must not claim a pass.
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+                               at=ts("2026-12-01 11:38")))
+        value = M.verdict("MTARTECH", "BUY", "NON-F&O", at=ts("2026-12-01 11:40"))
+        self.assertEqual((value["category"], value["on_list"]), ("NON-F&O", False))
+        line = M.line(value)
+        self.assertTrue(line.startswith("Movers (own bars): not on the non-F&O reference gainers"))
+        self.assertIn("#1 on the all-securities gainers, context only", line)
 
     def test_staleness_runs_on_the_exchange_clock(self):
         value = M.verdict("SWIGGY", "BUY", "F&O", at=ts("2026-12-01 12:00"))
@@ -876,8 +964,14 @@ class RealCaptureTests(unittest.TestCase):
     def test_telemetry_cells_carry_the_exchange_rank_and_source(self):
         self.assertEqual(M.ranks_for("SWIGGY", "F&O", at=ts("2026-12-01 11:40")),
                          {"movers_gain_rank": 1, "movers_gain_of": 20, "movers_source": "NSE"})
+
+    def test_a_non_fno_cell_reads_the_reference_and_keeps_allsec_as_context(self):
+        M.set_derived(M.derive(extra_quotes(MTARTECH=20.0, URBANCO=9.1),
+                               at=ts("2026-12-01 11:38")))
         self.assertEqual(M.ranks_for("MTARTECH", "NON-F&O", at=ts("2026-12-01 11:40")),
-                         {"movers_gain_rank": 1, "movers_gain_of": 20, "movers_source": "NSE"})
+                         {"movers_gain_rank": 1, "movers_gain_of": 2,
+                          "movers_source": "own-bars",
+                          "movers_all_gain_rank": 1, "movers_all_gain_of": 20})
 
 
 if __name__ == "__main__":

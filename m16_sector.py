@@ -258,6 +258,11 @@ def stock_block(S, board, safe_bars, history, seconds=None):
             own_quotes[sym] = (metrics['close'], prev_close)
         # Where the stock stood on NSE's own movers list at this candle.
         try:
+            # Non-F&O cells need the like-for-like reference. The board's own
+            # rows are the F&O sector members, so install this candle's quotes
+            # before asking (a fresh exchange snapshot must not starve it).
+            if m16_movers.group_of(sym) != "F&O":
+                m16_movers.note_quotes(own_quotes, at=close_ts)
             cell.update(m16_movers.ranks_for(sym, m16_movers.group_of(sym), at=close_ts))
         except Exception:
             pass

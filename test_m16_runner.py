@@ -20,6 +20,9 @@ DAY = "2026-11-20"
 _MOVERS_TMP = None
 _MOVERS_ROOTS = {}
 _MOVERS_FETCH = None
+_MOVERS_GATE = None
+_MOVERS_DECISION_PATCH = None
+_REAL_MOVERS_DECISION = None
 
 
 def setUpModule():
@@ -32,9 +35,23 @@ def setUpModule():
     synthetic AXISBANK fixtures, which empties the outbox these tests read —
     that is exactly how the 2026-12-02 session died before it began.
     """
-    global _MOVERS_TMP, _MOVERS_FETCH
+    global _MOVERS_TMP, _MOVERS_FETCH, _MOVERS_GATE
     _MOVERS_FETCH = os.environ.get("M16_MOVERS_FETCH")
+    _MOVERS_GATE = os.environ.get("M16_MOVERS_GATE")
     os.environ["M16_MOVERS_FETCH"] = "0"
+    # These fixtures are synthetic and predate the movers contract. The strict
+    # entry gate is exercised in test_m16_movers; keep this module focused on
+    # the state machine, timing, sector gate and delivery ledger. Give every
+    # synthetic entry a definitive pass so the unrelated machinery is tested.
+    global _MOVERS_DECISION_PATCH, _REAL_MOVERS_DECISION
+    import m16_movers
+    _REAL_MOVERS_DECISION = m16_movers.decision
+    _MOVERS_DECISION_PATCH = patch.object(
+        m16_movers, "decision",
+        lambda *a, **k: dict(mode="gate", action="pass", status="OK", on_list=True,
+                             rank=1, of=1, list="gainers", category="F&O",
+                             source="NSE", reason="synthetic test pass"))
+    _MOVERS_DECISION_PATCH.start()
     import movers_report
     import movers_tape
     _MOVERS_TMP = Path(tempfile.mkdtemp())
@@ -51,6 +68,12 @@ def tearDownModule():
         os.environ.pop("M16_MOVERS_FETCH", None)
     else:
         os.environ["M16_MOVERS_FETCH"] = _MOVERS_FETCH
+    if _MOVERS_GATE is None:
+        os.environ.pop("M16_MOVERS_GATE", None)
+    else:
+        os.environ["M16_MOVERS_GATE"] = _MOVERS_GATE
+    if _MOVERS_DECISION_PATCH is not None:
+        _MOVERS_DECISION_PATCH.stop()
     for module in (movers_tape, movers_report):
         module.ROOT = _MOVERS_ROOTS.get(module.__name__, module.ROOT)
     if _MOVERS_TMP:
@@ -1611,7 +1634,10 @@ class RunnerTests(unittest.TestCase):
                     bar=at('09:50').isoformat(), observed=at('09:55:03').isoformat(),
                     price=price, bos=bos, pullback='FIB_0.236_0.382',
                     seed=at('09:45').isoformat(), signal='BUY-EX',
-                    sector_gate={})
+                    sector_gate={},
+                    movers_gate=dict(mode='gate', action='pass', status='OK', on_list=True,
+                                     rank=1, of=1, list='gainers', category='F&O',
+                                     source='NSE', reason='synthetic test pass'))
 
     def board_state(self, event, observed='09:55:22'):
         st = M.fresh_state(DAY)
@@ -1917,6 +1943,264 @@ class RunnerTests(unittest.TestCase):
             content = (Path(tmp)/f'activity_M16_{DAY}.txt').read_text()
             self.assertIn('AXISBANK', content)
             self.assertTrue(st['eod_done'])
+
+
+class ExtraUniverseCoverageTests(unittest.TestCase):
+    """The extras must reach both the telemetry block and the own-bars ranking.
+
+    Regression for 2026-12-02: `telemetry_M16_2026-12-02_stocks.json` carries 63
+    F&O series and zero of the 139 scanned extras, and the same 63-symbol set fed
+    the own-bars ranking. `universe_extras()` is the additive fix.
+    """
+
+    def frame(self, closes):
+        idx = pd.date_range('2026-11-20 09:15', periods=len(closes), freq='5min',
+                            tz='Asia/Kolkata')
+        # `universe_extras` reads the normalized frame (a `dt` column, not the index).
+        return pd.DataFrame(dict(dt=idx, open=closes, high=[c * 1.01 for c in closes],
+                                 low=[c * 0.99 for c in closes], close=closes,
+                                 volume=100., ema9=closes, ema10=closes))
+
+    def test_extra_names_get_a_telemetry_row_from_their_own_bars(self):
+        now = at('10:45')
+        closes = [100. + i * 0.5 for i in range(18)]
+        latest = {'URBANCO': (self.frame(closes), now), 'MOTHERSON': (self.frame(closes), now)}
+        cache = {'URBANCO': dict(prev_close=100.), 'MOTHERSON': dict(prev_close=100.)}
+        with patch.object(R.shared.L, 'SYMS', ['URBANCO', 'MOTHERSON']), patch.object(
+                R.shared, 'SECTOR_OF', {'MOTHERSON': 'AUTO'}):
+            rows = R.universe_extras({}, latest, cache, now)
+        self.assertIn('URBANCO', rows)
+        self.assertEqual(rows['URBANCO']['group'] if 'group' in rows['URBANCO'] else 'NON-F&O',
+                         'NON-F&O')
+        self.assertGreater(rows['URBANCO']['chg_pct'], 0)
+
+    def test_a_name_without_a_previous_close_is_not_invented(self):
+        now = at('10:45')
+        latest = {'URBANCO': (self.frame([100. + i for i in range(18)]), now)}
+        with patch.object(R.shared.L, 'SYMS', ['URBANCO']):
+            rows = R.universe_extras({}, latest, {'URBANCO': {}}, now)
+        self.assertEqual(rows, {})
+
+    def test_the_board_result_and_extra_quotes_merge_into_one_ranking(self):
+        import m16_movers
+        m16_movers.set_snapshot(None)
+        m16_movers.set_derived(None)
+        self.addCleanup(m16_movers.set_snapshot, None)
+        self.addCleanup(m16_movers.set_derived, None)
+        result = {'close': '2026-11-20T10:45:00+05:30', 'sectors': {},
+                  'own_quotes': {'AXISBANK': (111., 108.)}}
+        used = R.install_own_movers(result, {'URBANCO': (109.1, 100.0)})
+        self.assertEqual(used, 2)
+        self.assertNotIn('own_quotes', result)          # never persists 349 pairs
+        snap = m16_movers.derived_snapshot()
+        self.assertEqual(snap['quotes'], 2)
+        self.assertEqual(m16_movers.decision('URBANCO', 'BUY', at=at('10:46'))['action'], 'pass')
+
+
+class MoversSendGateTests(unittest.TestCase):
+    """The 2026-12-01/02 delivery defects, one test per failure mode.
+
+    These deliberately restore the real `m16_movers.decision` (the module-wide
+    synthetic pass is for the unrelated state-machine fixtures) and control the
+    verdict instead, so the assertions are about the actual gate arithmetic.
+    """
+
+    def setUp(self):
+        import m16_movers
+        self.movers = m16_movers
+        env = patch.dict(os.environ, {'M16_MOVERS': '1', 'M16_MOVERS_GATE': 'gate',
+                                      'M16_MOVERS_GATE_UNAVAILABLE': 'block'})
+        env.start()
+        self.addCleanup(env.stop)
+        real = patch.object(m16_movers, 'decision', _REAL_MOVERS_DECISION)
+        real.start()
+        self.addCleanup(real.stop)
+        # setUpModule also pins gate_mode() to a passing synthetic default; this
+        # class must see the real "gate" setting or the mirror check is skipped.
+        real_mode = patch.object(m16_movers, 'gate_mode', lambda: 'gate')
+        real_mode.start()
+        self.addCleanup(real_mode.stop)
+
+    @staticmethod
+    def verdict(status='OK', on_list=True, rank=3, side='gainers'):
+        return dict(status=status, side=side, category='F&O', list=side, source='NSE',
+                    on_list=on_list, rank=rank, of=20, per_change=4.2,
+                    as_of='2026-11-20T09:51:00+05:30')
+
+    def event(self):
+        st, _ = armed()
+        with patch.object(self.movers, 'verdict', return_value=self.verdict()):
+            M.running_bar(st, 'AXISBANK', bar('09:50', h=112, l=108, c=111), at('09:52'))
+        item = next(iter(st['outbox'].values()))
+        item['event']['movers_gate'] = dict(mode='gate', action='pass', status='OK',
+                                            on_list=True, rank=3, of=20, list='gainers',
+                                            category='F&O', source='NSE')
+        item['status'] = 'pending'
+        return st
+
+    def flush_with(self, st, values, when='09:52:01'):
+        values = list(values)
+        import m16_movers
+        def current(*args, **kwargs):
+            return dict(values.pop(0) if len(values) > 1 else values[0])
+        with patch.object(m16_movers, 'verdict', side_effect=current), \
+                patch.object(R, 'save'), patch.object(R, 'telegram_targets', return_value=[('t', 'c')]), \
+                patch.object(R.tg, 'send_message_to', return_value=True) as send:
+            R.flush(st, at(when))
+        return send
+
+    def test_a_list_that_moved_off_the_stock_before_the_send_never_goes_out(self):
+        st = self.event()
+        send = self.flush_with(st, [self.verdict(on_list=False, rank=None)])
+        send.assert_not_called()
+        item = next(iter(st['outbox'].values()))
+        self.assertEqual(item['status'], 'movers_rejected')
+        self.assertEqual(item['event']['movers_gate_at_send']['action'], 'block')
+        self.assertTrue(any('movers gate blocked at send' in d['reason']
+                            for d in st['diagnostics']))
+
+    def test_a_list_that_disappeared_before_the_send_never_goes_out(self):
+        st = self.event()
+        send = self.flush_with(st, [self.verdict(status='unavailable', on_list=None, rank=None)])
+        send.assert_not_called()
+        item = next(iter(st['outbox'].values()))
+        self.assertEqual(item['status'], 'movers_rejected')
+        self.assertEqual(item['event']['movers_gate_at_send']['action'], 'block_unchecked')
+
+    def test_an_entry_that_passed_at_detection_still_sends_while_it_stays_listed(self):
+        st = self.event()
+        send = self.flush_with(st, [self.verdict()])
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(next(iter(st['outbox'].values()))['status'], 'sent')
+
+    def test_a_rejected_entry_is_terminal_and_never_reflushed(self):
+        st = self.event()
+        self.flush_with(st, [self.verdict(on_list=False, rank=None)])
+        self.flush_with(st, [self.verdict()])       # the list comes back later
+        item = next(iter(st['outbox'].values()))
+        self.assertEqual(item['status'], 'movers_rejected')
+        self.assertNotIn('deliveries', item)
+
+    def test_a_slow_first_destination_cannot_send_to_the_mirror_after_a_block(self):
+        import m16_movers
+        st = self.event()
+        # gate check -> pass, primary can_send -> pass, mirror can_send -> block
+        values = [self.verdict(), self.verdict(), self.verdict(on_list=False, rank=None)]
+
+        def current(*args, **kwargs):
+            return dict(values.pop(0) if len(values) > 1 else values[0])
+
+        with patch.dict(os.environ, dict(M16_BOT_TOKEN='primary-secret',
+                                         M16_CHAT_ID='primary-chat',
+                                         M16_BOT_TOKEN_2='mirror-secret',
+                                         M16_CHAT_ID_2='mirror-chat')), \
+                patch.object(m16_movers, 'verdict', side_effect=current), \
+                patch.object(R, 'save'), patch.object(
+                    R.tg, 'send_message_to', return_value=True) as send:
+            R.flush(st, at('09:52:01'))
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['primary-secret'])
+        item = next(iter(st['outbox'].values()))
+        self.assertEqual(item['status'], 'movers_rejected')
+        self.assertEqual(item['deliveries'][R.target_id('mirror-secret', 'mirror-chat')],
+                         'expired_unsent')
+
+    def test_the_delayed_path_rechecks_the_list_instead_of_replaying_the_old_verdict(self):
+        # IRFC/DLF/CROMPTON/NBCC/JSWENERGY were explicit gate blocks on
+        # 2026-12-01 that the delayed path re-queued and sent anyway.
+        st, _ = armed()
+        st['sector_gate_required'] = False
+        event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
+                     bar=at('09:50').isoformat(), observed=at('09:55:03').isoformat(),
+                     price=111.4, bos=111., pullback='FIB', seed=at('09:45').isoformat(),
+                     signal='BUY-EX', sector_gate=dict(status='disabled'), live=False,
+                     movers_gate=dict(mode='gate', action='block', status='OK',
+                                      on_list=False, rank=None, of=20, list='gainers',
+                                      category='F&O', source='NSE'))
+        st['events'].append(event)
+        rows = [(dict(close=111.4), None, '', {})]
+        import m16_movers
+        with patch.object(m16_movers, 'verdict',
+                          return_value=self.verdict(on_list=False, rank=None)), \
+                patch.object(R.m16_sector, 'decision', return_value=dict(
+                    status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
+            R.queue_late_entries(st, 'AXISBANK', rows, at('10:00'))
+        self.assertNotIn('E1', st['outbox'])          # no second chance for a blocked entry
+        self.assertEqual(event['movers_gate_at_send']['action'], 'block')
+
+    def test_a_delayed_requeue_refreshes_observed_so_it_is_not_born_expired(self):
+        # INOXWIND/TEJASNET were re-queued with the original observed timestamp
+        # and expired unsent at ages of ~625s and ~408s.
+        st, _ = armed()
+        st['sector_gate_required'] = False
+        event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
+                     bar=at('09:50').isoformat(), observed=at('09:52').isoformat(),
+                     price=111.4, bos=111., pullback='FIB', seed=at('09:45').isoformat(),
+                     signal='BUY-EX', sector_gate=dict(status='disabled'), live=False)
+        st['events'].append(event)
+        st['outbox']['E1'] = dict(event=event, status='expired_unsent')
+        rows = [(dict(close=111.4), None, '', {})]
+        import m16_movers
+        with patch.object(m16_movers, 'verdict', return_value=self.verdict()), \
+                patch.object(R.m16_sector, 'decision', return_value=dict(
+                    status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
+            R.queue_late_entries(st, 'AXISBANK', rows, at('10:00'))
+        item = st['outbox']['E1']
+        self.assertEqual(item['status'], 'pending')
+        self.assertEqual(item['event']['observed'], at('10:00').isoformat())
+        self.assertTrue(R.event_fresh(item['event'], at('10:00:10')))
+        # The old behaviour (keeping 09:52) would have been 480s old here.
+        stale = dict(item['event'], observed=at('09:52').isoformat())
+        self.assertFalse(R.event_fresh(stale, at('10:00:10')))
+
+    def test_advisory_mode_never_suppresses_at_send_time(self):
+        # The live workflow runs advisory: a list miss must annotate, not drop.
+        import m16_movers
+        st = self.event()
+        with patch.object(m16_movers, 'gate_mode', return_value='advisory'), \
+                patch.object(m16_movers, 'verdict',
+                             return_value=self.verdict(on_list=False, rank=None)), \
+                patch.object(R, 'save'), patch.object(
+                    R, 'telegram_targets', return_value=[('t', 'c')]), patch.object(
+                    R.tg, 'send_message_to', return_value=True) as send:
+            R.flush(st, at('09:52:01'))
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(next(iter(st['outbox'].values()))['status'], 'sent')
+
+    def test_a_between_send_freshness_stop_is_not_called_a_movers_rejection(self):
+        # The mirror can be refused by the candle window rather than by the list;
+        # the two must stay distinguishable in the audit.
+        import m16_movers
+        st = self.event()
+        # event_fresh(grace) and the first destination both read the clock; the
+        # mirror check is the one that must land 40s past the close.
+        clock = iter([0., 0., 0., 40.])
+        with patch.dict(os.environ, dict(M16_BOT_TOKEN='primary-secret',
+                                         M16_CHAT_ID='primary-chat',
+                                         M16_BOT_TOKEN_2='mirror-secret',
+                                         M16_CHAT_ID_2='mirror-chat')), \
+                patch.object(m16_movers, 'verdict', return_value=self.verdict()), \
+                patch.object(R.time, 'monotonic', side_effect=lambda: next(clock)), \
+                patch.object(R, 'save'), patch.object(
+                    R.tg, 'send_message_to', return_value=True) as send:
+            R.flush(st, at('09:52:01'))
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['primary-secret'])
+        item = next(iter(st['outbox'].values()))
+        self.assertEqual(item['status'], 'partial')    # not movers_rejected, not retryable
+        reasons = " ".join(d.get('reason', '') for d in st['diagnostics'])
+        self.assertIn('delivery stopped between destinations', reasons)
+        self.assertNotIn('movers gate blocked', reasons)
+
+    def test_a_rejected_twin_does_not_promote_its_duplicate_forever(self):
+        st = self.event()
+        twin = next(iter(st['outbox'].values()))
+        duplicate = copy.deepcopy(twin)
+        duplicate['event']['id'] += ':dup'
+        duplicate['status'] = 'duplicate_suppressed'
+        duplicate['suppresses'] = twin['event']['id']
+        st['outbox']['dup'] = duplicate
+        twin['status'] = 'movers_rejected'
+        R.promote_stranded_duplicates(st)
+        self.assertEqual(st['outbox']['dup']['status'], 'movers_rejected')
 
 
 class MirrorTests(unittest.TestCase):
@@ -2887,6 +3171,30 @@ class OperationalHygieneTests(unittest.TestCase):
             issues = " ".join(report["workflow"]["issues"])
             self.assertIn("cron", issues)
             self.assertIn("08:55-15:40", issues)
+
+    def test_readiness_flags_an_unpinned_or_disarmed_movers_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            real = (Path(__file__).parent / ".github/workflows/16_live_m16.yml").read_text()
+            drifted = (real.replace('M16_MOVERS_GATE: "gate"', 'M16_MOVERS_GATE: "off"')
+                           .replace('M16_MOVERS_GATE_UNAVAILABLE: "block"', ""))
+            (root / ".github/workflows/16_live_m16.yml").write_text(drifted)
+            state = root / "state16.json"
+            state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
+            captured = {}
+            with patch.object(R, "ROOT", root), patch.object(R, "STATE", state), patch.object(
+                    R.shared.L, "SYMS", ["AXISBANK"]), patch.object(
+                    R.shared, "MEMBERS", {"BANK": ["AXISBANK"]}), patch.object(
+                    R.shared, "symbol_history", return_value={"ok": True, "last_day": "2026-11-26"}), patch(
+                    "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
+                self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
+            report = json.loads(captured["out"])
+            issues = " ".join(report["workflow"]["issues"])
+            self.assertIn("pinned to mode gate", issues)
+            self.assertIn("pinned to block", issues)
+            self.assertIn("movers_gate", report)
+            self.assertIn("opening_note", report["movers_gate"])
 
 
 if __name__ == '__main__':

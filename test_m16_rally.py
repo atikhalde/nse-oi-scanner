@@ -1,10 +1,26 @@
 """Pre-signal rally regressions; no movers filter."""
 import unittest
+from unittest.mock import patch
 import pandas as pd
 import m16_model as M
 from test_m16_runner import at, bar, DAY, armed
 
+
 class RallyContextTests(unittest.TestCase):
+    def setUp(self):
+        # Rally mechanics are independent of the movers gate; strict movers
+        # behavior is covered in test_m16_movers.
+        import m16_movers
+        self._movers = patch.object(
+            m16_movers, 'decision',
+            lambda *a, **k: dict(mode='gate', action='pass', status='OK', on_list=True,
+                                 rank=1, of=1, list='gainers', category='F&O',
+                                 source='NSE', reason='synthetic test pass'))
+        self._movers.start()
+
+    def tearDown(self):
+        self._movers.stop()
+
     def test_pre_signal_rally_counts_without_arming_prior_pullback(self):
         st = M.fresh_state(DAY)
         context = pd.DataFrame([bar('09:20', c=100), bar('09:25', c=101, e9=104.2, e10=104.1),

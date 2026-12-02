@@ -240,6 +240,21 @@ class MoversBuildTests(unittest.TestCase):
         self.assertEqual(cov["pct_any"], 66.7)      # exchange or own bars
         self.assertEqual(payload["lists"]["F&O"]["gainers"]["09:25"][0]["symbol"], "BDL")
 
+    def test_the_non_fno_reference_is_a_third_board(self):
+        # m16_movers now stamps F&O, ALL (exchange context) and NON-F&O (the
+        # own-bars reference the non-F&O gate uses). Telemetry must carry all
+        # three without merging the reference into the all-securities board.
+        record = self.record_for("09:20", all_gainers=[("URBANCO", 9.1)])
+        record["movers"]["NON-F&O"] = {"gainers": [dict(symbol="URBANCO", rank=1,
+                                                        per_change=9.1, ltp=109.1)],
+                                       "losers": []}
+        record["movers"]["non_fno_source"] = "own-bars"
+        payload = T.build_movers(DAY, [record])
+        self.assertEqual(set(payload["lists"]), {"F&O", "ALL", "NON-F&O"})
+        self.assertEqual(set(payload["series"]["URBANCO"]["lists"]),
+                         {"ALL.gainers", "NON-F&O.gainers"})
+        self.assertTrue(json.dumps(payload))       # stays JSON-safe
+
     def test_both_categories_and_sides_are_separate(self):
         records = [self.record_for("09:20", fno_losers=[("COFORGE", -4.75)],
                                    all_losers=[("KARURVYSYA", -3.1)])]

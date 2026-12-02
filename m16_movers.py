@@ -30,8 +30,13 @@ Two jobs, and they are deliberately separate:
 * **Gate** the entry, from 2026-12-02: `decision()` is the one place that answers
   "may this entry be delivered?", and `m16_model.emit` applies it. `M16_MOVERS_GATE`
   is `gate` (default), `advisory` (annotate only) or `off` (stamp only). A stale or
-  missing list is passed by default (`M16_MOVERS_GATE_UNAVAILABLE=pass`) so an
-  exchange outage can never silence a session, and the alert says it was unchecked.
+  missing list blocks by default (`M16_MOVERS_GATE_UNAVAILABLE=block`): the alert
+  contract is list membership, and the old `pass` default quietly disabled the
+  gate whenever the exchange was unreachable. The block still leaves one line in
+  the alert/audit explaining exactly why. The exchange's market-wide
+  `allSec` board is context only - non-F&O names are gated on a like-for-like
+  reference ranked from our own bars over the scanned extra universe; once a
+  session has any live extras the reference always exists, and if it is missing the entry blocks.
 """
 import json
 import os
@@ -571,8 +576,16 @@ def derive(quotes, at=None, top_n=TOP_N):
 
     everyone = sorted(changes)
     members = [symbol for symbol in everyone if symbol in fno] if fno else everyone
-    views = {"F&O": board(members, top_n), "ALL": board(everyone, top_n)}
-    lists = {side: {cat: views[cat][side] for cat in ("F&O", "ALL")}
+    # Non-F&O names cannot be judged against the exchange's whole-market
+    # all-securities board: a curated, liquid extra almost never makes a
+    # market-wide top-20 percentage-mover list. Keep that published board for
+    # context, but also build a like-for-like reference from the scanned
+    # non-F&O universe. The gate uses this reference first.
+    extra = extra_universe()
+    extras = [symbol for symbol in everyone if symbol in extra]
+    views = {"F&O": board(members, top_n), "ALL": board(everyone, top_n),
+             "NON-F&O": board(extras, top_n)}
+    lists = {side: {cat: views[cat][side] for cat in ("F&O", "ALL", "NON-F&O")}
              for side in ("gainers", "losers")}
     return dict(as_of=at.isoformat(), host=None, source=OWN, derived=True, nse_ts=None,
                 lists=lists, quotes=len(changes))
@@ -700,11 +713,14 @@ def health(at=None):
 
 # ---------------------------------------------------------------- telemetry block
 LISTS = ("gainers", "losers")
-CATS = ("F&O", "ALL")
+# Exchange boards plus the like-for-like non-F&O reference. Historical tape
+# and PDF readers keep their own two-board schema; telemetry/audit use this
+# full set so the extra-universe reference is visible.
+CATS = ("F&O", "ALL", "NON-F&O")
 
 
 def block(at=None):
-    """The four lists in force now (exchange, else own bars), for one candle.
+    """The published and reference lists in force now, for one candle.
 
     Compact on purpose: it is appended to the candle trail every five minutes
     (four lists x 20 rows), and only the fields a reader needs later.
@@ -727,12 +743,29 @@ def block(at=None):
             values = (snap.get("lists") or {}).get(side, {}).get(cat) or {}
             out[cat][side] = [{k: v for k, v in row.items() if v is not None}
                               for row in values.get("rows", [])]
+    # The non-F&O reference is ranked from our own bars; the exchange never
+    # publishes it. A fresh exchange snapshot must not blank it out of the
+    # candle trail, or telemetry loses the only board the non-F&O gate uses.
+    reference = derived_snapshot() if derived_enabled() else None
+    if _fresh(reference, at):
+        for side in LISTS:
+            values = (reference.get("lists") or {}).get(side, {}).get("NON-F&O") or {}
+            rows_ = values.get("rows") or []
+            if rows_:
+                out["NON-F&O"][side] = [{k: v for k, v in row.items() if v is not None}
+                                        for row in rows_]
+        out["non_fno_source"] = reference.get("source")
+        out["non_fno_as_of"] = reference.get("as_of")
+        out["non_fno_symbols"] = reference.get("quotes")
     return out
 
 
 # ---------------------------------------------------------------- verdicts
 def category(group):
-    return "F&O" if str(group or "").upper() in {"F&O", "FNO"} else "ALL"
+    """Which board a group is checked against: the exchange F&O board or the
+    like-for-like own-bars non-F&O reference. Never the market-wide allSec board.
+    """
+    return "F&O" if str(group or "").upper() in {"F&O", "FNO"} else "NON-F&O"
 
 
 def verdict(symbol, side, group, at=None):
@@ -742,9 +775,11 @@ def verdict(symbol, side, group, at=None):
             stale    — a list exists but is older than M16_MOVERS_MAX_AGE
             unavailable — no list at all
 
-    The preferred snapshot is the active one, but a side can be missing from it
-    (NSE serves gainers and losers from separate calls), so the other snapshot is
-    consulted before answering "unavailable".
+    F&O names always use the exchange's F&O board. Non-F&O names use the
+    like-for-like own-bars NON-F&O reference built from the scanned non-F&O
+    universe. They are never judged against the exchange's market-wide
+    all-securities board: a liquid curated extra can be a top gainer in its own
+    universe while being nowhere near the all-market top 20.
     """
     at = stamp(at or now_ist())
     symbol = str(symbol or "").strip().upper()
@@ -756,29 +791,67 @@ def verdict(symbol, side, group, at=None):
         return out
     stale = None
     for snap in _candidates():
-        block_ = (snap.get("lists") or {}).get(want, {}).get(cat)
-        if not block_:
+        is_own = snap.get("source") == OWN
+        # F&O always uses the exchange's F&O board. Non-F&O uses only the
+        # like-for-like own-bars reference; the exchange all-securities board
+        # stays available as context but is not a valid entry gate.
+        if cat == "F&O":
+            cat_order = ("F&O",)
+        elif is_own:
+            cat_order = ("NON-F&O",)
+        else:
             continue
-        age = data_age(snap, block_, at)
-        if age is None or age > max_age_seconds():
-            stale = stale or (snap, block_, age)
-            continue
-        out.update(status="OK", source=snap.get("source"), as_of=snap.get("as_of"),
-                   age_seconds=round(age), of=block_["count"],
-                   published=block_.get("published"),
-                   rank=block_["ranks"].get(symbol),
-                   per_change=block_["changes"].get(symbol),
-                   nse_ts=block_.get("nse_ts") or snap.get("nse_ts"),
-                   non_eq=symbol in block_.get("non_eq", []),
-                   non_eq_rank=block_.get("non_eq_ranks", {}).get(symbol))
-        out["on_list"] = symbol in block_["ranks"]
-        return out
+        for wanted_cat in cat_order:
+            block_ = (snap.get("lists") or {}).get(want, {}).get(wanted_cat)
+            if not block_:
+                continue
+            age = data_age(snap, block_, at)
+            if age is None or age > max_age_seconds():
+                stale = stale or (snap, block_, age)
+                continue
+            out.update(status="OK", source=snap.get("source"), as_of=snap.get("as_of"),
+                       category=wanted_cat, age_seconds=round(age), of=block_["count"],
+                       published=block_.get("published"),
+                       rank=block_["ranks"].get(symbol),
+                       per_change=block_["changes"].get(symbol),
+                       nse_ts=block_.get("nse_ts") or snap.get("nse_ts"),
+                       non_eq=symbol in block_.get("non_eq", []),
+                       non_eq_rank=block_.get("non_eq_ranks", {}).get(symbol))
+            out["on_list"] = symbol in block_["ranks"]
+            if cat == "NON-F&O" and not out["on_list"]:
+                out["all_sec"] = _all_sec_context(snapshot(), want, symbol, at)
+            return out
     if stale:
         snap, _block, age = stale
         out.update(status="stale", source=snap.get("source"), as_of=snap.get("as_of"),
                    nse_ts=snap.get("nse_ts"),
                    age_seconds=None if age is None else round(age))
     return out
+
+
+def _all_sec_context(snap, side, symbol, at):
+    """The exchange's market-wide row for this name, as context only.
+
+    Historical reason: the gate used to check non-F&O names against `allSec`.
+    On 2026-12-01 not one of 139 curated extras appeared on any of 45
+    all-securities boards, so every extra was blocked even when it led its own
+    universe. The board stays visible on the alert (it is a real published
+    fact), but it can never turn a like-for-like miss into a pass.
+    """
+    if not snap or snap.get("source") != EXCHANGE:
+        return None          # our own ranking is not the exchange's market-wide board
+    block_ = (snap.get("lists") or {}).get(side, {}).get("ALL")
+    if not block_:
+        return None
+    age = data_age(snap, block_, at)
+    if age is None or age > max_age_seconds():
+        return None
+    rank = block_["ranks"].get(symbol)
+    return dict(rank=rank, of=block_["count"], published=block_.get("published"),
+                on_list=symbol in block_["ranks"],
+                per_change=block_["changes"].get(symbol),
+                non_eq=symbol in block_.get("non_eq", []),
+                non_eq_rank=block_.get("non_eq_ranks", {}).get(symbol))
 
 
 # ---------------------------------------------------------------- the gate
@@ -799,11 +872,11 @@ def gate_mode():
 def unavailable_policy():
     """`M16_MOVERS_GATE_UNAVAILABLE`: pass | block, for a stale or missing list.
 
-    Default `pass`: an exchange outage must never silence the session. The alert
-    is still stamped, so a passed-without-list entry is visible in the audit and
-    on the message. `block` makes the gate fail closed.
+    Default `block`: the alert contract is top-gainer/top-loser membership, so a
+    missing or stale list must never invent a passing verdict. The old `pass`
+    default silently disabled the gate whenever the exchange was unreachable.
     """
-    return "block" if str(os.getenv("M16_MOVERS_GATE_UNAVAILABLE", "pass")).strip().lower() == "block" else "pass"
+    return "pass" if str(os.getenv("M16_MOVERS_GATE_UNAVAILABLE", "block")).strip().lower() == "pass" else "block"
 
 
 def source_policy():
@@ -867,7 +940,8 @@ def line(value, at=None):
         return ""
     derived = value.get("source") == OWN
     lead = "Movers (own bars)" if derived else "NSE movers"
-    label = {"F&O": "F&O", "ALL": "all-securities"}[value.get("category", "ALL")]
+    label = {"F&O": "F&O", "ALL": "all-securities",
+             "NON-F&O": "non-F&O reference"}.get(value.get("category", "ALL"), "movers")
     what = {"gainers": "gainers", "losers": "losers"}.get(value.get("list"), "movers")
     when = ""
     if value.get("status") == "OK" and value.get("as_of"):
@@ -883,7 +957,19 @@ def line(value, at=None):
             change = f", day {float(change):+.2f}%" if change is not None else ""
             return (f"{lead}: #{value.get('rank')} of {value.get('of')} {label} {what}"
                     f"{when}{change}")
-        return f"{lead}: not on the {label} {what} top-{value.get('of') or TOP_N}{when}"
+        context = value.get("all_sec")
+        # Say where the name stands on the exchange's market-wide board too:
+        # it explains why a liquid extra that leads its own universe is still
+        # not an all-market top-20 mover. Context, never a pass.
+        note = ""
+        if context and context.get("non_eq"):
+            note = (f" (no. #{context['non_eq_rank']} on the all-securities {what} is a "
+                    f"trade-for-trade row (BE/BZ), not a member; context only)")
+        elif context:
+            where = (f"#{context['rank']}" if context.get("rank")
+                     else "not ranked")
+            note = (f" (no. {where} on the all-securities {what}, context only)")
+        return f"{lead}: not on the {label} {what} top-{value.get('of') or TOP_N}{when}{note}"
     if value.get("status") == "stale":
         minutes = max(1, round((value.get("age_seconds") or 0) / 60))
         return f"{lead}: unchecked (list {minutes} min old)"
@@ -891,29 +977,47 @@ def line(value, at=None):
 
 
 def ranks_for(symbol, group, at=None):
-    """Both list positions for one telemetry cell, or empty when unverified."""
+    """The list position(s) for one telemetry cell, or empty when unverified.
+
+    F&O cells read the exchange/own F&O board. Non-F&O cells read the
+    like-for-like own-bars reference, including while a fresh exchange
+    snapshot is the source for F&O cells. The exchange's market-wide
+    all-securities cell is reported separately (`movers_all_*`) as context and
+    never stands in for a non-F&O gate answer.
+    """
     at = stamp(at or now_ist())
-    out = {}
-    snap = active(at)
-    if not snap:
-        return out
-    rank_age = data_age(snap, None, at)
-    if rank_age is None or rank_age > max_age_seconds():
-        return out
-    cat = category(group)
     symbol = str(symbol or "").upper()
-    for side, tag in (("gainers", "gain"), ("losers", "lose")):
-        block_ = (snap.get("lists") or {}).get(side, {}).get(cat)
-        if not block_:
-            continue
-        rank = block_["ranks"].get(symbol)
-        out[f"movers_{tag}_rank"] = rank or None
-        out[f"movers_{tag}_of"] = block_["count"] if rank else None
-    clean = {k: v for k, v in out.items() if v is not None}
-    if not clean:
-        return {}
-    clean["movers_source"] = snap.get("source")
-    return clean
+    cat = category(group)
+    for snap in _candidates():
+        is_own = snap.get("source") == OWN
+        wanted = ("F&O",) if cat == "F&O" else (("NON-F&O",) if is_own else ())
+        for wanted_cat in wanted:
+            out = {}
+            for wanted_side, tag in (("gainers", "gain"), ("losers", "lose")):
+                block_ = (snap.get("lists") or {}).get(wanted_side, {}).get(wanted_cat)
+                if not block_:
+                    continue
+                age = data_age(snap, block_, at)
+                if age is None or age > max_age_seconds():
+                    continue
+                rank = block_["ranks"].get(symbol)
+                out[f"movers_{tag}_rank"] = rank or None
+                out[f"movers_{tag}_of"] = block_["count"] if rank else None
+            clean = {k: v for k, v in out.items() if v is not None}
+            if clean:
+                clean["movers_source"] = snap.get("source")
+                if cat == "NON-F&O":
+                    context = _all_sec_context(snapshot(), "gainers", symbol, at)
+                    losing = _all_sec_context(snapshot(), "losers", symbol, at)
+                    for side, tag, value in (("gainers", "gain", context),
+                                             ("losers", "lose", losing)):
+                        if value is None:
+                            continue
+                        clean[f"movers_all_{tag}_rank"] = value.get("rank")
+                        clean[f"movers_all_{tag}_of"] = value.get("of") if value.get("rank") else None
+                    clean = {k: v for k, v in clean.items() if v is not None}
+                return clean
+    return {}
 
 
 # ---------------------------------------------------------------- background loop
