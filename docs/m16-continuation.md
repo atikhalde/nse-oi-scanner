@@ -36,7 +36,11 @@ Why this is the default: the board scores a sector from the sector index's own r
 Separate from the alerts and never in their path: `movers_tape.py` writes one line
 per five-minute bucket with the four published lists — F&O gainers, F&O losers, all
 securities gainers, all securities losers — and `movers_report.py` turns the day into
-`movers_report_<date>.pdf` at the EOD.
+`movers_report_<date>.pdf` at the EOD. The **alert** telemetry
+(`telemetry_M16_<date>_movers.json`) additionally carries the third, like-for-like
+`NON-F&O` board from `m16_movers.CATS`, because that is the one the non-F&O gate
+reads; the tape and the PDF keep their historical two-board schema so older files
+and readers stay valid.
 
 * **What is recorded** is exactly what the exchange published, in its own order:
   rank, symbol, series, last, previous close, % change, turnover, volume, plus the
@@ -373,9 +377,30 @@ offline - those fields are omitted rather than invented).
 ## NSE movers: the entry gate (on by default from 2026-12-02)
 
 **The rule the user asked for:** an entry alert is delivered only when the stock is
-on the exchange's list for its side — **BUY needs the gainers list, SELL the losers
-list**. F&O names are checked against the F&O (FOSec) list, extras against all
-securities (allSec), the same category rule the stamping always used.
+on the list for its side — **BUY needs the gainers list, SELL the losers list**.
+F&O names are checked against the exchange's F&O (FOSec) list. Non-F&O names are
+checked against a **like-for-like reference ranked from our own bars over the
+scanned non-F&O universe**, never the exchange's market-wide `allSec` board.
+
+**Why `allSec` was removed from the non-F&O gate (2026-12-01).** The first strict
+build did check extras against `allSec`, "the same category rule the stamping
+always used". On 1-Dec that blocked **75 extra-universe setups in 56 events, all
+with `on_list: false`**: not one of the 139 curated extras appeared on any of the
+45 all-securities boards sampled that day (94 distinct symbols appeared overall),
+while the same names were moving 2–9% and leading their own universe. At
+11:30–12:20 the approximate rank-20 threshold was 5.92–6.60% on allSec gainers and
+4.93–4.98% on allSec losers. The board is a market-wide top-20 percentage list;
+a curated, liquid extra is almost never on it. The exchange board is still
+stamped as **context** (`movers.all_sec`, and a "context only" note on the line),
+but it can never turn a like-for-like miss into a pass. If the reference is
+missing, the non-F&O entry blocks — a fresh `allSec` board is not a substitute.
+
+The reference is only meaningful if it is complete: `m16_sector.stock_block()`
+emits quotes for the M6 sector members, and M16's extra universe is appended
+separately by `m16_runner.universe_extras()` /
+`install_own_movers(snapshot, extra_quotes)`. Before that fix the EOD stocks
+file had 63 F&O series and zero extras despite advertising 349 stocks, and the
+same 63-symbol set fed the own-bars ranking.
 
 `m16_movers.decision()` is the single place the answer is made; `m16_model.emit`
 applies it to every entry kind (`RUNNING_BREAK`, `CLOSE_CONFIRMED`, `CLOSE_ONLY`,
@@ -386,29 +411,43 @@ an alert that was already delivered and are never suppressed.
 |---|---|
 | `pass` | on the list for this side — delivered |
 | `block` | a fresh list answered, and this stock is not on it — recorded, never sent |
-| `pass_unchecked` | no usable list — delivered, and the alert says so |
-| `block_unchecked` | no usable list, and `M16_MOVERS_GATE_UNAVAILABLE=block` — suppressed |
+| `block_unchecked` | no usable list (default policy) — recorded, never sent, reason in the audit |
+| `pass_unchecked` | no usable list, and `M16_MOVERS_GATE_UNAVAILABLE=pass` — delivered, and the alert says so |
 | `advisory` | `M16_MOVERS_GATE=advisory`: annotated, never suppressed |
 | `off` | `M16_MOVERS_GATE=off` or `M16_MOVERS=0`: stamping only, as before |
+
+**The gate is re-evaluated at send time, not just at detection.** A delayed alert
+can be queued minutes after the setup was first seen, and the list moves. `flush()`
+re-asks `decision()` immediately before Telegram and again between destinations
+(a slow primary bot must not hand the mirror an alert whose list has gone), and
+the delayed re-entry path (`late_entry_candidate`) never replays a blocked
+verdict — on 1-Dec IRFC, DLF, CROMPTON, NBCC and JSWENERGY were explicit gate
+blocks that the delayed path re-queued and **sent**. A suppression is terminal
+(`movers_rejected`, never re-flushed, and a suppressed duplicate twin is marked
+the same way rather than promoted forever).
 
 **Settings.**
 
 - `M16_MOVERS_GATE` — `gate` (default), `advisory`, `off`. An unknown value falls
   back to `gate`.
-- `M16_MOVERS_GATE_UNAVAILABLE` — `pass` (default) or `block`, for a stale or
-  missing list. Default `pass` because an exchange outage must never silence a
-  session; the entry carries `Movers gate: passed unchecked — no usable gainers
-  list (unavailable); policy pass` on the message and `movers_gate` in the audit.
+- `M16_MOVERS_GATE_UNAVAILABLE` — `block` (default) or `pass`, for a stale or
+  missing list. Default changed to `block` on 2026-12-02: the old `pass` default
+  meant a blocked exchange silently disabled the gate, and on 1-Dec every alert
+  said "unchecked" while 75 extra setups were judged against a board they could
+  not reach. `pass` is still available and prints `Movers gate: passed unchecked
+  — ... policy pass`; `block` prints `Movers gate: would be blocked — ...`.
 - `M16_MOVERS_GATE_SOURCE` — `any` (default: the own-bars ranking answers when the
   exchange is unreachable) or `exchange` (own bars never satisfy the gate, so the
   unavailable policy decides).
 - `M16_MOVERS_FETCH=0` — no fetch at all: `fetch()` returns nothing, `start()`
-  starts no thread, and the gate answers `unavailable` / `pass_unchecked` exactly
+  starts no thread, and the gate answers `unavailable` / `block_unchecked` exactly
   as it does behind a blocked network. `probe()` ignores it. The regression suite
   needs this: it runs while the market is open, and on a runner that can reach NSE
   (GitHub's) the movers thread otherwise fills the snapshot mid-test and the gate
   starts blocking the synthetic fixtures — on 2026-12-02 that alone took the whole
-  session down before it began. `test_m16_calendar` and `test_m16_runner` pin it.
+  session down before it began. `test_m16_calendar` and `test_m16_runner` pin it,
+  and `.github/workflows/16_live_m16.yml` pins the live gate settings for the
+  regression step so a default change cannot pass CI silently.
 
 **What a blocked entry leaves behind.** The event is still recorded (`live: false`,
 `movers_gate.action: block`, rank/source/reason) so the EOD shows exactly what the
@@ -446,15 +485,17 @@ loop only reads the snapshot, and a fetch that fails leaves the last one in
 place.
 
 **What is stamped.** Every event carries `movers`: the stock's category (F&O for
-a name with an F&O contract, all securities otherwise), the list its side
-answers to (BUY → gainers, SELL → losers), its published rank and position
-count, the exchange's `perChange`, and the snapshot time. The alert prints one
-line under the sector context:
+a name with an F&O contract, the non-F&O own-bars reference otherwise), the list
+its side answers to (BUY → gainers, SELL → losers), its rank and position count,
+the exchange's `perChange`, and the snapshot time. The alert prints one line
+under the sector context:
 
     NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%
     NSE movers: not on the F&O gainers top-3 at 10:45
     NSE movers: unchecked (list 25 min old)
     Movers (own bars): #7 of 20 F&O gainers at 10:45, day +2.10%
+    Movers (own bars): not on the non-F&O reference gainers top-20 at 10:45
+        (no. #14 on the all-securities gainers, context only)
     Movers: unchecked (no NSE list and no own-bars reference yet)
 
 **Two sources, and every line says which.** The exchange's lists are preferred:

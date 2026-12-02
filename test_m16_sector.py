@@ -23,8 +23,19 @@ class SectorTests(unittest.TestCase):
     def setUp(self):
         self._gate = patch.dict(os.environ, {'M16_SECTOR_MODE': 'gate'})
         self._gate.start()
+        # Sector tests exercise the sector gate; give synthetic entries a
+        # definitive movers pass. Strict movers behavior lives in
+        # test_m16_movers.
+        import m16_movers
+        self._movers = patch.object(
+            m16_movers, 'decision',
+            lambda *a, **k: dict(mode='gate', action='pass', status='OK', on_list=True,
+                                 rank=1, of=1, list='gainers', category='F&O',
+                                 source='NSE', reason='synthetic test pass'))
+        self._movers.start()
 
     def tearDown(self):
+        self._movers.stop()
         self._gate.stop()
 
     def test_threshold_direction_and_rank(self):
@@ -349,6 +360,39 @@ class SectorTests(unittest.TestCase):
         fi.assert_not_called()
         pre.assert_not_called()
         fm.assert_not_called()
+
+
+class NonFnoTelemetryCellTests(unittest.TestCase):
+    """A non-F&O stock in the stock block must carry its reference rank.
+
+    Regression for 2026-12-01: `stock_block` only installed quotes for the M6
+    sector members, so extras reached the EOD stock report with no movers cell
+    and the non-F&O gate had no like-for-like reference in the parent process.
+    """
+
+    def test_stock_block_installs_its_quotes_before_ranking_a_non_fno_name(self):
+        import pandas as pd
+        import m16_movers as Mv
+        import m16_telemetry
+        Mv.set_snapshot(None)
+        Mv.set_derived(None)
+        self.addCleanup(Mv.set_snapshot, None)
+        self.addCleanup(Mv.set_derived, None)
+        idx = pd.date_range('2026-11-30 09:15', periods=40, freq='5min', tz='Asia/Kolkata')
+        frame = pd.DataFrame(dict(open=108., high=110., low=107., close=109.1, volume=10,
+                                  ema9=108., ema10=107.), index=idx)
+        from types import SimpleNamespace
+        universe = SimpleNamespace(SECTOR_OF={'URBANCO': 'NEWAGE'}, SEC_STOCKS={})
+        with patch.object(Mv, 'group_of', return_value='NON-F&O'), patch.object(
+                    m16_telemetry, 'stock_metrics',
+                    return_value=dict(close=109.1, per_change=9.1)):
+            G.stock_block(universe, {}, {'URBANCO': frame},
+                          {'URBANCO': dict(prev_close=100.0)},
+                          seconds='2026-11-30 10:45:00+05:30')
+        self.assertEqual(Mv.ranks_for('URBANCO', 'NON-F&O',
+                                      at=pd.Timestamp('2026-11-30 10:46', tz='Asia/Kolkata')),
+                         {'movers_gain_rank': 1, 'movers_gain_of': 1,
+                          'movers_source': 'own-bars'})
 
 
 if __name__ == '__main__':

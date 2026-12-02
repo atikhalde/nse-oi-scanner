@@ -90,15 +90,29 @@ jobs:
       # 10 of the best (BAJAJ-AUTO +2.04%, ANGELONE, ABCAPITAL, GODFRYPHLP,
       # ETERNAL, GAIL, AXISBANK, BAJAJFINSV, LICI, SBIN).
       M16_SECTOR_MODE: "advisory"
-      # NSE movers: every alert is stamped with the stock's place on the exchange's
-      # own list (F&O securities for names with an F&O contract, all securities for
-      # the rest; gainers for BUY, losers for SELL) and the ranking travels into the
-      # telemetry cells and the EOD audit. Stamping only - nothing is suppressed.
-      # "0" stops the NSE fetches altogether.
+      # NSE movers: the entry gate (2026-12-02). An entry is delivered only while
+      # its stock is on the list for its side: the exchange's F&O list for names
+      # with an F&O contract, a like-for-like reference ranked from our own bars
+      # for the curated non-F&O universe. The exchange's market-wide allSec board
+      # is context only - on 2026-12-01 none of the 139 extras appeared on any of
+      # its 45 boards, so using it as a gate blocked 75 valid extra setups while
+      # every alert still claimed "Movers: unchecked".
+      # "0" stops the NSE fetches altogether (the gate then has no list and, under
+      # the block policy below, suppresses every entry - do not set it live).
       M16_MOVERS: "1"
       M16_MOVERS_SECONDS: "300"
       # A list older than this (by the exchange's own timestamp) is "unchecked".
       M16_MOVERS_MAX_AGE: "900"
+      # Enforcement: `gate` suppresses, `advisory` annotates only, `off` stamps.
+      # Explicit here so a default change can never silently re-arm or disarm
+      # the live gate.
+      M16_MOVERS_GATE: "gate"
+      # A missing or stale list is a block, not a pass. The old `pass` default
+      # meant an unreachable exchange disabled the gate for the whole session.
+      M16_MOVERS_GATE_UNAVAILABLE: "block"
+      # `any` accepts the own-bars ranking when NSE refuses the range; `exchange`
+      # would refuse the non-F&O reference entirely and block that whole universe.
+      M16_MOVERS_GATE_SOURCE: "any"
       # NSE refuses a lot of cloud ranges outright (TLS reset before any status
       # code). When the exchange cannot be reached, rank our own universe by
       # % change against the previous close - the M2 rule - and say so on every
@@ -198,7 +212,11 @@ jobs:
           git archive HEAD | tar -x -C "$TEST_ROOT"
           cd "$TEST_ROOT"
           set +e
-          M16_YAHOO_COORDINATE=0 python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers test_m16_movers_tape > "${RUNNER_TEMP:-/tmp}/m16_regressions.log" 2>&1
+          # The movers gate is part of the alert contract, so the regression
+          # step pins it to the live setting instead of inheriting a default.
+          M16_YAHOO_COORDINATE=0 M16_MOVERS_GATE=gate M16_MOVERS_GATE_UNAVAILABLE=block \
+            M16_MOVERS_GATE_SOURCE=any M16_MOVERS_FETCH=0 \
+            python -m unittest -v test_m16_transport test_m16_sector test_m16_rally test_m16_calendar test_m16_feed test_m16_runner test_m16_audit test_m16_telemetry test_m16_movers test_m16_movers_tape > "${RUNNER_TEMP:-/tmp}/m16_regressions.log" 2>&1
           status=$?
           set -e
           cat "${RUNNER_TEMP:-/tmp}/m16_regressions.log"

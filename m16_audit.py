@@ -58,8 +58,10 @@ def movers_summary(st):
              + (f"; against our own bars it would have passed {len(passed_own)} of "
                 f"{len(entries)} entries."
                 if own else "."),
-             'Category follows the stock: F&O securities list for names with an F&O contract, '
-             'all securities for the rest. BUY is checked against gainers, SELL against losers. '
+             'Category follows the stock: the exchange F&O list for names with an F&O contract, '
+             'a like-for-like non-F&O reference ranked from our own bars for the rest (the '
+             'market-wide all-securities list is context only: a curated extra is almost never '
+             'on it). BUY is checked against gainers, SELL against losers. '
              "The exchange lists are its published top rows (20 of each), so rank is positional; "
              "an entry marked 'own bars' is ranked from our own last price vs previous close "
              "(the M2 rule) and is a reference, not the exchange's answer."]

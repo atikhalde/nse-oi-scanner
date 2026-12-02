@@ -70,27 +70,6 @@ def telemetry_window_close():
     return "15:20:00" if telemetry_enabled() else "12:35:00"
 
 
-def install_own_movers(snapshot):
-    """Rank our own gainers/losers in THIS process from the board's own prices.
-
-    The board refresh runs in a worker process, so the fallback it notes there is
-    lost to the parent - which is where the alert path and the gate read the list.
-    Every alert on 2026-12-01 therefore said "no own-bars reference yet" even
-    though the board had been warm since 09:20. The refresh now hands its
-    (last, prev_close) pairs back, and this installs them here; it returns how
-    many quotes were used so the caller can log it.
-    """
-    quotes = (snapshot or {}).pop("own_quotes", None)
-    if not quotes:
-        return 0
-    import m16_movers
-    try:
-        m16_movers.note_quotes(quotes, at=(snapshot or {}).get("close"))
-    except Exception:
-        return 0
-    return len(quotes)
-
-
 def sample_movers_tape(st, now=None):
     """One line per five-minute bucket in the day's gainers/losers tape.
 
@@ -130,8 +109,11 @@ def movers_gate_notice(st, now):
     health = m16_movers.health(now)
     if health["gate"]["enforceable"]:
         return None
+    policy = m16_movers.unavailable_policy()
+    outcome = ("entries block until a list is available" if policy == "block"
+               else "entries pass unchecked")
     text = ("M16 movers gate: still no usable gainers/losers list today (no NSE list and no "
-            f"own-bars ranking); entries pass unchecked under policy {m16_movers.unavailable_policy()}.")
+            f"own-bars ranking); {outcome} under policy {policy}.")
     st["movers_gate_notice"] = dict(at=model.stamp(now).isoformat(), text=text)
     st.setdefault("diagnostics", []).append(dict(at=model.stamp(now).isoformat(),
                                                  reason="movers gate unchecked", detail=text))
@@ -955,6 +937,21 @@ def flush(st, now, dry_run=False):
         if not sector_send_ok(st, e, now):
             item["sector_blocked"] = True
             continue
+        # The list is re-read for the message line either way; the verdict is
+        # what decides delivery, so read it once.
+        verdict = movers_gate_ok(st, e, now)
+        if not verdict:
+            # Never send an entry that is not currently on its top-gainer /
+            # top-loser list. This is the final choke point before Telegram,
+            # covering the normal, delayed and stranded-duplicate paths.
+            item["status"] = "movers_rejected"
+            item["awaiting_sector"] = False
+            st.setdefault("diagnostics", []).append(dict(
+                at=model.stamp(now).isoformat(), symbol=e.get("symbol"),
+                reason="movers gate blocked at send: "
+                       + str((e.get("movers_gate_at_send") or {}).get("reason")
+                             or "no definitive list pass")))
+            continue
         if dry_run:
             print("[DRY] " + alert_text(e))
             item["status"] = "dry_run"
@@ -963,13 +960,43 @@ def flush(st, now, dry_run=False):
         ledger = item.setdefault("deliveries", {})
         # Recheck between bot sends too: a slow/failing first bot must not
         # make the mirror send an already-closed "running candle" alert.
+        refused = {}     # destination key -> why it was refused between sends
+
         def can_send():
             current = batch_now + pd.Timedelta(seconds=time.monotonic()-batch_started)
-            return event_fresh(e, current) and sector_send_ok(st, e, current)
+            if not event_fresh(e, current):
+                refused["freshness"] = "the candle closed past the send window"
+                return False
+            if not sector_send_ok(st, e, current):
+                refused["sector"] = "the sector board no longer validates the entry"
+                return False
+            if not movers_gate_ok(st, e, current):
+                # A different reason than a stale candle: keep them apart so the
+                # audit does not call every expiry a movers rejection.
+                item["status"] = "movers_rejected"
+                refused["movers"] = str((e.get("movers_gate_at_send") or {}).get("reason")
+                                        or "no definitive list pass")
+                return False
+            return True
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
                                     can_send=can_send)
-        item["status"] = "sent" if delivered else "failed"
+        if item["status"] != "movers_rejected":
+            item["status"] = "sent" if delivered else "failed"
+        if item["status"] == "movers_rejected":
+            st.setdefault("diagnostics", []).append(dict(
+                at=model.stamp(now).isoformat(), symbol=e.get("symbol"),
+                reason="entry suppressed at send: "
+                       + refused.get("movers", "movers gate did not pass")))
+        elif refused:
+            # Sent to one destination and refused the other by freshness or the
+            # sector board: never re-flush it as a new alert, but do not
+            # mislabel it as a movers rejection (or as a plain send failure) either.
+            item["status"] = "partial"
+            st.setdefault("diagnostics", []).append(dict(
+                at=model.stamp(now).isoformat(), symbol=e.get("symbol"),
+                reason="delivery stopped between destinations: "
+                       + "; ".join(refused.values())))
         if item["status"] == "failed":
             item["retry_after"] = (model.stamp(now) + pd.Timedelta(seconds=3)).isoformat()
         save(st)
@@ -977,16 +1004,24 @@ def flush(st, now, dry_run=False):
 
 
 def promote_stranded_duplicates(st):
-    """A suppressed duplicate is only safe while its twin is really going out."""
+    """A suppressed duplicate is only safe while its twin is really going out.
+
+    A twin rejected by the entry gate is final, not "stranded": promoting it
+    would make every flush re-queue the same blocked duplicate forever.
+    """
     if not model.suppress_duplicates():
         return
     for item in st["outbox"].values():
         if item.get("status") != "duplicate_suppressed":
             continue
         twin = st["outbox"].get(item.get("suppresses"))
-        if twin is None or twin.get("status") in {"failed", "expired_unsent", "sector_rejected"}:
+        status = twin.get("status") if twin else "missing"
+        if status == "movers_rejected":
+            item["status"] = "movers_rejected"
+            continue
+        if twin is None or status in {"failed", "expired_unsent", "sector_rejected"}:
             item["status"] = "pending"
-            item["promoted_from_duplicate"] = twin.get("status") if twin else "missing"
+            item["promoted_from_duplicate"] = status
             st.setdefault("diagnostics", []).append(dict(
                 at=model.stamp(item["event"].get("observed") or "").isoformat() if item["event"].get("observed") else None,
                 symbol=item["event"].get("symbol"),
@@ -1130,6 +1165,81 @@ def late_alert_max_extension_pct():
     return max(0., float(os.getenv("M16_LATE_MAX_EXTENSION_PCT", "0.75")))
 
 
+def universe_extras(st, latest, cache, now):
+    """Per-candle raw metrics for every scanned symbol outside the sector board.
+
+    The sector board covers the F&O baskets. The extra universe is scanned by
+    M16 but never entered the telemetry block or the own-bars movers ranking,
+    so a non-F&O stock could not be measured like-for-like. Build those rows
+    from the same bars the engine already fetched; this is additive context
+    only and never changes a sector score.
+    """
+    import m16_telemetry
+    out = {}
+    for sym in shared.L.SYMS:
+        cached = latest.get(sym)
+        if not cached:
+            continue
+        bars = cached[0]
+        if bars is None or bars.empty:
+            continue
+        prev_close = (cache.get(sym) or {}).get("prev_close")
+        try:
+            metrics = m16_telemetry.stock_metrics(bars, prev_close, now)
+        except Exception:
+            metrics = None
+        if not metrics:
+            continue
+        out[sym] = dict(sector=shared.SECTOR_OF.get(sym), **metrics)
+    return out
+
+
+def install_own_movers(snapshot, extra_quotes=None):
+    """Install own-bars quotes from the board and the full scanned universe."""
+    quotes = dict((snapshot or {}).pop("own_quotes", None) or {})
+    quotes.update(extra_quotes or {})
+    if not quotes:
+        return 0
+    import m16_movers
+    try:
+        m16_movers.note_quotes(quotes, at=(snapshot or {}).get("close"))
+    except Exception:
+        return 0
+    return len(quotes)
+
+
+def movers_gate_active():
+    """True when the movers gate can actually suppress an entry right now.
+
+    Kept as one function so tests and telemetry read the same switch: a real
+    `m16_movers` import, not a patched callable, is not enough.
+    """
+    import m16_movers
+    return bool(m16_movers.enabled() and m16_movers.gate_mode() != "off")
+
+
+def movers_gate_ok(st, event, now):
+    """Entry gate at the moment of sending.
+
+    The original emit-time verdict is not enough: a delayed alert can be queued
+    minutes after the setup was first observed, and the list moves. Re-evaluate
+    both the saved event verdict and the live list. Only a definitive `pass` may
+    reach Telegram; risk updates about an already-sent alert are exempt.
+    """
+    if event.get("kind") in {"CLOSE_FAILED", "CLOSE_UNAVAILABLE"}:
+        return True
+    import m16_movers
+    # Only `gate` suppresses. `advisory` annotates at detection; re-asking in
+    # advisory mode would turn a later list miss into a silent suppression, and
+    # off means the operator disabled the gate.
+    if not m16_movers.enabled() or m16_movers.gate_mode() != "gate":
+        return True
+    saved = event.get("movers_gate") or {}
+    current = m16_movers.decision(event.get("symbol"), event.get("side"), at=now)
+    event["movers_gate_at_send"] = current
+    return saved.get("action") == "pass" and current.get("action") == "pass"
+
+
 def late_entry_candidate(st, event, now, discovery_price):
     """Price an alert at the discovery candle for a BOS found minutes late.
 
@@ -1144,6 +1254,7 @@ def late_entry_candidate(st, event, now, discovery_price):
       * still before the 12:30 confirmation cutoff
       * price on the trade side of the BOS and at most
         M16_LATE_MAX_EXTENSION_PCT (default 0.75 %) away from it
+      * the stock is on the current top-gainer/top-loser list for its side
       * in gate mode only: the sector board validates the sector at that moment
     """
     if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
@@ -1165,12 +1276,20 @@ def late_entry_candidate(st, event, now, discovery_price):
         return None
     if extension <= 0 or extension > late_alert_max_extension_pct():
         return None
+    # A delayed entry is a new delivery decision, not a replay of an old
+    # verdict. Never allow a gate-blocked entry through this path.
+    import m16_movers
+    current_movers = (m16_movers.decision(event["symbol"], event["side"], at=now)
+                      if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
+    if current_movers.get("action") != "pass":
+        event["movers_gate_at_send"] = current_movers
+        return None
     gate = m16_sector.decision(st, event["symbol"], event["side"], now)
     if not sector_advisory() and gate.get("status") not in {"pass", "disabled"}:
         return None
     return dict(delay_seconds=round(delay, 1), delay_minutes=round(delay / 60., 2),
                 extension_pct=round(extension, 3), discovery_price=float(discovery_price),
-                original_price=float(event["price"]), gate=gate)
+                original_price=float(event["price"]), gate=gate, movers_gate=current_movers)
 
 
 def queue_late_entries(st, symbol, rows, now):
@@ -1193,8 +1312,14 @@ def queue_late_entries(st, symbol, rows, now):
         if not info:
             continue
         gate = info.pop("gate")
-        event.update(late=info, sector_gate=gate,
+        movers_gate = info.pop("movers_gate")
+        # The delayed candidate is a fresh observation. Keeping the original
+        # `observed` timestamp made INOXWIND/TEJASNET expire before flush even
+        # though they had been re-queued only seconds earlier.
+        event.update(late=info, sector_gate=gate, movers_gate=movers_gate,
+                     movers_gate_at_send=movers_gate,
                      sector_eligible_at=now.isoformat() if gate.get("status") == "pass" else None,
+                     observed=model.stamp(now).isoformat(),
                      price=info["discovery_price"])
         st["outbox"][event["id"]] = dict(event=event, status="pending")
         print(f"M16 delayed alert queued: {symbol} {event['side']} {event['kind']} "
@@ -1613,7 +1738,17 @@ def live_session(st, cache, max_minutes, dry_run=False):
             if sector_future is not None and sector_future.done():
                 try:
                     result = sector_future.result()
-                    st["own_movers_quotes"] = install_own_movers(result)
+                    extra_rows = universe_extras(st, latest, cache, model.stamp(result["close"]))
+                    extra_quotes = {sym: (row["close"],
+                                          (cache.get(sym) or {}).get("prev_close"))
+                                    for sym, row in extra_rows.items()
+                                    if row.get("close") and (cache.get(sym) or {}).get("prev_close")}
+                    st["own_movers_quotes"] = install_own_movers(result, extra_quotes)
+                    # The sector board covers F&O baskets; merge the scanned
+                    # extras into the telemetry block so the EOD stock report
+                    # covers the whole universe and the own-bars reference can
+                    # rank them like-for-like.
+                    result.setdefault("stocks", {}).update(extra_rows)
                     snapshot = record_telemetry(st, result)
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
@@ -1669,7 +1804,6 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 )
             active = {s["symbol"] for s in st["setups"].values() if s["phase"] not in model.TERMINAL}
             fast = {s["symbol"] for s in st["setups"].values() if s["phase"] in {"armed", "intrabar"}}
-            bucket = (model.stamp(now)-pd.Timedelta(seconds=1)).floor("5min")
             # Key discovery off the candle that has actually closed, not the
             # wall-clock bucket: otherwise 09:20:00 and 09:20:01 count as two
             # scans and the whole wave (or two rotation slices) fires twice at
@@ -2044,6 +2178,16 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("movers feed is not enabled in the live workflow")
         if "M16_MOVERS_DERIVED" not in wf_text:
             workflow_issues.append("own-bars movers fallback is not configured")
+        # The gate defaults are load-bearing: a missing pin would let a future
+        # default change silently disarm or over-block the live session.
+        if 'M16_MOVERS_GATE: "gate"' not in wf_text:
+            workflow_issues.append("the entry gate is not pinned to mode gate in the live workflow")
+        if 'M16_MOVERS_GATE_UNAVAILABLE: "block"' not in wf_text:
+            workflow_issues.append("a missing movers list is not pinned to block")
+        if "M16_MOVERS_GATE_SOURCE" not in wf_text:
+            workflow_issues.append("the accepted movers source is not pinned")
+        if "test_m16_movers_tape" not in wf_text:
+            workflow_issues.append("the movers tape regressions are not in the CI step")
         if "movers_tape.py --pack" not in wf_text:
             workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
         if "movers_report_*.pdf" not in wf_text:
@@ -2124,6 +2268,7 @@ def readiness_check(target_day=None, probe_movers=None):
         ),
         workflow=dict(ok=workflow_ok, issues=workflow_issues),
         nse_movers=movers_probe,
+        movers_gate=movers_gate_report(),
         environment=dict(
             primary_telegram_configured=bool(os.getenv("M16_BOT_TOKEN") and os.getenv("M16_CHAT_ID")),
             mirror_telegram_configured=bool(os.getenv("M16_BOT_TOKEN_2") and os.getenv("M16_CHAT_ID_2")),
@@ -2131,6 +2276,30 @@ def readiness_check(target_day=None, probe_movers=None):
     )
     print(json.dumps(report, indent=2))
     return ready
+
+
+def movers_gate_report():
+    """The gate policy in force, and whether it can judge right now.
+
+    Read-only. `enforceable: false` under the default `block` policy means no
+    entry can be delivered today, so readiness should say it out loud before the
+    open rather than at the first suppressed alert.
+    """
+    import m16_movers
+    health = m16_movers.health()
+    gate = dict(health.get("gate") or {})
+    return dict(mode=m16_movers.gate_mode() if m16_movers.enabled() else "off",
+                unavailable=m16_movers.unavailable_policy(),
+                source=m16_movers.source_policy(),
+                enforceable=bool(gate.get("enforceable")),
+                own_bars_installed=bool(gate.get("own_bars_installed")),
+                exchange_fresh=bool((health.get("exchange") or {}).get("fresh")),
+                opening_note=("no usable list yet at readiness: under policy block, entries "
+                              "are suppressed until the first board refresh installs the "
+                              "own-bars reference"
+                              if not gate.get("enforceable")
+                              and m16_movers.unavailable_policy() == "block"
+                              and m16_movers.gate_mode() != "off" else None))
 
 
 def start_movers(log=print):
@@ -2237,11 +2406,10 @@ def main():
             save(st, args.dry_run)
             print("M16 awaiting first 09:20 IST 5m candle close; state saved without premature feed polling")
             return
+        result = None
         if model.before(now, telemetry_window_close()):
             try:
                 result = m16_sector.refresh(shared.now_ist())
-                install_own_movers(result)
-                st.setdefault("sector_snapshots", []).append(record_telemetry(st, result))
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:
@@ -2265,6 +2433,16 @@ def main():
                     record_feed_success(st, sym, shared.now_ist(), raw.attrs.get("m16_feed", {}))
                 except Exception as exc:
                     record_feed_failure(st, sym, shared.now_ist(), str(exc))
+        if result is not None:
+            latest_once = {sym: (frame, now) for sym, frame in bars_map.items()}
+            extra_rows = universe_extras(st, latest_once, cache, model.stamp(result["close"]))
+            extra_quotes = {sym: (row["close"],
+                                  (cache.get(sym) or {}).get("prev_close"))
+                            for sym, row in extra_rows.items()
+                            if row.get("close") and (cache.get(sym) or {}).get("prev_close")}
+            install_own_movers(result, extra_quotes)
+            result.setdefault("stocks", {}).update(extra_rows)
+            st.setdefault("sector_snapshots", []).append(record_telemetry(st, result))
         cycle(st, now, bars_map, cache, dry_run=args.dry_run)
         if not model.before(shared.now_ist(), "15:31:00"):
             finish(st, args.dry_run)

@@ -8,17 +8,45 @@ percentage move from an alert price, never a fill or a P&L.*
 An entry is delivered only when the stock is on the exchange's list for its side:
 
 * **BUY → the gainers list, SELL → the losers list** (never the other way round);
-* **F&O names against the F&O (FOSec) list, extras against all-securities (allSec)** —
-  the category rule the stamping always used;
-* the list must be **fresh** (exchange clock, `M16_MOVERS_MAX_AGE`, default 15 min);
-  the exchange's own list wins, the own-bars ranking (M2 rule) answers when NSE is
-  unreachable.
+* **F&O names against the exchange's F&O (FOSec) list; extras against a like-for-like
+  reference ranked from our own bars over the scanned non-F&O universe** — the
+  market-wide `allSec` board is context only (see the correction below);
+* the list must be **fresh** (`M16_MOVERS_MAX_AGE`, default 15 min); the exchange's
+  own F&O list wins when it answers, the own-bars ranking (M2 rule) covers the rest.
 
 `M16_MOVERS_GATE` = `gate` (default), `advisory`, `off`. A blocked entry is recorded
 (`live: false`, with rank, source and reason) and never sent; a `CLOSE_FAILED` risk
-update is never suppressed. `M16_MOVERS_GATE_UNAVAILABLE=block` makes a missing list
-fatal instead of passing it, and `M16_MOVERS_GATE_SOURCE=exchange` refuses to answer
-from our own bars.
+update is never suppressed. The gate is re-checked **at send time** and again between
+destinations, never replayed from the emit-time verdict.
+
+## Correction, same day: `allSec` cannot gate the non-F&O universe
+
+The first build checked extras against `allSec`, "the category rule the stamping always
+used". A replay of the 1-Dec artifacts shows that rule removes the whole curated
+universe rather than filtering it:
+
+* **75 extra-universe setups / 56 events, every one `on_list: false`**; 55 had no
+  outbox item at all. Only TEJASNET's 11:50 pair was within 30 s of its candle — 54
+  others were more than 15 minutes late.
+* **0 of the 139 extras appeared on any of the 45 `allSec` boards sampled that day**
+  (94 distinct symbols appeared in total).
+* At 11:30–12:20 the approximate rank-20 threshold was **5.92–6.60 %** on allSec
+  gainers and **4.93–4.98 %** on losers, against 0.02–0.26 % and 2.29–2.78 % on the
+  F&O boards. A curated extra moving 2–9 % cannot reach a market-wide top 20.
+
+So the non-F&O cell is now the top-20 of the **extra universe only**, labelled
+`Movers (own bars)` and `non-F&O reference`. `allSec` is still stamped
+(`movers.all_sec`) and printed as `(no. #14 on the all-securities gainers, context
+only)`; it can never turn a miss into a pass. If the reference is missing, the entry
+blocks — `M16_MOVERS_GATE_UNAVAILABLE` now defaults to **`block`**, because the old
+`pass` default meant an unreachable exchange silently disarmed the gate for a whole
+session (every 1-Dec alert read `unchecked`).
+
+Coverage was the other half of the defect: the EOD stocks file had **63 F&O series and
+zero extras** despite advertising 349 stocks, and those same 63 names fed the own-bars
+ranking. `stock_block()` only walks M6 sector members; `m16_runner.universe_extras()`
+and `install_own_movers(snapshot, extra_quotes)` now append the scanned extras, and
+`stock_block()` installs its own quotes before ranking a non-F&O cell.
 
 ## What it does to a real session
 
@@ -74,10 +102,11 @@ entry is the worse one. A retry queue would rarely fire and would fire late.
 * `test_m16_movers.py` — `GateTests` (10) and `GateInTheAlertPathTests` (8).
 * `docs/m16-continuation.md` — the rule, the settings and the measurement.
 
-Replay of the saved 1-Dec audit with no lists installed (an outage): every entry is
-`pass_unchecked`, so the session behaves exactly as it did before the gate existed.
-That is the intended failure mode; `M16_MOVERS_GATE_UNAVAILABLE=block` is there for the
-day the user wants it strict.
+Replay of the saved 1-Dec audit with no lists installed (an outage): under the current
+`block` policy every entry is `block_unchecked` and nothing is sent; under
+`M16_MOVERS_GATE_UNAVAILABLE=pass` every entry passes and the alert says `passed
+unchecked`, exactly as before the gate existed. `pass` is now an explicit opt-in, not
+the default.
 
 ## Why the gate was toothless on the morning of 2026-12-02
 
@@ -109,8 +138,8 @@ result with prices now yields `source: own-bars` in the parent's telemetry block
 
 **And it says when it cannot judge.** If the gate is armed but there is still no usable
 list at 09:50, one line per session is printed and recorded in `diagnostics`:
-`M16 movers gate: still no usable gainers/losers list today …; entries pass unchecked
-under policy pass.` `m16_movers.health()` also carries
+`M16 movers gate: still no usable gainers/losers list today …; entries block until a
+list is available under policy block.` `m16_movers.health()` also carries
 `gate.enforceable` / `gate.own_bars_installed`, so `--readiness-check` and the EOD can be
 read at a glance.
 
