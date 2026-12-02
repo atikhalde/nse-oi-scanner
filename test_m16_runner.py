@@ -3150,19 +3150,47 @@ class OperationalHygieneTests(unittest.TestCase):
             R.notify_health(st2, at("10:00:00"), dry_run=False)
         self.assertIn("SBIN", st2["monitoring_health"]["affected"])
 
-    def test_the_ci_regression_step_matches_how_the_suite_must_be_run(self):
-        # PR #108 added M16_MOVERS_FETCH=0 to this step, which returns before the
-        # fetch ladder that three test_m16_movers tests exercise: the live job
-        # would have failed at 09:20 while the local suite was green.
-        wf = (Path(__file__).parent / ".github/workflows/16_live_m16.yml").read_text()
+    def test_the_live_regression_step_calls_the_one_shared_script(self):
+        # 2026-12-02: the live step carried its own command line, and a change
+        # to it (M16_MOVERS_FETCH=0) failed only in CI and blocked every start
+        # until 11:34. The step must now call the script a PR also runs.
+        root = Path(__file__).parent
+        wf = (root / ".github/workflows/16_live_m16.yml").read_text()
         step = wf.split("M16 offline regressions", 1)[1].split("M16 pre-session readiness", 1)[0]
         commands = [line for line in step.splitlines() if line.strip()
                     and not line.strip().startswith("#")]
-        self.assertTrue(any("test_m16_movers" in line for line in commands), commands)
+        self.assertTrue(any("./m16_regressions.sh" in line for line in commands), commands)
+        self.assertFalse(any("python -m unittest" in line for line in commands), commands)
         self.assertFalse(any("M16_MOVERS_FETCH=0" in line for line in commands), commands)
-        for setting in ("M16_MOVERS_GATE=gate", "M16_MOVERS_GATE_UNAVAILABLE=block",
-                        "M16_MOVERS_GATE_SOURCE=any"):
-            self.assertIn(setting, step)
+
+    def test_a_pull_request_runs_the_same_suite(self):
+        # Nothing ran these tests on a PR, which is why the break merged. The
+        # PR workflow must call the same script, so "green on the PR" means
+        # "green at 08:55".
+        root = Path(__file__).parent
+        pr_path = root / ".github/workflows/16_m16_checks.yml"
+        self.assertTrue(pr_path.exists(), "the pull-request check workflow is missing")
+        pr = pr_path.read_text()
+        self.assertIn("./m16_regressions.sh", pr)
+        self.assertIn("pull_request", pr)
+        # No second copy of the suite. The drift-guard step mentions the string
+        # inside a Python assertion, so only look at lines that would run it.
+        runs = [line for line in pr.splitlines() if line.strip()
+                and not line.strip().startswith("#") and "assert" not in line]
+        self.assertFalse(any("python -m unittest" in line for line in runs), runs)
+
+    def test_the_shared_script_pins_the_environment_the_suite_needs(self):
+        # The three CI-only failures came from an inherited M16_MOVERS_FETCH=0.
+        # The script must unset it (and the gate switches) before running, so a
+        # caller cannot change the result. This fails if someone "simplifies"
+        # the env block away.
+        script = (Path(__file__).parent / "m16_regressions.sh").read_text()
+        for cleared in ("-u M16_MOVERS_FETCH", "-u M16_MOVERS_GATE",
+                        "-u M16_MOVERS_GATE_UNAVAILABLE", "-u M16_SECTOR_MODE"):
+            self.assertIn(cleared, script)
+        self.assertIn("M16_MOVERS_GATE=gate", script)
+        self.assertIn("M16_MOVERS_GATE_UNAVAILABLE=block", script)
+        self.assertIn("test_m16_movers", script)
 
     def test_readiness_check_flags_schedule_and_gate_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
