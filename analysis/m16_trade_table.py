@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The day's trade list, cut to the locked 349-name universe.
+"""The day's trade list, cut to the locked 352-name universe.
 
     python analysis/m16_trade_table.py 2026-11-30                 # chronological
     python analysis/m16_trade_table.py 2026-11-30 --sort best     # best excursion first
@@ -14,8 +14,8 @@ entry candle, F&O and non-F&O apart, with the columns the desk reads:
     symbol | grp | side | type | BOS level | entry | vs BOS | breakout |
     first alert (delay) | best | worst | close
 
-Anything that is no longer in the locked universe (m16_verify_universe.py: 210 F&O
-+ 139 extras) is listed at the bottom as excluded - a live run today would not
+Anything that is no longer in the locked universe (m16_verify_universe.py: 217 F&O
++ 135 extras) is listed at the bottom as excluded - a live run today would not
 have scanned it, so it must not sit in the list.
 
 `--state` joins the day's real M6 sector boards (`state16.json`) and prints the score
@@ -219,7 +219,7 @@ def render(day, rows, fno, extras, sort="time", tag="", boards=None):
     dropped = sorted([r for r in rows if r["is_entry"] and r["symbol"] not in universe], key=lambda r: order(day, r))
     non_entry = [r for r in rows if not r["is_entry"]]
 
-    out = [f"# M16 trade list - {day} - locked universe 349 = 210 F&O + 139 non-F&O", ""]
+    out = [f"# M16 trade list - {day} - locked universe 352 = 217 F&O + 135 non-F&O", ""]
     lead = "Chronological by breakout candle" if sort == "time" else f"Sorted {label}"
     out += [f"{len(entries)} entries: {sum(1 for r in entries if r['symbol'] in fno)} F&O / "
             f"{sum(1 for r in entries if r['symbol'] in extras)} non-F&O. {lead} "
@@ -269,7 +269,7 @@ def render(day, rows, fno, extras, sort="time", tag="", boards=None):
         out += [f"* held green to the close: {held}/{len(entries)} ({held / len(entries):.0%}).", ""]
 
     if dropped:
-        out += ["### Excluded - no longer in the locked 349", ""]
+        out += ["### Excluded - no longer in the locked 352", ""]
         for r in dropped:
             out += [f"* **{r['symbol']}** ({r['group']}, {r.get('sector', '?')}) {r['side']} "
                     f"{r['bar']} {r['breakout_type']}, close {r['last']:+.2f}% - dropped from the "
@@ -291,7 +291,7 @@ def render(day, rows, fno, extras, sort="time", tag="", boards=None):
     md = "\n".join(out)
     suffix = "" if sort == "time" else f"-by-{sort}"
     suffix += f"-{tag}" if tag else ""
-    (ROOT / "analysis" / f"m16-{day}-day-trades-349{suffix}.md").write_text(md, encoding="utf-8")
+    (ROOT / "analysis" / f"m16-{day}-day-trades-352{suffix}.md").write_text(md, encoding="utf-8")
     return md
 
 

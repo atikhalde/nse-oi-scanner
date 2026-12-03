@@ -1,4 +1,4 @@
-# Major liquid NSE names that have NO F&O contract, i.e. invisible to the 210-name
+# Major liquid NSE names that have NO F&O contract, i.e. invisible to the 217-name
 # F&O universe. Scanned by M16 only (M16_EXTRA_UNIVERSE=1). They add no synthetic
 # basket and change no sector score: the sectors below are either official index
 # sectors (AUTO, IT, DEF, ...) whose score is the published index, or one of the
@@ -32,9 +32,11 @@
 #    none were also dropped (ATHERENERGY, GSPL, GUJGASLTD, JBCHEPHARM).
 #
 # LOCKED 30-Nov: 139 names + 210 F&O = 349 scanned symbols. 196 -> 151 (price,
-# liquidity, history) -> 139 (2.5% day range). Check the lock with
-# `python3 analysis/m16_verify_universe.py`.
-# The F&O 210 stay contract-driven and are never pruned: 81 of them would fail the
+# liquidity, history) -> 139 (2.5% day range). Refreshed 02-Dec: 4 names moved
+# into the F&O list (COROMANDEL, DATAPATTNS, KARURVYSYA, NAVINFLUOR - they gained
+# F&O contracts on 28-Oct), leaving 135 extras + 217 F&O = 352 scanned symbols.
+# Check the lock with `python3 analysis/m16_verify_universe.py`.
+# The F&O 217 stay contract-driven and are never pruned: many of them would fail the
 # 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77% ...).
 # Re-run analysis/m16_prune_intraday.py (dry run, then --apply) to re-check, and
 # analysis/m16_volume_report.py for the volume/price table behind each decision.
@@ -48,7 +50,6 @@ LUMAXTECH,AUTO
 SUBROS,AUTO
 
 # Private banks & small finance banks
-KARURVYSYA,BANK
 
 # Capital goods & industrials
 THERMAX,CAPGOODS
@@ -66,13 +67,11 @@ INDIACEM,CEMENT
 NUVOCO,CEMENT
 
 # Chemicals, fertiliser, specialty
-NAVINFLUOR,CHEMICALS
 DEEPAKNTR,CHEMICALS
 AARTIIND,CHEMICALS
 TATACHEM,CHEMICALS
 FLUOROCHEM,CHEMICALS
 CLEAN,CHEMICALS
-COROMANDEL,CHEMICALS
 GNFC,CHEMICALS
 RCF,CHEMICALS
 CHAMBLFERT,CHEMICALS
@@ -88,7 +87,6 @@ TTKPRESTIG,CDUR
 # Defence & aerospace
 GRSE,DEF
 PARAS,DEF
-DATAPATTNS,DEF
 ASTRAMICRO,DEF
 # Every name in this file is also listed under its sector in fno_sector_map.csv
 # (the grouping every model reads). It stays here because scanning follows this

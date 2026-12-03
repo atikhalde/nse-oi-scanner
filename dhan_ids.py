@@ -1,6 +1,7 @@
 """Dhan instrument master -> securityId map for the names fno_universe.csv lacks.
 
-`fno_universe.csv` carries an id for the 210 F&O names only, so the 139
+`fno_universe.csv` carries an id for the 217 F&O names (a few may be blank
+while their Dhan id is being resolved), so the 135
 extra/mapped scan names have no Dhan id: the bootstrap cannot fall back to Dhan
 candles for them and their chart link can only use the `NSE:<SYMBOL>` form.
 Dhan's public instrument master has every NSE equity, so one best-effort refresh
@@ -100,8 +101,13 @@ def parse_master(text, watch=()):
 
 
 def validate(parsed, reference):
-    """(ok, agreed, checked) — a map is trusted only when it matches known ids."""
-    common = set(parsed) & set(reference)
+    """(ok, agreed, checked) — a map is trusted only when it matches known ids.
+
+    A reference id that is blank (a stock added to the F&O list before its Dhan
+    id is resolved) is skipped, not compared: there is nothing to agree with.
+    """
+    common = {s for s in set(parsed) & set(reference)
+              if str(reference[s]).strip().isdigit()}
     agreed = sum(1 for s in common if int(parsed[s]) == int(reference[s]))
     checked = len(common)
     ok = checked >= _MIN_AGREED and agreed / checked >= _MIN_AGREEMENT
@@ -109,11 +115,18 @@ def validate(parsed, reference):
 
 
 def disagreements(parsed, reference):
-    """{symbol: "reference=X master=Y"} where the master and a trusted map differ."""
+    """{symbol: "reference=X master=Y"} where the master and a trusted map differ.
+
+    Blank reference ids (unresolved F&O additions) are skipped - they cannot
+    disagree with a master id that has not been pinned yet.
+    """
     out = {}
     for sym in sorted(set(parsed) & set(reference)):
-        if int(parsed[sym]) != int(reference[sym]):
-            out[sym] = f"{int(reference[sym])}->{int(parsed[sym])}"
+        ref = str(reference[sym]).strip()
+        if not ref.isdigit():
+            continue
+        if int(parsed[sym]) != int(ref):
+            out[sym] = f"{int(ref)}->{int(parsed[sym])}"
     return out
 
 

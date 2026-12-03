@@ -13,7 +13,7 @@ Only the scan-only (non-F&O) universe is pruned: F&O membership is the contract,
 not a preference, so the 210 are never cut - 81 of them would fail the range floor
 (ONGC 1.54%, LT 1.77%) and 9 trade under Rs 100 by design. The dry run prints them.
 
-The universe is locked at 349 = 210 F&O + 139 extras; `analysis/m16_verify_universe.py`
+The universe is locked at 352 = 217 F&O + 135 extras; `analysis/m16_verify_universe.py`
 re-checks that lock (counts, union, floors) and exits non-zero on any drift.
 
 Usage:

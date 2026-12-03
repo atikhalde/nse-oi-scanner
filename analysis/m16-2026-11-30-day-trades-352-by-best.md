@@ -1,4 +1,4 @@
-# M16 trade list - 2026-11-30 - locked universe 349 = 210 F&O + 139 non-F&O
+# M16 trade list - 2026-11-30 - locked universe 352 = 217 F&O + 135 non-F&O
 
 48 entries: 33 F&O / 15 non-F&O. Sorted best excursion, highest first (each group separately, never interleaved).
 
@@ -68,7 +68,7 @@
 * worst close: COFORGE -2.24%, UNIONBANK -2.19%, GODREJPROP -1.83%.
 * held green to the close: 22/48 (46%).
 
-### Excluded - no longer in the locked 349
+### Excluded - no longer in the locked 352
 
 * **NATCOPHARM** (NON-F&O, PHA) SELL 11:00 BOS close confirmed, close -0.95% - dropped from the universe after this session (2.5% range floor), so it is not in today's list.
 * **HONAUT** (NON-F&O, CAPGOODS) BUY 11:05 BOS close-only, close +0.27% - dropped from the universe after this session (2.5% range floor), so it is not in today's list.

@@ -76,13 +76,24 @@ CHART_MIN_TIME = "09:26"
 
 import dhan_ids
 
-UNI = pd.read_csv(ROOT / "fno_universe.csv")
+UNI = pd.read_csv(ROOT / "fno_universe.csv", dtype=str, keep_default_na=False)
 SYMS = UNI["symbol"].tolist()
 # fno_universe.csv ids always win; dhan_security_ids.csv (refreshed best-effort by
 # the 08:45 bootstrap) fills in the extra/mapped names, which have no id here and
 # otherwise get neither a Dhan candle fallback nor a pinned TradingCharts link.
-FNO_SID = dict(zip(UNI["symbol"], UNI["securityId"]))
-SID = {**dhan_ids.load(ROOT / dhan_ids.MAP_FILE), **FNO_SID}
+# A blank F&O id (a stock added to the F&O list before its Dhan id is known) is
+# not a real id: it must not clobber a dhan_security_ids.csv entry, and the symbol
+# still needs a SID key so the scan loop's SID[sym] never raises - Yahoo primary
+# feeds it regardless, and the Dhan fallback simply stays unused.
+FNO_SID = {sym: (int(sid) if str(sid).strip().isdigit() else "")
+           for sym, sid in zip(UNI["symbol"], UNI["securityId"])}
+_SID_DHAN = dhan_ids.load(ROOT / dhan_ids.MAP_FILE)
+SID = dict(_SID_DHAN)
+for _sym, _sid in FNO_SID.items():
+    if _sid:                       # a real F&O id always wins
+        SID[_sym] = _sid
+    elif _sym not in SID:         # blank F&O id, no dhan id: Yahoo primary only
+        SID[_sym] = ""
 # Snapshot of the F&O universe. M16 appends its scan-only extras to SYMS in
 # place when both run in one process, so the extras helper must not rely on the
 # live list to tell the two apart.
