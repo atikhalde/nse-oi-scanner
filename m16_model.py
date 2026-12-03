@@ -221,6 +221,13 @@ def emit(st, setup, kind, bar_time, price, now, live):
                    if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
     if not risk_update and movers_gate["action"] in {"block", "block_unchecked"}:
         live = False
+    # Non-F&O stock alerts are blocked from the next session onward: only F&O
+    # names are alerted. Risk updates about an alert already sent are never
+    # suppressed by it. Toggle with M16_BLOCK_NON_FNO (default on).
+    if (not risk_update
+            and os.getenv("M16_BLOCK_NON_FNO", "1").strip().lower() not in {"0", "false", "no", "off"}
+            and m16_movers.group_of(setup["symbol"]) == "NON-F&O"):
+        live = False
     event = dict(id=key, symbol=setup["symbol"], side=setup["side"], kind=kind,
                  bar=stamp(bar_time).isoformat(), observed=stamp(now).isoformat(), price=float(price),
                  bos=setup.get("bos"), pullback=setup.get("pullback"), seed=setup["signal_bar"],
