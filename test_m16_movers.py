@@ -454,9 +454,12 @@ class GateInTheAlertPathTests(unittest.TestCase):
                                at=ts("2026-11-30 10:45")))
         st = self.state("URBANCO")
         event = self.emit(st, "URBANCO")
-        self.assertTrue(event["live"])
+        # The movers gate itself now passes (the reference exists), but the
+        # non-F&O block still suppresses delivery from the next session onward:
+        # only F&O stocks are alerted.
         self.assertEqual(event["movers_gate"]["action"], "pass")
-        self.assertEqual(len(st["outbox"]), 1)
+        self.assertFalse(event["live"])
+        self.assertEqual(len(st["outbox"]), 0)
 
     def test_advisory_mode_keeps_every_entry(self):
         with patch.dict(os.environ, {"M16_MOVERS_GATE": "advisory"}):

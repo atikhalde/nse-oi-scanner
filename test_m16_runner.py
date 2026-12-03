@@ -205,6 +205,46 @@ class AdvisoryAndDuplicateTests(unittest.TestCase):
         self.assertEqual(len(st['outbox']), 2)
         self.assertNotEqual(self.item_for(st, 'CLOSE_FAILED')['status'], 'duplicate_suppressed')
 
+    def test_non_fno_stock_alert_is_blocked(self):
+        # A non-F&O name is on the movers list (the synthetic gate passes) but
+        # must not be alerted: only F&O stocks are alerted from the next session.
+        st, key = armed()
+        st['sector_gate_required'] = True
+        with patch.object(R.m16_sector, 'decision', return_value=dict(GATE_PASS)), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"):
+            M.emit(st, st['setups'][key], 'RUNNING_BREAK', at('09:50'), 111.0, at('09:52'), True)
+        self.assertEqual(st['outbox'], {})                 # nothing queued for delivery
+        self.assertFalse(st['events'][0]['live'])          # recorded, but not delivered
+
+    def test_non_fno_risk_update_still_goes_out(self):
+        # A risk update about a non-F&O alert already sent before the block took
+        # effect is never suppressed by the non-F&O block.
+        st, key = armed()
+        st['sector_gate_required'] = True
+        with patch.object(R.m16_sector, 'decision', return_value=dict(GATE_PASS)), \
+                patch.dict(os.environ, {'M16_BLOCK_NON_FNO': '0'}), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"):
+            M.emit(st, st['setups'][key], 'RUNNING_BREAK', at('09:50'), 111.0, at('09:52'), True)
+            running = st['events'][0]
+            self.assertTrue(running['live'])
+            st['outbox'][running['id']] = dict(event=running, status='sent')
+        # Block takes effect; the risk update about the already-sent alert still goes out.
+        with patch.object(R.m16_sector, 'decision', return_value=dict(GATE_PASS)), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"):
+            M.emit(st, st['setups'][key], 'CLOSE_FAILED', at('09:50'), 109.0, at('09:55:02'), True)
+        self.assertEqual(len(st['outbox']), 2)
+        self.assertTrue(self.item_for(st, 'CLOSE_FAILED')['event']['live'])
+
+    def test_non_fno_block_can_be_switched_off(self):
+        st, key = armed()
+        st['sector_gate_required'] = True
+        with patch.dict(os.environ, {'M16_BLOCK_NON_FNO': '0'}), \
+                patch.object(R.m16_sector, 'decision', return_value=dict(GATE_PASS)), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"):
+            M.emit(st, st['setups'][key], 'RUNNING_BREAK', at('09:50'), 111.0, at('09:52'), True)
+        self.assertEqual(len(st['outbox']), 1)
+        self.assertTrue(st['events'][0]['live'])
+
     def test_suppression_can_be_switched_off(self):
         st, key = armed()
         st['sector_gate_required'] = True
