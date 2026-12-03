@@ -1,0 +1,52 @@
+day,model,sym,side,sig,code,time,min,entry,rank,cls,taken,ghost,skip_why,breadth,daypct,sec,sec_bullq,sec_bearq,sec_pb,sec_pw,held,tilt,regime,cf_net_s,cf_net_p,cf_r_s,cf_r_p,cf_exit_s,cf_net,cf_r,cf_exit,mfe_r,mae_r,mfe30_r,mfe60_r,eod_pct,bear_close,day_regime
+2026-12-02,M6,BPCL,SELL,SELL-EX3,203,09:35,575,294.35,,BREAKOUT,1,0,,0.892,-2.726,OIL,0,0,0,0,1,-32.6,,430.0,,0.48,,OPEN,381,0.46,OPEN,0.58,0.24,0.16,0.16,1.16,0.738,TREND-DOWN
+2026-12-02,M6,IOC,SELL,SELL-EX3,203,09:35,575,141.0,,BREAKOUT,1,0,,0.892,-1.804,OIL,0,0,0,0,1,-32.6,,-53.0,,-0.07,,OPEN,-92,-0.06,OPEN,0.22,0.29,0.22,0.22,-0.1,0.738,TREND-DOWN
+2026-12-02,M6,HINDPETRO,SELL,SELL-EX3,203,09:35,575,372.1,,BREAKOUT,1,0,,0.892,-3.074,OIL,0,0,0,0,1,-32.6,,132.0,,0.15,,OPEN,31,0.07,OPEN,0.27,0.34,0.19,0.19,0.16,0.738,TREND-DOWN
+2026-12-02,M6,INFY,SELL,SELL-EX3,203,09:40,580,1157.3,,BREAKOUT,1,0,,0.892,-1.649,IT,0,0,0,0,0,-32.6,,86.0,,0.15,,OPEN,14,0.1,OPEN,0.92,0.27,0.14,0.41,0.11,0.738,TREND-DOWN
+2026-12-02,M6,TCS,SELL,SELL-EX3,203,09:40,580,2552.8,,BREAKOUT,1,0,,0.892,-2.754,IT,0,0,0,0,0,-32.6,,555.0,,0.68,,OPEN,538,0.71,OPEN,0.93,0.18,0.14,0.7,1.19,0.738,TREND-DOWN
+2026-12-02,M6,FORTIS,SELL,SELL-EX1,201,10:10,610,808.35,,BREAKOUT,1,0,,0.892,-2.042,HOSPITALS,0,0,0,0,0,-32.6,,232.0,,0.5,,OPEN,102,0.31,OPEN,0.85,0.22,0.41,0.67,0.29,0.738,TREND-DOWN
+2026-12-02,M6,LTM,SELL,SELL-EX1,201,10:35,635,4258.8,,BREAKOUT,1,0,,0.892,-2.433,IT,0,0,0,0,0,-32.6,,352.0,,0.68,,100% trail 12:50,270,0.68,100% trail 12:50,1.2,0.17,0.8,1.2,0.58,0.738,TREND-DOWN
+2026-12-02,M6,ONGC,SELL,SELL-EX3,203,09:30,570,,,,0,0,discovered late (09:30 < 09:35) — not alerted,0.892,,OIL,0,0,0,0,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,GAIL,SELL,SELL-EX8,208,09:35,575,189.38,,,0,0,"lags own sector (stock -0.81% vs OIL -1.27%; lag +0.463pp, tolerance 0.05pp)",0.892,-0.807,OIL,0,0,0,0,1,-32.6,,,,,,,-58,-0.02,OPEN,0.81,0.51,0.1,0.1,-0.03,0.738,TREND-DOWN
+2026-12-02,M6,OIL,SELL,SELL-EX8,208,09:35,575,439.6,,,0,0,"lags own sector (stock -0.45% vs OIL -1.27%; lag +0.817pp, tolerance 0.05pp)",0.892,-0.453,OIL,0,0,0,0,1,-32.6,,,,,,,263,0.37,OPEN,0.76,0.13,0.19,0.35,0.61,0.738,TREND-DOWN
+2026-12-02,M6,COFORGE,BUY,ENTRY BUY,90,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.892,,IT,0,0,0,0,0,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,INDUSTOWER,SELL,ENTRY SELL,290,09:30,570,,,,0,0,discovered late (09:30 < 10:00) — not alerted,0.892,,TELECOM,0,1,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,INDUSTOWER,SELL,SELL-EX3,203,09:35,575,,,,0,0,discovered late (09:35 < 10:00) — not alerted,0.892,,TELECOM,0,1,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,BHARTIARTL,SELL,SELL-EX3,203,09:35,575,,,,0,0,discovered late (09:35 < 10:00) — not alerted,0.892,,TELECOM,0,1,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,RVNL,SELL,SELL-EX12,212,09:30,570,,,,0,0,discovered late (09:30 < 10:05) — not alerted,0.892,,RAILWAYS,0,0,0,1,0,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,IRFC,SELL,SELL-EX3,203,09:40,580,,,,0,0,discovered late (09:40 < 10:05) — not alerted,0.892,,RAILWAYS,0,0,0,1,0,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,POLICYBZR,SELL,NORMAL SELL,280,10:10,610,,,,0,0,discovered late (10:10 < 10:15) — not alerted,0.892,,INSURANCE,0,0,0,0,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,MFSL,SELL,SELL-EX1,201,10:10,610,,,,0,0,discovered late (10:10 < 10:15) — not alerted,0.892,,INSURANCE,0,0,0,0,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,SBILIFE,SELL,SELL-EX5,205,09:50,590,,,,0,0,discovered late (09:50 < 10:15) — not alerted,0.892,,INSURANCE,0,0,0,0,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,LICI,SELL,SELL-EX3,203,09:55,595,,,,0,0,discovered late (09:55 < 10:15) — not alerted,0.892,,INSURANCE,0,0,0,0,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,KPITTECH,SELL,SELL-EX1,201,10:05,605,,,,0,0,discovered late (10:05 < 10:25) — not alerted,0.892,,IT,0,0,0,0,0,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,PERSISTENT,SELL,SELL-EX6,206,10:30,630,6230.0,,,0,0,"lags own sector (stock -0.95% vs IT -2.11%; lag +1.154pp, tolerance 0.05pp)",0.892,-0.954,IT,0,0,0,0,0,-32.6,,,,,,,335,0.96,100% trail 13:50,1.5,0.1,1.18,1.18,0.75,0.738,TREND-DOWN
+2026-12-02,M6,HCLTECH,SELL,NORMAL SELL,280,10:40,640,1403.6,,,0,0,"lags own sector (stock -2.09% vs IT -2.31%; lag +0.221pp, tolerance 0.05pp)",0.892,-2.093,IT,0,0,0,0,0,-32.6,,,,,,,282,0.76,100% trail 13:10,1.18,0.48,0.46,0.58,0.61,0.738,TREND-DOWN
+2026-12-02,M6,WIPRO,SELL,SELL-EX1,201,10:45,645,191.96,,,0,0,"lags own sector (stock -1.90% vs IT -2.34%; lag +0.443pp, tolerance 0.05pp)",0.892,-1.901,IT,0,0,0,0,0,-32.6,,,,,,,-318,-0.65,OPEN,0.47,0.65,0.22,0.34,-0.55,0.738,TREND-DOWN
+2026-12-02,M6,MPHASIS,SELL,NORMAL SELL,280,11:20,680,2419.3,,,0,0,"lags own sector (stock -1.97% vs IT -2.57%; lag +0.599pp, tolerance 0.05pp)",0.892,-1.973,IT,0,0,0,0,0,-32.6,,,,,,,265,0.95,100% trail 14:10,1.56,0.45,0.45,1.1,-0.21,0.738,TREND-DOWN
+2026-12-02,M6,COFORGE,SELL,SELL-EX8,208,11:25,685,2053.0,,,0,0,"lags own sector (stock -1.39% vs IT -2.56%; lag +1.172pp, tolerance 0.05pp)",0.892,-1.393,IT,0,0,0,0,0,-32.6,,,,,,,-327,-1.02,100% trail 15:25,1.37,1.02,0.46,0.82,-0.49,0.738,TREND-DOWN
+2026-12-02,M6,OFSS,SELL,NORMAL SELL,280,11:35,695,9580.0,,,0,0,"lags own sector (stock -1.24% vs IT -2.51%; lag +1.269pp, tolerance 0.05pp)",0.892,-1.237,IT,0,0,0,0,0,-32.6,,,,,,,-320,-1.0,100% SL 12:35,0.45,3.86,0.45,0.45,-1.89,0.738,TREND-DOWN
+2026-12-02,M6,LTM,SELL,NORMAL SELL,280,10:35,635,,,,0,0,discovered late (10:35 < 12:50) — not alerted,0.892,,IT,0,0,0,0,0,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,COLPAL,SELL,SELL-EX1,201,09:55,595,,,,0,0,discovered late (09:55 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,BRITANNIA,SELL,SELL-EX12,212,09:30,570,,,,0,0,discovered late (09:30 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,GODFRYPHLP,SELL,SELL-EX12,212,09:30,570,,,,0,0,discovered late (09:30 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,ITC,SELL,SELL-EX5,205,09:30,570,,,,0,0,discovered late (09:30 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,MARICO,SELL,SELL-EX1,201,09:50,590,,,,0,0,discovered late (09:50 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,TATACONSUM,SELL,NORMAL SELL,280,10:45,645,,,,0,0,discovered late (10:45 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,VBL,SELL,NORMAL SELL,280,10:40,640,,,,0,0,discovered late (10:40 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,DABUR,SELL,NORMAL SELL,280,09:55,595,,,,0,0,discovered late (09:55 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,NESTLEIND,SELL,NORMAL SELL,280,11:10,670,,,,0,0,discovered late (11:10 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,PATANJALI,SELL,SELL-EX8,208,10:00,600,,,,0,0,discovered late (10:00 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,RADICO,SELL,SELL-EX1,201,09:50,590,,,,0,0,discovered late (09:50 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,UNITDSPR,SELL,SELL-EX5,205,10:05,605,,,,0,0,discovered late (10:05 < 15:00) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,BRITANNIA,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,COLPAL,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,DABUR,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,GODFRYPHLP,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,GODREJCP,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,HINDUNILVR,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,IDEA,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,TELECOM,0,1,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,RADICO,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,TATACONSUM,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,UNITDSPR,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
+2026-12-02,M6,VBL,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.892,,FMCG,0,0,0,1,1,-32.6,,,,,,,,,,,,,,,0.738,TREND-DOWN
