@@ -1,11 +1,11 @@
-"""Verify that the scan universe is exactly the locked 349 = 210 F&O + 139 extras.
+"""Verify that the scan universe is exactly the locked 352 = 217 F&O + 135 extras.
 
 One command answers "is the universe still what we froze?" and fails loudly if any
 of the four files drift apart:
 
-    m16_extra_universe.csv     139 extras, each with its sector
-    fno_universe.csv           210 F&O names (contract-driven, never pruned)
-    fno_sector_map.csv         349 rows - the union, grouped by sector
+    m16_extra_universe.csv     135 extras, each with its sector
+    fno_universe.csv           217 F&O names (contract-driven, never pruned)
+    fno_sector_map.csv         352 rows - the union, grouped by sector
     data/history/<SYMBOL>.csv  committed history to seed from
 
 It re-runs the four membership floors on the extras with the same code the pruner
@@ -44,16 +44,16 @@ _STATS = {}
 
 
 def cached_stats(symbol, as_of=None):
-    """stats() memoised - the verifier walks the same 349 symbols three times."""
+    """stats() memoised - the verifier walks the same 352 symbols three times."""
     key = (symbol, as_of)
     if key not in _STATS:
         _STATS[key] = stats(symbol, as_of)
     return _STATS[key]
 
 
-LOCKED_FNO = 210
-LOCKED_EXTRAS = 139
-LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 349
+LOCKED_FNO = 217
+LOCKED_EXTRAS = 135
+LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 352
 MIN_PRICE = 100.0
 SYMBOL_RE = re.compile(r"[A-Z0-9&-]{2,20}")
 
@@ -189,7 +189,7 @@ def main(argv):
             print(f"  - {p}")
         return 1
     if not quiet:
-        print("\nOK - the universe is exactly the locked 349.")
+        print("\nOK - the universe is exactly the locked 352.")
     return 0
 
 

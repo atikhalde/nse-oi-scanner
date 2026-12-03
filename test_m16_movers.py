@@ -42,7 +42,7 @@ def snapshot(at="2026-11-30 10:45", when="30-Nov-2026 10:40:00", fno_gainers=Non
         "losers": gainers(fno_losers if fno_losers is not None else
                           [row("COFORGE", -4.75), row("TORNTPHARM", -4.66)],
                           all_losers if all_losers is not None else
-                          [row("KARURVYSYA", -3.10)], when=when),
+                          [row("ESCORTS", -3.10)], when=when),
     }
     return M.parse(payloads, at=ts(at))
 
@@ -105,13 +105,13 @@ class VerdictTests(unittest.TestCase):
     def test_non_fno_never_reads_the_market_wide_all_securities_board(self):
         # 2026-12-01: 0 of 139 curated extras ever appeared on allSec, while the
         # same names led their own universe. allSec must not decide this.
-        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, ESCORTS=-3.1),
                                at=ts("2026-11-30 10:45")))
         buy = M.verdict("URBANCO", "BUY", "NON-F&O", at=ts("2026-11-30 10:46"))
         self.assertEqual(buy["category"], "NON-F&O")
         self.assertEqual(buy["source"], "own-bars")
         self.assertEqual((buy["on_list"], buy["rank"]), (True, 1))
-        sell = M.verdict("KARURVYSYA", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
+        sell = M.verdict("ESCORTS", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
         self.assertEqual((sell["list"], sell["on_list"], sell["rank"]), ("losers", True, 1))
 
     def test_all_securities_is_context_and_cannot_rescue_a_non_fno_miss(self):
@@ -130,9 +130,9 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("#2 on the all-securities gainers, context only", line)
 
     def test_non_fno_sell_is_checked_against_the_reference_losers_list(self):
-        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, ESCORTS=-3.1),
                                at=ts("2026-11-30 10:45")))
-        value = M.verdict("KARURVYSYA", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
+        value = M.verdict("ESCORTS", "SELL", "NON-F&O", at=ts("2026-11-30 10:46"))
         self.assertEqual((value["list"], value["on_list"], value["rank"]), ("losers", True, 1))
         self.assertEqual(M.line(value),
                          "Movers (own bars): #1 of 1 non-F&O reference losers at 10:45, day -3.10%")
@@ -205,9 +205,9 @@ class GateTests(unittest.TestCase):
 
     def test_a_gainer_is_not_allowed_as_a_sell_entry(self):
         self.assertEqual(self.decide("MOTHERSON", "SELL")["action"], "block")
-        M.set_derived(M.derive(extra_quotes(KARURVYSYA=-3.1, URBANCO=9.1),
+        M.set_derived(M.derive(extra_quotes(ESCORTS=-3.1, URBANCO=9.1),
                                at=ts("2026-11-30 10:45")))
-        self.assertEqual(self.decide("KARURVYSYA", "SELL")["action"], "pass")
+        self.assertEqual(self.decide("ESCORTS", "SELL")["action"], "pass")
 
     def test_a_missing_list_blocks_by_default_and_says_so(self):
         M.set_snapshot(None)
@@ -267,7 +267,7 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(block["status"], "OK")
         self.assertEqual([r["symbol"] for r in block["F&O"]["gainers"]],
                          ["BOSCHLTD", "MOTHERSON", "PRESTIGE"])
-        self.assertEqual([r["symbol"] for r in block["ALL"]["losers"]], ["KARURVYSYA"])
+        self.assertEqual([r["symbol"] for r in block["ALL"]["losers"]], ["ESCORTS"])
         for row in block["F&O"]["gainers"]:
             self.assertNotIn(None, row.values())
             self.assertTrue({"symbol", "rank", "per_change"} <= set(row))
@@ -940,7 +940,7 @@ class RealCaptureTests(unittest.TestCase):
         # row is not a member and allSec cannot gate a non-F&O entry anyway.
         value = M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40"))
         self.assertEqual((value["status"], value["on_list"]), ("unavailable", None))
-        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, ESCORTS=-3.1),
                                at=ts("2026-12-01 11:38")))
         value = M.verdict("SMLMAH-RE", "SELL", "NON-F&O", at=ts("2026-12-01 11:40"))
         self.assertEqual((value["status"], value["on_list"]), ("OK", False))
@@ -951,7 +951,7 @@ class RealCaptureTests(unittest.TestCase):
     def test_a_name_outside_the_scan_is_reported_as_context_only(self):
         # MTARTECH is #1 on allSec gainers here, but a non-F&O entry is judged
         # on the like-for-like reference, so the line must not claim a pass.
-        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, KARURVYSYA=-3.1),
+        M.set_derived(M.derive(extra_quotes(URBANCO=9.1, ESCORTS=-3.1),
                                at=ts("2026-12-01 11:38")))
         value = M.verdict("MTARTECH", "BUY", "NON-F&O", at=ts("2026-12-01 11:40"))
         self.assertEqual((value["category"], value["on_list"]), ("NON-F&O", False))

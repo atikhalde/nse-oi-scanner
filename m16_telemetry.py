@@ -1,7 +1,7 @@
 """Per-candle telemetry for M16: every stock and every sector, every 5 minutes.
 
 From the next session M16 records, for each closed 5-minute candle from 09:15 to
-15:15, what every one of the locked 349 symbols was doing and what every one of
+15:15, what every one of the locked 352 symbols was doing and what every one of
 the 30 sector boards said, then delivers both as JSON at the EOD review next to
 the existing TXT and PDF audit.
 
@@ -424,7 +424,7 @@ def merge_stored_board(records, state_path):
 
 
 def universe_groups():
-    """The locked 349 with their F&O / non-F&O split, straight from the verifier."""
+    """The locked 352 with their F&O / non-F&O split, straight from the verifier."""
     import importlib.util
     root = Path(__file__).resolve().parent
     spec = importlib.util.spec_from_file_location("m16_verify_universe",

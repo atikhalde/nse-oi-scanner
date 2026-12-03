@@ -711,8 +711,8 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(len(syms), len(set(syms)))              # no duplicates
         self.assertEqual(syms[:len(fno)], fno)                   # F&O first, in file order
         extras = {s for s, _ in R.extra_universe()}
-        self.assertEqual(set(syms), set(mapped))                 # 210 F&O + every mapped name
-        self.assertEqual(len(syms), len(fno) + len(extras))      # 395 today
+        self.assertEqual(set(syms), set(mapped))                 # 217 F&O + every mapped name
+        self.assertEqual(len(syms), len(fno) + len(extras))      # 352 today
         self.assertEqual(len(syms), len(set(mapped)))
         self.assertTrue({s for s, _ in R.extra_universe()} <= set(syms))
 
@@ -795,7 +795,11 @@ class BasketMembershipTests(unittest.TestCase):
         for basket in R.shared.MEMBERS.values():
             self.assertTrue(set(basket) <= fno, set(basket) - fno)
         self.assertEqual(len(R.shared.MEMBERS), 13)
-        self.assertEqual(sum(len(v) for v in R.shared.MEMBERS.values()), 64)
+        # 67: COROMANDEL + NAVINFLUOR (CHEMICALS) and DATAPATTNS (DEF) gained
+        # F&O contracts on 28-Oct-2026 and now weight their synthetic baskets.
+        # KARURVYSYA (BANK) is an official-index sector, so it never enters a
+        # synthetic basket.
+        self.assertEqual(sum(len(v) for v in R.shared.MEMBERS.values()), 67)
         self.assertNotIn('THERMAX', R.shared.MEMBERS['CAPGOODS'])
         self.assertNotIn('BEML', R.shared.MEMBERS.get('DEF', []))
         # and every non-official group is exactly map ∩ F&O
@@ -847,19 +851,23 @@ class ExtraUniverseTests(unittest.TestCase):
 
     def test_shipped_extra_universe_covers_the_defence_names(self):
         names = {sym for sym, _ in R.extra_universe()}
-        self.assertTrue({'GRSE', 'PARAS', 'DATAPATTNS', 'ASTRAMICRO', 'BEML'} <= names)
+        # DATAPATTNS gained an F&O contract (28-Oct-2026) and moved into the
+        # F&O universe, so it is no longer a scan-only defence extra.
+        self.assertTrue({'GRSE', 'PARAS', 'ASTRAMICRO', 'BEML'} <= names)
 
     def test_shipped_extra_universe_is_broad_and_never_duplicates_the_fno_list(self):
         rows = R.extra_universe()
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
         names = [sym for sym, _ in rows]
-        self.assertGreaterEqual(len(rows), 100)                 # 139 today, all major sectors
+        self.assertGreaterEqual(len(rows), 100)                 # 135 today, all major sectors
         self.assertEqual(len(names), len(set(names)))           # no duplicate symbols
         self.assertEqual(set(names) & fno, set())               # never re-add an F&O name
         self.assertTrue(all(sym == sym.upper() and sector for sym, sector in rows))
         self.assertTrue(all(re.fullmatch(r'[A-Z0-9&-]{2,20}', sym) for sym in names))
         sectors = {sector for _, sector in rows}
-        self.assertTrue({'AUTO', 'BANK', 'CAPGOODS', 'CHEMICALS', 'DEF', 'FIN', 'IT', 'MEDIA',
+        # BANK dropped out (KARURVYSYA was its only extra and gained an F&O
+        # contract on 28-Oct-2026, moving into the F&O universe).
+        self.assertTrue({'AUTO', 'CAPGOODS', 'CHEMICALS', 'DEF', 'FIN', 'IT', 'MEDIA',
                          'MET', 'PHA', 'REALTY', 'TEXTILE'} <= sectors)
         self.assertGreaterEqual(len(sectors), 25)
 
@@ -935,7 +943,7 @@ class ExtraUniverseTests(unittest.TestCase):
 
 
 class LockedUniverseTests(unittest.TestCase):
-    """The scan universe is frozen at 349 = 210 F&O + 139 extras (30-Nov-2026)."""
+    """The scan universe is frozen at 352 = 217 F&O + 135 extras (02-Dec-2026)."""
 
     def setUp(self):
         import importlib.util
@@ -945,30 +953,30 @@ class LockedUniverseTests(unittest.TestCase):
         spec.loader.exec_module(self.V)
         self.V._STATS.clear()
 
-    def test_the_locked_numbers_are_349_210_139(self):
-        self.assertEqual(self.V.LOCKED_FNO, 210)
-        self.assertEqual(self.V.LOCKED_EXTRAS, 139)
-        self.assertEqual(self.V.LOCKED_TOTAL, 349)
+    def test_the_locked_numbers_are_352_217_135(self):
+        self.assertEqual(self.V.LOCKED_FNO, 217)
+        self.assertEqual(self.V.LOCKED_EXTRAS, 135)
+        self.assertEqual(self.V.LOCKED_TOTAL, 352)
 
     def test_the_files_hold_exactly_the_locked_universe(self):
-        self.assertEqual(len(self.V.fno_symbols()), 210)
-        self.assertEqual(len(self.V.extra_rows()), 139)
-        self.assertEqual(len(self.V.sector_map()), 349)
+        self.assertEqual(len(self.V.fno_symbols()), 217)
+        self.assertEqual(len(self.V.extra_rows()), 135)
+        self.assertEqual(len(self.V.sector_map()), 352)
 
     def test_the_verifier_reports_no_drift(self):
         problems, facts = self.V.check(self.V.LOCK_DATE)
         self.assertEqual(problems, [])
-        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (210, 139, 349))
+        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (217, 135, 352))
 
     def test_the_live_verifier_only_ever_reports_floor_drift(self):
         """Live floors may drift under a frozen list; structure never may."""
         problems, facts = self.V.check()
-        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (210, 139, 349))
+        self.assertEqual((facts['fno'], facts['extras'], facts['total']), (217, 135, 352))
         unexpected = [p for p in problems if not p.startswith('extras that no longer clear the floors:')]
         self.assertEqual(unexpected, [])
 
-    def test_the_locked_universe_covers_31_sectors(self):
-        self.assertEqual(self.V.check(self.V.LOCK_DATE)[1]['extra_sectors'], 31)
+    def test_the_locked_universe_covers_30_sectors(self):
+        self.assertEqual(self.V.check(self.V.LOCK_DATE)[1]['extra_sectors'], 30)
 
     def test_the_verifier_catches_a_wrong_lock(self):
         with patch.object(self.V, 'LOCKED_EXTRAS', 140):
@@ -989,11 +997,11 @@ class LockedUniverseTests(unittest.TestCase):
     def test_the_verifier_exits_zero_on_the_locked_universe(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(self.V.main(['--as-of', self.V.LOCK_DATE]), 0)
-        self.assertIn('exactly the locked 349', out.getvalue())
+        self.assertIn('exactly the locked 352', out.getvalue())
 
 
 class TradeTableTests(unittest.TestCase):
-    """`analysis/m16_trade_table.py` - the desk's day list, cut to the locked 349."""
+    """`analysis/m16_trade_table.py` - the desk's day list, cut to the locked 352."""
 
     def setUp(self):
         import importlib.util
@@ -1003,8 +1011,8 @@ class TradeTableTests(unittest.TestCase):
         spec.loader.exec_module(self.T)
         self.fno, self.extras, _ = self.T.locked()
 
-    def test_the_universe_cut_is_210_plus_139(self):
-        self.assertEqual((len(self.fno), len(self.extras)), (210, 139))
+    def test_the_universe_cut_is_217_plus_135(self):
+        self.assertEqual((len(self.fno), len(self.extras)), (217, 135))
 
     def test_the_30nov_list_keeps_only_locked_names(self):
         rows = self.T.load('2026-11-30')
@@ -2031,7 +2039,7 @@ class ExtraUniverseCoverageTests(unittest.TestCase):
                   'own_quotes': {'AXISBANK': (111., 108.)}}
         used = R.install_own_movers(result, {'URBANCO': (109.1, 100.0)})
         self.assertEqual(used, 2)
-        self.assertNotIn('own_quotes', result)          # never persists 349 pairs
+        self.assertNotIn('own_quotes', result)          # never persists 352 pairs
         snap = m16_movers.derived_snapshot()
         self.assertEqual(snap['quotes'], 2)
         self.assertEqual(m16_movers.decision('URBANCO', 'BUY', at=at('10:46'))['action'], 'pass')
