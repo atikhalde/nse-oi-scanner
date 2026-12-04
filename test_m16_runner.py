@@ -1787,6 +1787,65 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(st['outbox']['E1']['status'], 'sent')
         self.assertNotIn('late', st['outbox']['E1']['event'])
 
+    def test_non_fno_stock_is_not_requeued_by_the_delayed_path(self):
+        """The delayed-alert path must respect the non-F&O block.
+
+        emit() correctly keeps a non-F&O event out of the outbox, but
+        queue_late_entries() scans st['events'] directly and re-queues delayed
+        alerts without checking the block. This test pins the fix: a non-F&O
+        stock whose close expired must NOT be re-queued as a delayed alert.
+        """
+        st = M.fresh_state(DAY)
+        st['sector_gate_required'] = True
+        event = self.event(price=111.4)
+        event['symbol'] = 'ESCORTS'          # a genuine non-F&O extra
+        event['live'] = False
+        st['events'].append(event)
+        st['outbox']['E1'] = dict(event=event, status='expired_unsent')
+        rows = [(dict(close=111.4), None, '', {})]
+        with patch.object(R.m16_sector, 'decision', return_value={
+                'status': 'pass', 'sector': 'BANK', 'score': 90., 'close': at('09:55').isoformat()}), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"):
+            R.queue_late_entries(st, 'ESCORTS', rows, at('10:05'))
+        # Still expired: the delayed path did not re-queue it.
+        self.assertEqual(st['outbox']['E1']['status'], 'expired_unsent')
+        self.assertNotIn('late', st['outbox']['E1']['event'])
+
+    def test_non_fno_block_is_rechecked_in_flush_before_send(self):
+        """flush() is the final choke point: a non-F&O entry in the outbox must
+        be suppressed before Telegram, even if it slipped past emit()."""
+        st = M.fresh_state(DAY)
+        st['sector_gate_required'] = True
+        event = self.event(price=111.4)
+        event['symbol'] = 'ESCORTS'
+        event['sector_gate'] = {'status': 'pass'}
+        st['events'].append(event)
+        st['outbox']['E1'] = dict(event=event, status='pending')
+        with patch.object(R.m16_sector, 'decision', return_value={
+                'status': 'pass', 'sector': 'BANK', 'score': 90., 'close': at('09:55').isoformat()}), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"), \
+                patch.object(R, 'deliver_targets', return_value=True) as deliver:
+            R.flush(st, at('09:55:20'))
+        self.assertEqual(st['outbox']['E1']['status'], 'non_fno_blocked')
+        deliver.assert_not_called()
+
+    def test_non_fno_risk_update_still_flushes_past_the_block(self):
+        """Risk updates about an already-sent non-F&O alert are exempt from the
+        flush-time non-F&O check, matching emit()."""
+        st = M.fresh_state(DAY)
+        st['sector_gate_required'] = True
+        event = self.event(price=109.0, kind='CLOSE_FAILED')
+        event['symbol'] = 'ESCORTS'
+        st['events'].append(event)
+        st['outbox']['E1'] = dict(event=event, status='pending')
+        with patch.object(R.m16_sector, 'decision', return_value={
+                'status': 'pass', 'sector': 'BANK', 'score': 90., 'close': at('09:55').isoformat()}), \
+                patch.object(M.m16_movers, 'group_of', return_value="NON-F&O"), \
+                patch.object(R, 'deliver_targets', return_value=True) as deliver:
+            R.flush(st, at('09:55:20'))
+        self.assertIn(st['outbox']['E1']['status'], {'sent', 'failed'})
+        deliver.assert_called_once()
+
     def test_board_publication_lag_is_credited_at_detection(self):
         with gate_mode():
             self._board_publication_lag_is_credited_at_detection()
