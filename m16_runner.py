@@ -937,6 +937,16 @@ def flush(st, now, dry_run=False):
         if not sector_send_ok(st, e, now):
             item["sector_blocked"] = True
             continue
+        # Final choke point: a non-F&O entry must never reach Telegram, even if
+        # it slipped into the outbox via the delayed or stranded-duplicate
+        # paths that bypass emit()'s live gate. Risk updates are exempt.
+        if non_fno_blocked(e):
+            item["status"] = "non_fno_blocked"
+            item["awaiting_sector"] = False
+            st.setdefault("diagnostics", []).append(dict(
+                at=model.stamp(now).isoformat(), symbol=e.get("symbol"),
+                reason="non-F&O block: alert suppressed at send"))
+            continue
         # The list is re-read for the message line either way; the verdict is
         # what decides delivery, so read it once.
         verdict = movers_gate_ok(st, e, now)
@@ -1240,6 +1250,22 @@ def movers_gate_ok(st, event, now):
     return saved.get("action") == "pass" and current.get("action") == "pass"
 
 
+def non_fno_blocked(event):
+    """True when this event's stock is non-F&O and the block is on.
+
+    Mirrors the check in m16_model.emit() that sets ``live=False``, but is
+    usable at send time for the delayed and stranded-duplicate paths that
+    bypass emit()'s outbox gate. Risk updates (CLOSE_FAILED / CLOSE_UNAVAILABLE)
+    about an alert already sent are exempt, matching emit().
+    """
+    if event.get("kind") in {"CLOSE_FAILED", "CLOSE_UNAVAILABLE"}:
+        return False
+    if os.getenv("M16_BLOCK_NON_FNO", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    import m16_movers
+    return m16_movers.group_of(event.get("symbol", "")) == "NON-F&O"
+
+
 def late_entry_candidate(st, event, now, discovery_price):
     """Price an alert at the discovery candle for a BOS found minutes late.
 
@@ -1262,6 +1288,12 @@ def late_entry_candidate(st, event, now, discovery_price):
     if event.get("kind") not in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}:
         return None
     if event.get("live") or event.get("late") or not event.get("bos") or not discovery_price:
+        return None
+    # The delayed path bypasses emit()'s outbox gate, so the non-F&O block
+    # must be re-checked here. Without this, a non-F&O stock whose event was
+    # correctly kept out of the outbox at emit time would still be re-queued
+    # as a delayed alert minutes later.
+    if non_fno_blocked(event):
         return None
     close_time = model.stamp(event["bar"]) + pd.Timedelta(minutes=5)
     delay = (model.stamp(now) - close_time).total_seconds()
