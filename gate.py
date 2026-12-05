@@ -113,6 +113,117 @@ def nse_live(universe):
     return {}, {"status": "OFFLINE", "source": "nse-live", "count": 0}
 
 
+def nse_oi_data(universe):
+    """Full per-symbol OI data from NSE's live OI-spurts API (no Dhan).
+
+    Returns ``(data, meta)`` where ``data`` is
+    ``{symbol: {change_oi, prev_oi, pct_oi, direction}}``. This reuses the same
+    curl_cffi session and URL ladder as ``nse_live()`` but returns the raw OI
+    values rather than a rank, so callers can compute OI-direction alignment
+    without a Dhan futures contract.
+
+    ``direction`` is 'rise' (pct_oi > 0), 'fall' (pct_oi < 0) or 'flat'.
+    If no feed is reachable, returns ``({}, meta)`` with meta status 'OFFLINE'
+    — callers treat a missing symbol as no-OI-signal, never as a failure.
+    """
+    allowed = set(universe)
+    # 1) curl_cffi — real browser TLS fingerprint; the only thing that passes some IPs
+    try:
+        s = _curlcffi_session()
+        for u in TRY_URLS:
+            for _ in range(3):
+                try:
+                    r = s.get(u, timeout=15)
+                    if r.status_code != 200:
+                        time.sleep(1.5)
+                        continue
+                    items = _items(r.json())
+                    if not items:
+                        continue
+                    data = _oi_rows(items, allowed)
+                    if data:
+                        return data, {"status": "OK", "source": u + " (curl-cffi)",
+                                      "count": len(data)}
+                except Exception:
+                    time.sleep(1.5)
+    except Exception:
+        pass
+    # 2) plain requests fallback
+    s = requests.Session()
+    s.headers.update(UA)
+    try:
+        s.get("https://www.nseindia.com/api/allIndices", timeout=15)  # cookie prime
+    except Exception:
+        pass
+    for u in TRY_URLS:
+        for _ in range(2):
+            try:
+                r = s.get(u, headers={"Referer": PRIME_URL}, timeout=20)
+                if not r.ok:
+                    continue
+                items = _items(r.json())
+                if not items:
+                    continue
+                data = _oi_rows(items, allowed)
+                if data:
+                    return data, {"status": "OK", "source": u, "count": len(data)}
+            except Exception:
+                time.sleep(2)
+    return {}, {"status": "OFFLINE", "source": "nse-live", "count": 0}
+
+
+def _oi_rows(items, allowed):
+    """Parse full OI rows (symbol, change_oi, prev_oi, pct_oi, direction).
+
+    Mirrors the field keys ``_rank_from_rows`` already tolerates, but keeps the
+    absolute values so callers can compute direction alignment.
+    """
+    out = {}
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        sym = None
+        for k in ("symbol", "Symbol"):
+            if k in it:
+                sym = str(it[k]).strip().upper()
+        if not sym or sym not in allowed:
+            continue
+        change_oi = prev_oi = pct_oi = None
+        for k in ("changeInOI", "change_in_oi", "changeOI"):
+            if k in it and it[k] is not None:
+                try:
+                    change_oi = float(it[k])
+                except (TypeError, ValueError):
+                    pass
+        for k in ("prevOI", "prev_oi", "previousOI"):
+            if k in it and it[k] not in (None, 0):
+                try:
+                    prev_oi = float(it[k])
+                except (TypeError, ValueError):
+                    pass
+        for k in ("pChangeinOI", "pchange_in_oi", "perChangeInOI", "pct",
+                  "pctChangeInOI", "avgInOI"):
+            if k in it and it[k] is not None:
+                try:
+                    pct_oi = float(it[k])
+                except (TypeError, ValueError):
+                    pass
+        # Derive pct from absolute values when the % field is missing.
+        if pct_oi is None and change_oi is not None and prev_oi not in (None, 0):
+            try:
+                pct_oi = change_oi / prev_oi * 100.0
+            except (TypeError, ValueError, ZeroDivisionError):
+                pass
+        if pct_oi is None:
+            continue
+        if change_oi is None and prev_oi:
+            change_oi = prev_oi * pct_oi / 100.0
+        direction = "rise" if pct_oi > 0 else ("fall" if pct_oi < 0 else "flat")
+        out[sym] = dict(change_oi=change_oi, prev_oi=prev_oi,
+                        pct_oi=round(pct_oi, 3), direction=direction)
+    return out
+
+
 def dhan_fut(universe, futmap, prev_oi, fetch_fut_fn, now_ist):
     """Approximate: near-month futures OI today vs prev-day total OI (fut+opt) from bhavcopy."""
     frm = now_ist.strftime("%Y-%m-%d 09:15:00")

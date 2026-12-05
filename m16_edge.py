@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""m16_edge.py — Per-stock edge-signal engine for M16 (alerts-only, no gate).
+
+Computes four confirmation signals on every 5-minute candle and tracks them
+**separately** — there is no composite weighted average. Each signal is its own
+0-100 sub-score, reported independently in the alert text and the EOD tape.
+These are **context on every alert, never a send filter** and never touch the
+entry gate — the entry logic in m16_model.emit() and the movers/sector gates
+stay exactly as they are. The four signals are displayed in the alert text
+alongside the sector persistence score, the same way the sector board appears
+as context.
+
+Signals (all causal: only closed bars up to ``close_ts``):
+
+1. **OI spurt + direction** — from NSE's live OI-spurts API (``gate.py``),
+   NOT Dhan. ``gate.nse_oi_data()`` returns per-symbol ``change_oi``,
+   ``prev_oi``, ``pct_oi`` and ``direction`` (rise/fall/unchanged). The score
+   rewards OI rising in the trade direction (accumulation for a BUY, short
+   buildup for a SELL) and penalises OI moving against the trade.
+
+2. **Volume confirmation** — breakout-candle RVOL vs the same-time historical
+   mean (Yahoo OHLCV). A breakout on elevated volume that closes in the trade
+   direction is a real breakout; low volume is a weak move.
+
+3. **Flow imbalance (proxy)** — net buy vs sell volume over the last five bars,
+   estimated from candle direction × volume (Yahoo OHLCV). This is a proxy for
+   true order-book delta, not the real thing; Yahoo does not serve bid/ask.
+
+4. **Candle structure** — body ratio, wick rejection and closing strength from
+   the breakout bar's OHLC. A breakout that closes near the high with a strong
+   body and no upper wick has conviction; one that closes near the open with a
+   long rejection wick does not.
+
+Each signal is normalised 0-100 independently and reported on its own; a
+missing feed (e.g. NSE offline) leaves that signal as ``None`` without
+affecting the others.
+"""
+import math
+
+import numpy as np
+import pandas as pd
+
+CANDLE_MIN = 5
+
+
+def _clamp(value, low=0.0, high=100.0):
+    if value is None or not math.isfinite(value):
+        return None
+    return max(low, min(high, value))
+
+
+def _num(value, places=3):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(v):
+        return None
+    return round(v, places)
+
+
+# ----------------------------------------------------------------- OI spurt
+def oi_component(oi_row, side):
+    """OI-spurt sub-score (0-100), direction-aligned with the trade side.
+
+    ``oi_row`` is the per-symbol OI record from ``gate.nse_oi_data()``:
+    ``pct_oi`` (percent OI change), ``direction`` ('rise'/'fall'/'flat'),
+    ``change_oi`` and ``prev_oi`` (absolute values).
+
+    A rising OI on a BUY (or falling OI on a SELL) means fresh money is entering
+    in the trade direction — strong. A rising OI on a SELL (or falling on a BUY)
+    means the move is being fought — penalty. Magnitude scales the score; a
+    small OI move is a weaker signal than a large spurt.
+    """
+    if not oi_row:
+        return None, None
+    pct = oi_row.get("pct_oi")
+    direction = oi_row.get("direction")
+    if pct is None:
+        return None, None
+    pct = float(pct)
+    # Direction alignment: for a BUY, OI rising (pct > 0) is aligned.
+    # For a SELL, OI falling (pct < 0) is aligned (shorts building).
+    aligned = (pct > 0) if side == "BUY" else (pct < 0)
+    magnitude = _clamp(abs(pct) / 15.0 * 100.0)  # 15% OI move = full marks
+    if aligned:
+        score = magnitude
+    else:
+        score = magnitude * 0.3  # against the trade: weak, but not zero
+    return round(score, 2), direction
+
+
+# ------------------------------------------------------- volume confirmation
+def volume_component(bars_frame, side):
+    """RVOL-based breakout confirmation (0-100).
+
+    ``bars_frame`` is the closed-bars DataFrame up to ``close_ts``. The
+    breakout candle is the last bar. RVOL = breakout volume / mean volume of
+    the earlier session bars. Direction: the breakout candle's own direction
+    (close vs open) is checked against the trade side.
+    """
+    if bars_frame is None or bars_frame.empty:
+        return None, None
+    volume = np.nan_to_num(bars_frame["volume"].to_numpy(dtype=float), nan=0.0, posinf=0.0)
+    volume = np.clip(volume, 0.0, None)
+    closes = bars_frame["close"].to_numpy(dtype=float)
+    opens = bars_frame["open"].to_numpy(dtype=float)
+    n = min(3, max(1, len(closes) - 1))
+    base = float(np.mean(volume[:-n])) if len(volume) > n else 0.0
+    if base <= 0:
+        return None, None
+    rvol = float(np.mean(volume[-n:])) / base
+    confirmation = _clamp((rvol - 1.0) / 1.5 * 100.0)  # 2.5x RVOL = full marks
+    candle_dir = 1.0 if (closes[-1] - opens[-1]) >= 0 else -1.0
+    trade_dir = 1.0 if side == "BUY" else -1.0
+    directional = candle_dir == trade_dir
+    score = confirmation if directional else confirmation * 0.3
+    return round(score, 2), _num(rvol, 2)
+
+
+# --------------------------------------------------------- flow imbalance
+def flow_component(bars_frame, side):
+    """Buy/sell volume imbalance proxy (0-100).
+
+    Sums the volume of up-candles and down-candles over the last five bars,
+    then measures the net imbalance. This is a proxy derived from OHLCV (candle
+    direction × volume), NOT true order-book delta — Yahoo does not serve
+    bid/ask. Score is aligned with the trade side.
+    """
+    if bars_frame is None or bars_frame.empty:
+        return None, None
+    window = bars_frame.tail(5)
+    if window.empty:
+        return None, None
+    volume = np.nan_to_num(window["volume"].to_numpy(dtype=float), nan=0.0, posinf=0.0)
+    volume = np.clip(volume, 0.0, None)
+    opens = window["open"].to_numpy(dtype=float)
+    closes = window["close"].to_numpy(dtype=float)
+    up_vol = float(np.sum(volume[closes >= opens]))
+    down_vol = float(np.sum(volume[closes < opens]))
+    total = up_vol + down_vol
+    if total <= 0:
+        return None, None
+    imbalance = (up_vol - down_vol) / total  # -1..+1
+    trade_dir = 1.0 if side == "BUY" else -1.0
+    aligned_imbalance = imbalance * trade_dir  # positive when aligned
+    score = _clamp((aligned_imbalance + 1.0) / 2.0 * 100.0)
+    return round(score, 2), _num(imbalance, 3)
+
+
+# ---------------------------------------------------------- candle structure
+def structure_component(bars_frame, side):
+    """Candle-structure sub-score (0-100) from the breakout bar's OHLC.
+
+    Three sub-parts, all direction-aligned:
+      * body ratio — (close-open)/(high-low); a full body in the trade
+        direction is conviction.
+      * wick rejection — 1 - upper_wick/(high-low); a breakout with no upper
+        wick (for a BUY) is a clean rejection of higher prices by sellers.
+      * closing strength — (close-low)/(high-low); closing near the high
+        means buyers held control to the close.
+    """
+    if bars_frame is None or bars_frame.empty:
+        return None, None
+    row = bars_frame.iloc[-1]
+    high = float(row["high"])
+    low = float(row["low"])
+    open_ = float(row["open"])
+    close = float(row["close"])
+    span = high - low
+    if span <= 0:
+        return None, None
+    trade_dir = 1.0 if side == "BUY" else -1.0
+    body = (close - open_) / span  # -1..+1
+    upper_wick = (high - max(open_, close)) / span
+    lower_wick = (min(open_, close) - low) / span
+    closing_strength = (close - low) / span  # 0..1
+    # For a BUY: strong body (positive), low upper wick, high closing strength.
+    # For a SELL: strong body (negative → invert), low lower wick, low closing
+    #   strength (close near low). Flip signs so "aligned" is always positive.
+    body_aligned = body * trade_dir
+    if trade_dir > 0:
+        wick_rejection = 1.0 - upper_wick
+    else:
+        wick_rejection = 1.0 - lower_wick
+    if trade_dir > 0:
+        close_strength = closing_strength
+    else:
+        close_strength = 1.0 - closing_strength
+    sub = [
+        _clamp((body_aligned + 1.0) / 2.0 * 100.0),
+        _clamp(wick_rejection * 100.0),
+        _clamp(close_strength * 100.0),
+    ]
+    sub = [s for s in sub if s is not None]
+    if not sub:
+        return None, None
+    score = sum(sub) / len(sub)
+    return round(score, 2), _num(body, 3)
+
+
+# ------------------------------------------------------------- signals
+def edge_signals(oi_row, bars_frame, side):
+    """The four edge signals, tracked separately (no composite average).
+
+    ``oi_row`` is the per-symbol OI record (or None). ``bars_frame`` is the
+    closed-bars DataFrame up to ``close_ts``. ``side`` is 'BUY' or 'SELL'.
+
+    Returns ``dict(signals, detail, available)`` where ``signals`` maps each
+    of the four signals to its own 0-100 sub-score (or ``None`` when that
+    feed was unavailable), ``detail`` carries the supporting numbers
+    (oi_direction, rvol, imbalance, body), and ``available`` lists which
+    signals produced a value. Each signal stands on its own — there is no
+    weighted composite.
+    """
+    oi_s, oi_dir = oi_component(oi_row, side)
+    vol_s, rvol = volume_component(bars_frame, side)
+    flow_s, imbalance = flow_component(bars_frame, side)
+    struct_s, body = structure_component(bars_frame, side)
+
+    signals = {
+        "oi": oi_s,
+        "volume": vol_s,
+        "flow": flow_s,
+        "structure": struct_s,
+    }
+    detail = {"oi_direction": oi_dir, "rvol": rvol, "imbalance": imbalance,
+              "body": body}
+    available = [k for k, v in signals.items() if v is not None]
+    return dict(signals=signals, detail=detail, available=available)
+
+
+def closed_frame(bars, close_ts):
+    """Bars whose own 5-minute window has finished (causal: no forming bar)."""
+    close_ts = pd.Timestamp(close_ts)
+    tz = getattr(bars["dt"].dt, "tz", None)
+    if tz is not None and close_ts.tzinfo is None:
+        close_ts = close_ts.tz_localize(tz)
+    elif tz is None and close_ts.tzinfo is not None:
+        close_ts = close_ts.tz_localize(None)
+    frame = bars[(bars["dt"] + pd.Timedelta(minutes=CANDLE_MIN)) <= close_ts]
+    if frame.empty:
+        return None
+    return frame.sort_values("dt").reset_index(drop=True)
+
+
+def augment_stocks(stocks_dict, bars_map, cache, oi_data, close_ts):
+    """Add the four edge-signal fields to every stock row in a snapshot.
+
+    Called once per candle after the stocks block is assembled (both F&O rows
+    from the sector board and extra rows from ``universe_extras``), before
+    ``record_telemetry``. Purely additive: existing fields are untouched and
+    the entry gate never reads these values.
+
+    The four signals are tracked **separately** — no composite score. Each row
+    gains:
+      edge_signals (dict of the four sub-scores, each 0-100 or None),
+      edge_detail (dict: oi_direction, rvol, imbalance, body),
+      edge_available (list of the signals that produced a value).
+    """
+    for sym, row in stocks_dict.items():
+        bars = bars_map.get(sym)
+        if bars is None or bars.empty:
+            continue
+        try:
+            frame = closed_frame(bars, close_ts)
+        except Exception:
+            continue
+        if frame is None:
+            continue
+        # side: prefer the row's own, else infer from the latest close vs open
+        side = row.get("side") or ("BUY" if frame["close"].iloc[-1] >= frame["open"].iloc[-1] else "SELL")
+        oi_row = (oi_data or {}).get(sym)
+        result = edge_signals(oi_row, frame, side)
+        row["edge_signals"] = result["signals"]
+        row["edge_detail"] = result["detail"]
+        row["edge_available"] = result["available"]
+    return stocks_dict
+
+
+def alert_edge_line(event):
+    """One line of edge-signal context for the alert text.
+
+    Mirrors the sector-persistence line: shows the four signals **separately**
+    (OI / Vol / Flow / Struct), each its own 0-100 sub-score, plus the OI
+    direction. There is no composite score. Returns '' when no edge data is
+    present, so the alert text is unchanged for stocks with no feed.
+    """
+    signals = event.get("edge_signals") or {}
+    if not signals:
+        return "", ""
+    detail = event.get("edge_detail") or {}
+    labels = {"oi": "OI", "volume": "Vol", "flow": "Flow", "structure": "Struct"}
+    parts = []
+    for key in ("oi", "volume", "flow", "structure"):
+        v = signals.get(key)
+        if v is not None:
+            parts.append(f"{labels[key]} {float(v):.0f}")
+    if not parts:
+        return "", ""
+    oi_dir = detail.get("oi_direction")
+    if oi_dir:
+        arrow = "↑" if oi_dir == "rise" else ("↓" if oi_dir == "fall" else "→")
+        parts.append(f"OI {arrow}")
+    line = "Edge · " + " · ".join(parts)
+    # Context only — the entry gate is never affected. No composite-based risk
+    # note: the four signals are tracked separately and read on their own.
+    return line, ""
