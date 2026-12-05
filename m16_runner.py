@@ -689,36 +689,63 @@ def alert_text(e, markup=False):
         # cleared it came later; say how much later, since that is the entry lag.
         lag_minutes = (model.stamp(e["bar"]) - model.stamp(e["seed"])).total_seconds() / 60
         bos_line = (f"BOS {e['bos']:.2f} · level cleared {lag_minutes:.0f} min after the "
-                    f"{seed_time} label · {e['signal']} · tier {signal_tier(e['signal'])}\n")
+                    f"{seed_time} label · {e['signal']} · tier {signal_tier(e['signal'])}")
     elif direct == "SWING_BOS":
         bos_line = (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
-                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}")
     else:
         bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}\n")
-    text = (f"{header}\n"
-            f"{e['symbol']} · {e['side']} @ {e['price']:.2f}\n"
-            + bos_line
-            + f"{entry_line}\n"
-            + (sector_line + "\n" if sector_line else "")
-            + (movers_line + "\n" if movers_line else "")
-            + (edge_line + "\n" if edge_line else "")
-            + (risk_line + "\n" if risk_line else "")
-            + extra
-            + f"Breakout candle {model.stamp(e['bar']).strftime('%H:%M')} · "
-              f"observed {model.stamp(e['observed']).strftime('%H:%M:%S')} IST\n"
-              "Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.")
+                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}")
+
+    # Assemble the alert in labeled sections so every field is easy to scan.
+    # Layout: header, symbol, then Signal / Context / Risk / Notes / Timing.
+    # Each section header is its own line; content lines keep their own labels
+    # (Sector / Movers / Edge / Entry) so the text stays self-describing.
+    bar_time = model.stamp(e["bar"]).strftime("%H:%M")
+    obs_time = model.stamp(e["observed"]).strftime("%H:%M:%S")
+    # (text, is_section_header) segments.
+    segments = [
+        (header, False),
+        (f"{e['symbol']} · {e['side']} @ {e['price']:.2f}", False),
+        ("Signal", True),
+        (bos_line, False),
+        (entry_line, False),
+    ]
+    context = [ln for ln in (sector_line, movers_line, edge_line) if ln]
+    if context:
+        segments.append(("Context", True))
+        for ln in context:
+            segments.append((ln, False))
+    if risk_line:
+        segments.append(("Risk", True))
+        segments.append((risk_line, False))
+    if extra.strip():
+        segments.append(("Notes", True))
+        segments.append((extra.rstrip("\n"), False))
+    segments.append(("Timing", True))
+    segments.append((f"Breakout candle {bar_time} · observed {obs_time} IST", False))
+    segments.append(("Feed-polled observation, not a guaranteed tick-time fill. "
+                     "Alerts only; no live order.", False))
+
     sid = security_id(e["symbol"])
     if not markup:
+        text = "\n".join(t for t, _ in segments)
         return text + (f"\n📱 Open in Dhan app: {tg.app_url(e['symbol'], sid)}"
                        if tg.app_link_enabled() else "")
-    escaped = tg.esc(text)
+    # markup: escape, bold the section headers, link the symbol.
+    parts = []
+    for t, is_hdr in segments:
+        t = tg.esc(t)
+        if is_hdr:
+            t = f"<b>{t}</b>"
+        parts.append(t)
+    text = "\n".join(parts)
     symbol = tg.esc(str(e["symbol"]))
     # The bold symbol is a chart deep link: one tap opens the stock's chart on
     # Dhan's own charts. F&O names carry their Dhan security id; the extras only
     # have their NSE ticker, which is TradingCharts' published instrument.
-    body = escaped.replace(f"{symbol} · {e['side']} @",
-                           f"{tg.chart_link(e['symbol'], sid)} · {e['side']} @", 1)
+    body = text.replace(f"{symbol} · {e['side']} @",
+                        f"{tg.chart_link(e['symbol'], sid)} · {e['side']} @", 1)
     if not tg.app_link_enabled():
         return body
     # Android opens the browser for the chart link above; this second, optional
