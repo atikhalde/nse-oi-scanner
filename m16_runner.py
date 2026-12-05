@@ -23,6 +23,7 @@ import m16_model as model
 import m16_feed
 import m16_calendar
 import m16_sector
+import m16_edge
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "state16.json"
@@ -662,6 +663,11 @@ def alert_text(e, markup=False):
     gate = e.get("sector_gate_at_send") or e.get("sector_gate") or {}
     sector_line, risk_line = sector_context_lines(gate)
     movers_line = movers_context_line(e)
+    # Edge-score context line (alerts-only): composite + sub-scores + OI
+    # direction. Mirrors the sector-persistence line; never affects the gate.
+    edge_line, edge_risk = m16_edge.alert_edge_line(e)
+    if edge_risk:
+        risk_line = ((risk_line + "\n") if risk_line else "") + edge_risk
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
@@ -696,6 +702,7 @@ def alert_text(e, markup=False):
             + f"{entry_line}\n"
             + (sector_line + "\n" if sector_line else "")
             + (movers_line + "\n" if movers_line else "")
+            + (edge_line + "\n" if edge_line else "")
             + (risk_line + "\n" if risk_line else "")
             + extra
             + f"Breakout candle {model.stamp(e['bar']).strftime('%H:%M')} · "
@@ -883,6 +890,14 @@ def flush(st, now, dry_run=False):
         if item.get("retry_after") and model.stamp(now) < model.stamp(item["retry_after"]):
             continue
         e = item["event"]
+        # Attach the latest edge-score context (alerts-only, never gated) from
+        # the rolling per-symbol store refreshed each candle. The stored
+        # snapshot strips the stocks block, so the edge fields ride here instead.
+        edge_ctx = (st.get("edge_latest") or {}).get(e.get("symbol")) or {}
+        if edge_ctx and not e.get("edge_signals"):
+            e["edge_signals"] = edge_ctx.get("edge_signals")
+            e["edge_detail"] = edge_ctx.get("edge_detail")
+            e["edge_available"] = edge_ctx.get("edge_available")
         # While the gate for this very candle is still unpublished, waiting is
         # legitimate up to the board cap; the promotion below pins the real wait.
         grace = max(0., float(os.getenv("M16_BOARD_WAIT_SECONDS", "60"))) if (
@@ -1070,6 +1085,60 @@ def deliver_movers_report(st):
     return ok
 
 
+def deliver_edge_report(st):
+    """The day's OI / edge-score tape as a PDF + JSON, sent per destination.
+
+    Alerts-only companion to the movers tape: same independent-retry shape. An
+    empty trail is not a failure — there is simply nothing to send. The edge
+    score never gates entry; this report is an audit of the context the alerts
+    carried.
+    """
+    import m16_edge_tape
+    day = st["date"]
+    health = dict(st.get("telemetry_health") or {})
+    try:
+        facts = m16_edge_tape.summarize(day, path=telemetry_path(day))
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"edge report summarize failed: {type(exc).__name__}: {exc}"[:160]))
+        health["edge_report"] = dict(ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
+        st["telemetry_health"] = health
+        print("M16 edge report failed to summarize; the retry cron will try again")
+        return False
+    if not facts["symbols"]:
+        health["edge_report"] = dict(ok=True, reason="empty tape")
+        st["telemetry_health"] = health
+        print("M16 edge tape: nothing captured today, no PDF to send")
+        return True
+    try:
+        pdf_path = m16_edge_tape.build(day, facts=facts)
+        json_path = m16_edge_tape.build_json(day, facts=facts)
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"edge report build failed: {type(exc).__name__}: {exc}"[:160]))
+        health["edge_report"] = dict(ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
+        st["telemetry_health"] = health
+        print("M16 edge report PDF build failed; the retry cron will try again")
+        return False
+    ok = deliver_targets(st, st.setdefault("eod_edge_pdf_deliveries", {}),
+                         lambda token, chat: tg.send_document_to(
+                             token, chat, str(pdf_path),
+                             caption=m16_edge_tape.CAPTION.format(day=day)))
+    ok_json = deliver_targets(st, st.setdefault("eod_edge_json_deliveries", {}),
+                              lambda token, chat: tg.send_document_to(
+                                  token, chat, str(json_path),
+                                  caption=f"M16 edge tape {day} - OI / edge scores, "
+                                          "every 5 min (JSON)"))
+    health["edge_report"] = dict(ok=ok and ok_json, snapshots=facts["recorded"],
+                                 symbols=facts["symbols"], oi_candles=facts["oi_candles"],
+                                 pdf=pdf_path.name, json=json_path.name)
+    st["telemetry_health"] = health
+    print(f"M16 edge tape {day}: {facts['recorded']} candles, {facts['symbols']} symbols "
+          f"({facts['oi_candles']} with OI) -> {pdf_path.name} "
+          f"({'sent' if ok and ok_json else 'NOT sent, retry pending'})")
+    return ok and ok_json
+
+
 def finish(st, dry_run=False):
     """Full-day TXT + PDF; independent per-format and per-bot retry ledgers."""
     if st.get("eod_done"):
@@ -1115,7 +1184,17 @@ def finish(st, dry_run=False):
             dict(reason=f"movers tape PDF failed: {type(exc).__name__}: {exc}"[:160]))
         print("M16 movers tape PDF failed; the retry cron will try again")
         movers_ok = False
-    st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok
+    edge_ok = True
+    try:
+        edge_ok = deliver_edge_report(st)
+    except Exception as exc:
+        # The edge tape is its own document and its own ledger; a failure here
+        # never blocks the TXT, audit PDF, telemetry or movers tape.
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"edge tape report failed: {type(exc).__name__}: {exc}"[:160]))
+        print("M16 edge tape PDF failed; the retry cron will try again")
+        edge_ok = False
+    st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok and edge_ok
     save(st)
 
 
@@ -1216,6 +1295,61 @@ def install_own_movers(snapshot, extra_quotes=None):
     except Exception:
         return 0
     return len(quotes)
+
+
+def refresh_edge_scores(st, stocks, bars_map, cache, close_ts, at):
+    """Fetch NSE OI data once and augment stock rows with the four edge signals.
+
+    Alerts-only: this never gates entry. It adds the four edge signals
+    (``edge_signals``) onto each stock row in ``stocks`` so the telemetry trail
+    and the entry alert text can show the edge context, exactly like the
+    sector-persistence score. The four signals are tracked separately — no
+    composite average. Failures are non-fatal — a missing OI feed leaves the
+    OI signal ``None`` while the Yahoo-only signals still score.
+
+    ``stocks`` is mutated in place. Also updates ``st["edge_latest"]`` with the
+    latest per-symbol edge fields so the outbox flush can attach them to an
+    alert event at send time (the stored snapshot strips the stocks block).
+    Returns the OI data dict (possibly empty).
+    """
+    if not stocks:
+        return {}
+    syms = sorted({s.get("symbol") for s in stocks.values() if s.get("symbol")})
+    if not syms:
+        return {}
+    # Fetch OI at most once per minute; the API is cached server-side and
+    # re-pulling every 5-min candle is wasteful. The value is keyed by minute.
+    minute_key = (at.strftime("%Y%m%d%H%M") if hasattr(at, "strftime") else str(at))
+    cache_key = "edge_oi:" + minute_key
+    if cache_key in cache:
+        oi_data = cache[cache_key][0]
+    else:
+        import gate
+        oi_data, meta = ({}, {})
+        try:
+            oi_data, meta = gate.nse_oi_data(syms)
+        except Exception:
+            oi_data, meta = ({}, {})
+        # Cache even a failure for this minute so we don't hammer the API on
+        # every poll within the same minute after a failure or empty response.
+        cache[cache_key] = (oi_data, meta)
+    oi_data = cache[cache_key][0]
+    # Causality: augment_stocks calls closed_frame() per symbol internally,
+    # scoring only on bars whose 5-min window has fully closed.
+    try:
+        m16_edge.augment_stocks(stocks, bars_map, cache, oi_data, close_ts)
+    except Exception:
+        # Edge scoring must never break the main cycle; worst case the alert
+        # simply shows no edge line.
+        return oi_data
+    # Stash the latest per-symbol edge fields for the alert-text attach step.
+    latest = st.setdefault("edge_latest", {})
+    for sym, row in stocks.items():
+        if row.get("edge_signals"):
+            latest[sym] = dict(edge_signals=row.get("edge_signals"),
+                               edge_detail=row.get("edge_detail"),
+                               edge_available=row.get("edge_available"))
+    return oi_data
 
 
 def movers_gate_active():
@@ -1781,6 +1915,17 @@ def live_session(st, cache, max_minutes, dry_run=False):
                     # covers the whole universe and the own-bars reference can
                     # rank them like-for-like.
                     result.setdefault("stocks", {}).update(extra_rows)
+                    # Alerts-only edge score (OI spurt + volume / flow /
+                    # structure). Mutates the stocks block in place before
+                    # telemetry records it, so the edge fields ride along in
+                    # the JSONL trail and appear in the entry alert text as
+                    # context — never gated on by the entry model.
+                    try:
+                        edge_bars = {sym: item[0] for sym, item in latest.items()}
+                        refresh_edge_scores(st, result["stocks"], edge_bars, cache,
+                                            model.stamp(result["close"]), now)
+                    except Exception:
+                        pass
                     snapshot = record_telemetry(st, result)
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
@@ -2506,6 +2651,11 @@ def main():
                             if row.get("close") and (cache.get(sym) or {}).get("prev_close")}
             install_own_movers(result, extra_quotes)
             result.setdefault("stocks", {}).update(extra_rows)
+            try:
+                refresh_edge_scores(st, result["stocks"], bars_map, cache,
+                                    model.stamp(result["close"]), now)
+            except Exception:
+                pass
             st.setdefault("sector_snapshots", []).append(record_telemetry(st, result))
         cycle(st, now, bars_map, cache, dry_run=args.dry_run)
         if not model.before(shared.now_ist(), "15:31:00"):
