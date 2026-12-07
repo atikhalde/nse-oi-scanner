@@ -1341,7 +1341,9 @@ def refresh_edge_scores(st, stocks, bars_map, cache, close_ts, at):
     """
     if not stocks:
         return {}
-    syms = sorted({s.get("symbol") for s in stocks.values() if s.get("symbol")})
+    # The stocks dict is keyed by symbol (the sector board's stock rows carry
+    # sector/score/metrics but no "symbol" field), so the symbols are the keys.
+    syms = sorted(stocks.keys())
     if not syms:
         return {}
     # Fetch OI at most once per minute; the API is cached server-side and
@@ -1517,6 +1519,62 @@ def queue_late_entries(st, symbol, rows, now):
         st["outbox"][event["id"]] = dict(event=event, status="pending")
         print(f"M16 delayed alert queued: {symbol} {event['side']} {event['kind']} "
               f"({info['delay_minutes']:.1f} min late, {info['extension_pct']:.2f}% beyond BOS)")
+
+
+def revive_board_expired(st, board_syms, now):
+    """Re-queue close alerts that expired waiting for the sector board.
+
+    A close event is created with ``awaiting_sector=True`` while the board
+    for that candle is still unpublished. If the board takes longer than the
+    board-wait grace to arrive, ``flush()`` expires the item
+    (``expired_unsent``). ``queue_late_entries()`` can only re-queue an
+    expired event when the symbol is *re-fetched* — which happens on the
+    next discovery slice rotation, 5-10 minutes later. That delay turned
+    otherwise-timely close confirmations into "found ~10 min late" alerts.
+
+    The moment the board for a candle actually publishes, every expired
+    ``awaiting_sector`` event for a symbol on that board is immediately
+    re-checked against the now-available sector decision and re-queued (via
+    the same late-entry path), so the alert fires as soon as the gate it was
+    waiting on resolves — not on the next fetch cycle.
+
+    Advisory mode never waits on the board, so there is nothing to revive.
+    """
+    if sector_advisory() or not st.get("sector_gate_required"):
+        return 0
+    revived = 0
+    for item in st["outbox"].values():
+        if item.get("status") != "expired_unsent":
+            continue
+        e = item["event"]
+        if not item.get("awaiting_sector"):
+            continue
+        if e.get("symbol") not in board_syms:
+            continue
+        # The board for this candle has now published; re-check the gate and
+        # re-queue through the standard delayed-alert path.
+        try:
+            discovery_price = float(e.get("price") or e.get("bos") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if not discovery_price:
+            continue
+        info = late_entry_candidate(st, e, now, discovery_price)
+        if not info:
+            continue
+        gate = info.pop("gate")
+        movers_gate = info.pop("movers_gate")
+        e.update(late=info, sector_gate=gate, movers_gate=movers_gate,
+                 movers_gate_at_send=movers_gate,
+                 sector_eligible_at=now.isoformat() if gate.get("status") == "pass" else None,
+                 observed=model.stamp(now).isoformat(),
+                 price=info["discovery_price"])
+        item["status"] = "pending"
+        item["awaiting_sector"] = False
+        revived += 1
+        print(f"M16 board-arrived revive: {e['symbol']} {e['side']} {e['kind']} "
+              f"({info['delay_minutes']:.1f} min late, {info['extension_pct']:.2f}% beyond BOS)")
+    return revived
 
 
 def record_feed_failure(st, symbol, now, reason):
@@ -1966,6 +2024,14 @@ def live_session(st, cache, max_minutes, dry_run=False):
                         dormant_members=snapshot.get("dormant_members", []),
                         at=now.isoformat(),
                     )
+                    # The board for this candle has just published. Any close
+                    # alert that expired waiting for it can now be re-queued
+                    # immediately instead of waiting for the symbol's next
+                    # discovery fetch (which added 5-10 min of latency).
+                    try:
+                        revive_board_expired(st, set(result.get("stocks", {}).keys()), now)
+                    except Exception:
+                        pass
                 except Exception as exc:
                     reason = str(exc)
                     if reason != st.get("sector_health", {}).get("reason"):
