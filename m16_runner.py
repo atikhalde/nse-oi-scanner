@@ -24,6 +24,7 @@ import m16_feed
 import m16_calendar
 import m16_sector
 import m16_edge
+import m16_conviction
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "state16.json"
@@ -668,6 +669,9 @@ def alert_text(e, markup=False):
     edge_line, edge_risk = m16_edge.alert_edge_line(e)
     if edge_risk:
         risk_line = ((risk_line + "\n") if risk_line else "") + edge_risk
+    # Conviction-rank line: the setup's priority among all active setups.
+    # Alerts-only — never affects the gate or delivery decision.
+    conviction_line = m16_conviction.conviction_line(e)
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
@@ -711,7 +715,7 @@ def alert_text(e, markup=False):
         (bos_line, False),
         (entry_line, False),
     ]
-    context = [ln for ln in (sector_line, movers_line, edge_line) if ln]
+    context = [ln for ln in (sector_line, movers_line, edge_line, conviction_line) if ln]
     if context:
         segments.append(("Context", True))
         for ln in context:
@@ -910,6 +914,10 @@ def flush(st, now, dry_run=False):
     batch_started = time.monotonic()
     batch_now = model.stamp(now)
     promote_stranded_duplicates(st)
+    # Rank every pending setup by conviction score before the send loop so
+    # each alert can show its rank among the active setups. Alerts-only:
+    # the ranking never affects the entry gate or delivery decision.
+    m16_conviction.attach_rank(st)
     for item in st["outbox"].values():
         if item["status"] not in {"pending", "failed"}:
             continue
