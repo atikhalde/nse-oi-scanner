@@ -1,0 +1,107 @@
+day,model,sym,side,sig,code,time,min,entry,rank,cls,taken,ghost,skip_why,breadth,daypct,sec,sec_bullq,sec_bearq,sec_pb,sec_pw,held,tilt,regime,cf_net_s,cf_net_p,cf_r_s,cf_r_p,cf_exit_s,cf_net,cf_r,cf_exit,mfe_r,mae_r,mfe30_r,mfe60_r,eod_pct,bear_close,day_regime
+2026-12-04,M6,TCS,BUY,BUY-EX17,102,09:45,585,2559.8,,BREAKOUT,1,0,,0.551,2.392,IT,1,0,0,0,1,-0.2,,-114.0,,-0.17,,OPEN,-292,-0.39,OPEN,0.07,0.99,0.0,0.07,-0.54,0.657,MIXED
+2026-12-04,M6,DLF,SELL,SELL-EX1,201,10:00,600,775.35,,BREAKOUT,1,0,,0.551,-2.82,REALTY,0,0,0,0,0,-0.2,,-801.0,,-0.9,,OPEN,-899,-0.99,OPEN,0.14,0.99,0.14,0.14,-3.05,0.657,MIXED
+2026-12-04,M6,RBLBANK,BUY,BUY-EX,101,10:15,615,399.35,,BREAKOUT,1,0,,0.551,1.927,BANK,0,0,1,0,1,-0.2,,569.0,,0.64,,OPEN,548,0.63,OPEN,0.75,0.34,0.11,0.16,2.39,0.657,MIXED
+2026-12-04,M6,MAHABANK,BUY,BUY-EX4,103,10:25,625,98.8,,BREAKOUT,1,0,,0.551,1.157,BANK,0,0,1,0,1,-0.2,,547.0,,0.61,,OPEN,566,0.67,OPEN,0.67,0.45,0.42,0.61,1.2,0.657,MIXED
+2026-12-04,M6,TECHM,BUY,ENTRY BUY,90,09:30,570,917.55,,,0,0,scanner-table preview (90/290) — no chart label,0.551,2.382,IT,1,0,0,0,1,-0.2,,,,,,,-228,-0.29,OPEN,0.6,0.97,0.55,0.59,-0.4,0.657,MIXED
+2026-12-04,M6,KAYNES,SELL,SELL-EX8,208,09:30,570,,,,0,0,discovered late (09:30 < 09:35) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,COFORGE,BUY,BUY-EX,101,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.551,,IT,1,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ASTRAL,SELL,SELL-EX1,201,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.551,,BUILDMAT,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CGPOWER,SELL,SELL-EX1,201,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,HCLTECH,BUY,BUY-EX17,102,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.551,,IT,1,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,TECHM,BUY,BUY-EX17,102,09:35,575,,,,0,0,discovered late (09:35 < 09:40) — not alerted,0.551,,IT,1,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SIEMENS,SELL,ENTRY SELL,290,09:40,580,3696.0,,,0,0,scanner-table preview (90/290) — no chart label,0.551,-1.833,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,363,0.65,OPEN,0.68,0.38,0.24,0.61,0.84,0.657,MIXED
+2026-12-04,M6,GODREJPROP,SELL,SELL-EX1,201,09:45,585,,,,0,0,discovered late (09:45 < 09:55) — not alerted,0.551,,REALTY,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,OFSS,SELL,SELL-EX8,208,09:50,590,,,,0,0,discovered late (09:50 < 09:55) — not alerted,0.551,,IT,1,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BHEL,SELL,SELL-EX1,201,10:00,600,437.0,,,0,0,"lags own sector (stock -1.97% vs CAPGOODS -2.20%; lag +0.227pp, tolerance 0.05pp",0.551,-1.787,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,445,0.93,100% trail 13:10,1.26,0.47,0.56,0.56,-0.11,0.657,MIXED
+2026-12-04,M6,MPHASIS,SELL,SELL-EX8,208,10:00,600,2372.5,,,0,0,sector IT not bear-qualified (bull 69/bear 7),0.551,0.063,IT,1,0,0,0,1,-0.2,,,,,,,211,0.41,100% trail 11:10,1.35,0.36,0.27,1.35,0.19,0.657,MIXED
+2026-12-04,M6,POLYCAB,SELL,SELL-EX1,201,10:00,600,7367.5,,,0,0,"lags own sector (stock -1.94% vs CAPGOODS -2.20%; lag +0.264pp, tolerance 0.05pp",0.551,-1.937,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,74,0.15,OPEN,0.47,0.66,0.04,0.04,0.25,0.657,MIXED
+2026-12-04,M6,BHEL,SELL,SELL-EX2,202,10:00,600,,,,0,0,discovered late (10:00 < 10:05) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SIEMENS,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 10:05) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,POLYCAB,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 10:05) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CROMPTON,SELL,SELL-EX1,201,09:55,595,,,,0,0,discovered late (09:55 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KALYANKJIL,SELL,SELL-EX1,201,09:35,575,,,,0,0,discovered late (09:35 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BLUESTARCO,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,HAVELLS,SELL,SELL-EX2,202,10:00,600,,,,0,0,discovered late (10:00 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,AMBER,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,TITAN,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,VOLTAS,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 10:10) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,AXISBANK,BUY,BUY-EX17,102,09:45,585,,,,0,0,discovered late (09:45 < 10:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,IDFCFIRSTB,BUY,BUY-EX4,103,10:10,610,,,,0,0,discovered late (10:10 < 10:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KOTAKBANK,BUY,BUY-EX,101,10:05,605,,,,0,0,discovered late (10:05 < 10:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BANDHANBNK,SELL,SELL-EX2,202,09:35,575,,,,0,0,discovered late (09:35 < 10:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,FEDERALBNK,BUY,BUY-EX4,103,10:15,615,351.05,,,0,0,"lags own sector (stock +0.59% vs BANK +1.20%; lag +0.614pp, tolerance 0.05pp)",0.551,0.616,BANK,0,0,1,0,1,-0.2,,,,,,,221,0.56,100% trail 11:20,1.44,0.57,1.19,1.31,1.38,0.657,MIXED
+2026-12-04,M6,ICICIBANK,BUY,BUY-EX17,102,10:05,605,,,,0,0,discovered late (10:05 < 10:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BANKINDIA,BUY,BUY-EX,101,10:10,610,,,,0,0,discovered late (10:10 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BANKBARODA,BUY,BUY-EX,101,10:05,605,,,,0,0,discovered late (10:05 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,PNB,BUY,BUY-EX4,103,10:10,610,,,,0,0,discovered late (10:10 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,INDIANB,BUY,BUY-EX7,106,10:05,605,,,,0,0,discovered late (10:05 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,UNIONBANK,BUY,BUY-EX5,104,10:10,610,,,,0,0,discovered late (10:10 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CANBK,BUY,BUY-EX6,105,10:20,620,129.23,,,0,0,"lags own sector (stock +0.66% vs PSUBK +1.23%; lag +0.569pp, tolerance 0.05pp)",0.551,0.843,PSUBK,0,0,1,0,1,-0.2,,,,,,,657,0.76,OPEN,0.76,0.44,0.26,0.4,1.73,0.657,MIXED
+2026-12-04,M6,SBIN,BUY,BUY-EX9,108,10:05,605,,,,0,0,discovered late (10:05 < 10:20) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,NYKAA,SELL,SELL-EX2,202,09:30,570,,,,0,0,discovered late (09:30 < 10:25) — not alerted,0.551,,NEWAGE,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SWIGGY,SELL,SELL-EX1,201,09:30,570,,,,0,0,discovered late (09:30 < 10:25) — not alerted,0.551,,NEWAGE,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ETERNAL,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 10:25) — not alerted,0.551,,NEWAGE,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,NAUKRI,BUY,BUY-EX,101,09:50,590,,,,0,0,discovered late (09:50 < 10:25) — not alerted,0.551,,NEWAGE,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,HDFCBANK,BUY,BUY-EX4,103,10:45,645,867.15,,,0,0,"lags own sector (stock +0.60% vs BANK +1.88%; lag +1.279pp, tolerance 0.05pp)",0.551,0.597,BANK,0,0,1,0,1,-0.2,,,,,,,-319,-0.47,OPEN,0.43,0.47,0.35,0.43,-0.58,0.657,MIXED
+2026-12-04,M6,KARURVYSYA,BUY,BUY-EX12,111,10:45,645,337.8,,,0,0,"lags own sector (stock +1.75% vs BANK +1.88%; lag +0.129pp, tolerance 0.05pp)",0.551,2.364,BANK,0,0,1,0,1,-0.2,,,,,,,-950,-1.0,100% SL 11:40,0.05,1.39,0.05,0.05,-3.05,0.657,MIXED
+2026-12-04,M6,CUMMINSIND,BUY,BUY-EX9,108,10:55,655,4310.8,,,0,0,sector CAPGOODS not bull-qualified (bull 6/bear 78),0.551,-0.609,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,28,0.27,100% trail 15:25,1.16,0.18,0.91,0.91,0.24,0.657,MIXED
+2026-12-04,M6,SHREECEM,SELL,SELL-EX5,205,09:35,575,,,,0,0,discovered late (09:35 < 11:00) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ULTRACEMCO,SELL,SELL-EX12,212,09:30,570,,,,0,0,discovered late (09:30 < 11:00) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,GRASIM,SELL,ENTRY SELL,290,09:40,580,,,,0,0,discovered late (09:40 < 11:00) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,GRASIM,SELL,SELL-EX1,201,11:00,660,3028.8,,,0,0,"lags own sector (stock -0.30% vs CEMENT -1.26%; lag +0.969pp, tolerance 0.05pp)",0.551,-0.296,CEMENT,0,0,0,1,1,-0.2,,,,,,,24,0.41,100% trail 12:55,1.08,0.69,0.09,0.42,0.09,0.657,MIXED
+2026-12-04,M6,AMBUJACEM,SELL,SELL-EX3,203,11:00,660,,,,0,0,discovered late (11:00 < 11:15) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KARURVYSYA,SELL,SELL-EX8,208,09:40,580,,,,0,0,discovered late (09:40 < 11:15) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,IDFCFIRSTB,SELL,SELL-EX5,205,09:45,585,,,,0,0,discovered late (09:45 < 11:40) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ENRIN,SELL,NORMAL SELL,280,11:35,695,,,,0,0,discovered late (11:35 < 11:40) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,GVT&D,SELL,SELL-EX15,215,11:25,685,,,,0,0,discovered late (11:25 < 11:40) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KEI,SELL,SELL-EX5,205,11:30,690,,,,0,0,discovered late (11:30 < 11:40) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ADANIGREEN,SELL,SELL-EX1,201,09:50,590,,,,0,0,discovered late (09:50 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,INOXWIND,SELL,SELL-EX1,201,09:35,575,,,,0,0,discovered late (09:35 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SUZLON,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,PREMIERENE,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,WAAREEENER,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,WAAREEENER,BUY,BUY-EX9,108,11:15,675,,,,0,0,discovered late (11:15 < 11:55) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,NAUKRI,SELL,SELL-EX8,208,10:25,625,,,,0,0,discovered late (10:25 < 12:00) — not alerted,0.551,,NEWAGE,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SUPREMEIND,SELL,SELL-EX3,203,11:35,695,,,,0,0,discovered late (11:35 < 12:00) — not alerted,0.551,,BUILDMAT,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ABB,BUY,BUY-EX12,111,11:15,675,,,,0,0,discovered late (11:15 < 12:45) — not alerted,0.551,,CAPGOODS,0,0,0,1,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,DIXON,SELL,SELL-EX15,215,11:55,715,,,,0,0,discovered late (11:55 < 12:55) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BLUESTARCO,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 12:55) — not alerted,0.551,,CDUR,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,GODREJCP,BUY,BUY-EX,101,10:55,655,,,,0,0,discovered late (10:55 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,HINDUNILVR,BUY,BUY-EX,101,11:15,675,,,,0,0,discovered late (11:15 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,COLPAL,SELL,SELL-EX5,205,10:00,600,,,,0,0,discovered late (10:00 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,MARICO,SELL,SELL-EX1,201,10:00,600,,,,0,0,discovered late (10:00 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,RADICO,SELL,SELL-EX15,215,11:50,710,,,,0,0,discovered late (11:50 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,TATACONSUM,SELL,SELL-EX6,206,09:35,575,,,,0,0,discovered late (09:35 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,VBL,SELL,SELL-EX8,208,09:40,580,,,,0,0,discovered late (09:40 < 13:40) — not alerted,0.551,,FMCG,0,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KPITTECH,SELL,SELL-EX5,205,11:45,705,,,,0,0,discovered late (11:45 < 14:10) — not alerted,0.551,,IT,1,0,0,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,PNB,BUY,BUY-EX12,111,10:10,610,,,,0,0,discovered late (10:10 < 14:55) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ICICIBANK,BUY,BUY-EX6,105,10:05,605,,,,0,0,discovered late (10:05 < 15:10) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KARURVYSYA,SELL,SELL-EX19,219,09:40,580,,,,0,0,discovered late (09:40 < 15:10) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,INOXWIND,,—,,15:10,910,,,,0,0,stale bar 15:10 (301s > 120s) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,PREMIERENE,,—,,15:10,910,,,,0,0,stale bar 15:10 (301s > 120s) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,SUZLON,,—,,15:10,910,,,,0,0,stale bar 15:10 (301s > 120s) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,WAAREEENER,,—,,15:10,910,,,,0,0,stale bar 15:10 (301s > 120s) — not alerted,0.551,,GREEN,0,0,0,0,0,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,360ONE,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,AMBUJACEM,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ANANDRATHI,,—,,15:14,914,,,,0,0,stale bar 15:14 (361s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ANGELONE,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,BSE,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CAMS,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CANBK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,CDSL,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,FEDERALBNK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,GRASIM,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,HDFCAMC,,—,,15:14,914,,,,0,0,stale bar 15:14 (361s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,IDFCFIRSTB,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,INDIANB,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,INDUSINDBK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KFINTECH,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,KOTAKBANK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,MAHABANK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,MCX,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,MOTILALOFS,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,NAM-INDIA,,—,,15:14,914,,,,0,0,stale bar 15:14 (361s > 120s) — not alerted,0.551,,CAPMKTS,1,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,PNB,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,PSUBK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,ULTRACEMCO,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,CEMENT,0,0,0,1,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
+2026-12-04,M6,YESBANK,,—,,15:15,915,,,,0,0,stale bar 15:15 (301s > 120s) — not alerted,0.551,,BANK,0,0,1,0,1,-0.2,,,,,,,,,,,,,,,0.657,MIXED
