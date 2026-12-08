@@ -1046,20 +1046,11 @@ def flush(st, now, dry_run=False):
                                     can_send=can_send)
         if item["status"] != "movers_rejected":
             item["status"] = "sent" if delivered else "failed"
-        # Once an event has reached a terminal outbox state (sent, failed,
-        # movers_rejected, expired), it no longer needs movers-blocked
-        # re-checking. Clean up the tracking set to keep it bounded.
-        if item["status"] in {"sent", "failed"}:
-            st.get("movers_blocked", set()).discard(e.get("symbol"))
         if item["status"] == "movers_rejected":
             st.setdefault("diagnostics", []).append(dict(
                 at=model.stamp(now).isoformat(), symbol=e.get("symbol"),
                 reason="entry suppressed at send: "
                        + refused.get("movers", "movers gate did not pass")))
-            # This event was permanently rejected by the movers gate at send
-            # time — remove it from the blocked-recheck set so it is not
-            # re-checked on every loop iteration.
-            st.get("movers_blocked", set()).discard(e.get("symbol"))
         elif refused:
             # Sent to one destination and refused the other by freshness or the
             # sector board: never re-flush it as a new alert, but do not
@@ -1472,6 +1463,12 @@ def late_entry_candidate(st, event, now, discovery_price):
         return None
     if event.get("live") or event.get("late") or not event.get("bos") or not discovery_price:
         return None
+    # An event that was blocked by the movers gate at signal time is blocked
+    # permanently — no delayed re-queue. The stock was not on the gainers/
+    # losers list when the BOS fired, and the user wants that to be a hard
+    # block, not a "found late" alert minutes later.
+    if event.get("movers_blocked_at_emit"):
+        return None
     # The delayed path bypasses emit()'s outbox gate, so the non-F&O block
     # must be re-checked here. Without this, a non-F&O stock whose event was
     # correctly kept out of the outbox at emit time would still be re-queued
@@ -1539,74 +1536,6 @@ def queue_late_entries(st, symbol, rows, now):
         st["outbox"][event["id"]] = dict(event=event, status="pending")
         print(f"M16 delayed alert queued: {symbol} {event['side']} {event['kind']} "
               f"({info['delay_minutes']:.1f} min late, {info['extension_pct']:.2f}% beyond BOS)")
-
-
-def recheck_movers_blocked(st, latest, now):
-    """Re-check movers-blocked events as soon as the movers board refreshes.
-
-    When ``emit()`` blocks a DIRECT_BOS_CONFIRMED / CLOSE_CONFIRMED event
-    because the movers gate is not yet ready (``live=False``), the event
-    sits in ``st["events"]`` with no outbox entry. ``queue_late_entries()``
-    can only re-check it when ``apply()`` runs — which requires new bars.
-    If no new bars arrive (the candle is the latest), the blocked event is
-    never re-checked until the next discovery slice rotation (5-15 min
-    later), producing "found X min late" alerts that were actually timely
-    signals blocked by the gate.
-
-    This function re-checks every movers-blocked symbol using its cached
-    bars from ``latest`` (no new fetch needed), so the alert fires as soon
-    as the movers gate clears — typically within the same loop iteration
-    or the next one after the board refresh.
-    """
-    blocked = st.get("movers_blocked")
-    if not blocked:
-        return
-    cleared = set()
-    for symbol in blocked:
-        cached = latest.get(symbol)
-        if not cached:
-            continue
-        bars, received = cached
-        closed = shared._closed_bars(bars, received)
-        if closed is None or closed.empty:
-            continue
-        try:
-            discovery_price = float(closed.iloc[-1]["close"])
-        except (TypeError, KeyError, IndexError):
-            continue
-        # Reuse queue_late_entries' logic with a synthetic rows list so the
-        # existing delayed-alert path (gates, extension, non-F&O) is applied.
-        rows = [({"close": discovery_price}, None, None, None)]
-        before_ids = set(st["outbox"].keys())
-        queue_late_entries(st, symbol, rows, now)
-        after_ids = set(st["outbox"].keys())
-        if after_ids - before_ids:
-            cleared.add(symbol)
-    for symbol in cleared:
-        blocked.discard(symbol)
-    # Also clear symbols whose events are no longer blockable (already sent,
-    # expired past the late window, or the setup is gone).
-    for symbol in list(blocked):
-        still_blocked = False
-        for event in st["events"]:
-            if event.get("symbol") != symbol:
-                continue
-            existing = st["outbox"].get(event["id"])
-            if event.get("live") or event.get("late"):
-                continue
-            if existing and existing.get("status") != "expired_unsent":
-                continue
-            # Event is still un-sent and not late — check if it's past the
-            # late window or past 12:30, in which case it's dead.
-            close_time = model.stamp(event["bar"]) + pd.Timedelta(minutes=5)
-            if (model.stamp(now) - close_time).total_seconds() > late_alert_window_seconds():
-                continue
-            if not model.before(now, "12:30:00"):
-                continue
-            still_blocked = True
-            break
-        if not still_blocked:
-            blocked.discard(symbol)
 
 
 def revive_board_expired(st, board_syms, now):
@@ -2135,16 +2064,6 @@ def live_session(st, cache, max_minutes, dry_run=False):
                     st["sector_health"] = dict(ok=False, active=True, reason=reason, at=now.isoformat())
                 sector_future = None
             movers_gate_notice(st, now)
-            # Re-check events blocked by the movers gate. The movers board
-            # may have just refreshed, clearing the gate for symbols that
-            # had DIRECT_BOS_CONFIRMED events sitting un-sent in st["events"].
-            # Without this, those events waited for new bars (or the next
-            # discovery slice, 5-15 min later) before being re-checked.
-            try:
-                recheck_movers_blocked(st, latest, now)
-            except Exception as exc:
-                st["diagnostics"].append(dict(at=now.isoformat(), symbol="__recheck__",
-                                             reason=f"recheck_movers_blocked: {exc}"))
             first_close_ready = not model.before(now, "09:20:00")
             current_close = model.stamp(now).floor("5min")
             close_age = (model.stamp(now) - current_close).total_seconds()
