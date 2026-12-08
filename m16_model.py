@@ -221,6 +221,12 @@ def emit(st, setup, kind, bar_time, price, now, live):
                    if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
     if not risk_update and movers_gate["action"] in {"block", "block_unchecked"}:
         live = False
+        # The movers gate blocked this entry. The event is still recorded in
+        # st["events"] but not in the outbox. Track the symbol so the main
+        # loop can re-check it as soon as the movers board refreshes — without
+        # waiting for new bars or the next discovery slice rotation (which
+        # added 5-15 min of latency to DIRECT_BOS_CONFIRMED alerts).
+        st.setdefault("movers_blocked", set()).add(setup["symbol"])
     # Non-F&O stock alerts are blocked from the next session onward: only F&O
     # names are alerted. Risk updates about an alert already sent are never
     # suppressed by it. Toggle with M16_BLOCK_NON_FNO (default on).
