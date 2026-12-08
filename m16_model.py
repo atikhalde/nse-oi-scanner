@@ -220,13 +220,16 @@ def emit(st, setup, kind, bar_time, price, now, live):
     movers_gate = (m16_movers.decision(setup["symbol"], setup["side"], at=now)
                    if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
     if not risk_update and movers_gate["action"] in {"block", "block_unchecked"}:
+        # The movers gate blocked this entry: the stock is not on the
+        # gainers/losers list at the moment the BOS signal fires. Block the
+        # alert permanently — no delayed re-queue later. The event is still
+        # recorded in st["events"] for the audit trail, but never enters the
+        # outbox. The movers_blocked_at_emit flag prevents queue_late_entries
+        # from re-queueing it when the list becomes available minutes later.
         live = False
-        # The movers gate blocked this entry. The event is still recorded in
-        # st["events"] but not in the outbox. Track the symbol so the main
-        # loop can re-check it as soon as the movers board refreshes — without
-        # waiting for new bars or the next discovery slice rotation (which
-        # added 5-15 min of latency to DIRECT_BOS_CONFIRMED alerts).
-        st.setdefault("movers_blocked", set()).add(setup["symbol"])
+        movers_blocked_at_emit = True
+    else:
+        movers_blocked_at_emit = False
     # Non-F&O stock alerts are blocked from the next session onward: only F&O
     # names are alerted. Risk updates about an alert already sent are never
     # suppressed by it. Toggle with M16_BLOCK_NON_FNO (default on).
@@ -243,7 +246,8 @@ def emit(st, setup, kind, bar_time, price, now, live):
                                            m16_movers.group_of(setup["symbol"]), at=now)
                  if m16_movers.enabled() else None,
                  movers_gate=movers_gate,
-                 sector_gate=gate, sector_mode='advisory' if advisory() else 'gate')
+                 sector_gate=gate, sector_mode='advisory' if advisory() else 'gate',
+                 movers_blocked_at_emit=movers_blocked_at_emit)
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
     st["events"].append(event)
