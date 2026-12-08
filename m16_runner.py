@@ -672,6 +672,9 @@ def alert_text(e, markup=False):
     # Conviction-rank line: the setup's priority among all active setups.
     # Alerts-only — never affects the gate or delivery decision.
     conviction_line = m16_conviction.conviction_line(e)
+    # Best-combo-rank line: separate ranking (dir_day_chg + persist_bull + OI).
+    # Shown alongside conviction so both can be compared. Alerts-only.
+    best_combo_line = m16_conviction.best_combo_line(e)
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
@@ -715,7 +718,7 @@ def alert_text(e, markup=False):
         (bos_line, False),
         (entry_line, False),
     ]
-    context = [ln for ln in (sector_line, movers_line, edge_line, conviction_line) if ln]
+    context = [ln for ln in (sector_line, movers_line, edge_line, conviction_line, best_combo_line) if ln]
     if context:
         segments.append(("Context", True))
         for ln in context:
