@@ -66,6 +66,13 @@ def _sections(text):
     a = "\n7. Running / closing alert observations"
     b = "\n8. Later price behavior"
     c = "\n9. Bot delivery"
+    if c not in text:
+        # Newer audits insert a movers section before delivery.
+        import re as _re
+        m = _re.search(r"\n9\. ", text[text.index(b):])
+        if not m:
+            raise SystemExit("no section 9 after section 8 - unexpected audit layout")
+        c = text[text.index(b) + m.start():text.index(b) + m.end() + 40]
     return text[text.index(a):text.index(b)], text[text.index(b):text.index(c)]
 
 

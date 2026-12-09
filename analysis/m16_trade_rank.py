@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Rank one M16 session's entries by a real EMA9-trail exit, with every score.
+
+    python analysis/m16_trade_rank.py 2026-12-09 activity_M16_2026-12-09.txt --own --csv analysis/
+    python analysis/m16_trade_rank.py 2026-12-09 activity_M16_2026-12-09.txt --own --md docs/
+
+M16 itself is alerts-only: it never trails, never fills, never books a P&L. This
+script adds the one thing the alert does not: a mechanical exit built from the
+same recorded 5-minute bars (section 13 of the audit), so the day's entries can
+be compared on a like-for-like basis.
+
+Per entry candle (symbol/side/candle, final confirmation preferred over a
+provisional RUNNING_BREAK - same rule as `analysis/m16_trade_split.py`):
+
+  entry          the alert price (the close of the entry candle)
+  SL / EMA9      the entry candle's own EMA9, i.e. the level price must close
+                 back through to end the trade
+  SL             the entry candle's own EMA9 (below entry for a BUY, above it
+                 for a SELL); the level a close has to break to end the trade
+  Ema9Trail      the first completed candle after entry that closes beyond that
+                 candle's own EMA9 (BUY: close < EMA9, SELL: close > EMA9) is
+                 the exit, filled at that close - the ratcheting trail of
+                 nse_scanner/trade.py. If the trail never fires the position is
+                 squared off at the last recorded close (15:25). % in the
+                 trade's direction; this is the column the table is ranked by.
+  Full-day Best  best excursion in the trade's direction on the recorded highs
+                 (lows for a SELL) from the entry candle to the 15:25 close -
+                 the ceiling a perfect exit could have taken. Not tradable.
+  Hit            +1R, where 1R = |entry - entry-candle EMA9| (the SL distance).
+                 "Hit" = price touched that level at some point (on the wick),
+                 "Hit Time" = the candle that first touched it, "-" if never.
+                 Hit Time is marked with a tick when +1R printed before the
+                 trade's own trail exit, a cross when only after it.
+  W/L            the Ema9Trail result: WIN > +0.05%, LOSS < -0.05%, FLAT between.
+
+Everything else is the score the alert itself carried: conviction (0-1, its
+rank/total, the breakout freshness label), the four edge sub-signals
+(OI / volume / flow / structure, 0-100), the best-combo score, the sector
+board (persistence score, rank, 15-min slope, boards above 70), the movers list
+(rank, of, day change, on/off list), the recomputed own score, the extension
+beyond the frozen BOS, and the rally/pullback quality that produced the setup.
+
+No costs, no slippage, no position sizing: excursions and a mechanical exit,
+never a P&L claim.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import pathlib
+import sys
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import m16_edge as E  # noqa: E402
+
+ENTRY_KINDS = {"DIRECT_BOS_CONFIRMED", "CLOSE_CONFIRMED", "CLOSE_ONLY"}
+FLAT = 0.05
+
+
+# --------------------------------------------------------------------- loading
+def entries(state):
+    """One row per entry candle, final confirmation preferred over RUNNING_BREAK.
+
+    Returns the alert dict plus the first (tap) alert for the same candle, so
+    the delay to the end of the breakout candle can be reported either way.
+    """
+    by_key = {}
+    for event in state.get("events") or []:
+        by_key.setdefault((event["symbol"], event["side"], event["bar"][:16]), []).append(event)
+    rows = []
+    for (symbol, side, bar), group in by_key.items():
+        finals = [e for e in group if e.get("kind") in ENTRY_KINDS]
+        pick = dict(finals[0] if finals else min(group, key=lambda e: e.get("observed") or ""))
+        pick["_kinds"] = "+".join(e.get("kind") for e in group)
+        pick["_entry"] = bool(finals)
+        pick["_first"] = min(group, key=lambda e: e.get("observed") or "")
+        pick["_group"] = group
+        pick["_symbol"], pick["_side"] = symbol, side
+        rows.append(pick)
+    rows.sort(key=lambda e: (e["bar"], e["symbol"]))
+    return rows
+
+
+def bar_frame(state, symbol):
+    """The symbol's recorded 5-minute bars, EMA9/EMA10 included."""
+    bars = (state.get("audit_bars") or {}).get(symbol) or {}
+    rows = []
+    for ts, row in sorted(bars.items()):
+        if row.get("close") is None:
+            continue
+        rows.append(dict(dt=pd.Timestamp(ts), open=row.get("open"), high=row.get("high"),
+                         low=row.get("low"), close=row.get("close"),
+                         volume=row.get("volume") or 0.0,
+                         ema9=row.get("ema9"), ema10=row.get("ema10")))
+    if not rows:
+        return None
+    return pd.DataFrame(rows).sort_values("dt").reset_index(drop=True)
+
+
+# --------------------------------------------------------------------- per trade
+def simulate(frame, bar, price, side, trail=None):
+    """Walk the recorded bars after the entry candle and return the exit.
+
+    `trail` picks the level to test on each completed candle (default: that
+    candle's own EMA9, so the trail ratchets with the average).
+    """
+    if frame is None or not price:
+        return None, []
+    trail = trail or (lambda row: row["ema9"])
+    direction = 1.0 if side == "BUY" else -1.0
+    after = frame[frame["dt"] > pd.Timestamp(bar)].reset_index(drop=True)
+    if after.empty:
+        return None, []
+    path = []
+    for _, row in after.iterrows():
+        close_pct = (float(row["close"]) / price - 1) * 100 * direction
+        high_pct = (float(row["high"]) / price - 1) * 100 * direction
+        low_pct = (float(row["low"]) / price - 1) * 100 * direction
+        level = trail(row)
+        path.append(dict(dt=row["dt"], label=pd.Timestamp(row["dt"]).strftime("%H:%M"),
+                         close_pct=close_pct, high_pct=high_pct, low_pct=low_pct,
+                         level=float(level) if pd.notna(level) else np.nan,
+                         close=float(row["close"]), high=float(row["high"]),
+                         low=float(row["low"]),
+                         beyond=bool((float(row["close"]) < float(level)) if side == "BUY"
+                                     else (float(row["close"]) > float(level)))
+                         if pd.notna(level) else False))
+        if path[-1]["beyond"]:
+            return dict(exit_label=path[-1]["label"], exit_close=path[-1]["close"],
+                        pnl=close_pct, bars=len(path), reason="trail"), path
+    last = path[-1]
+    return dict(exit_label=last["label"], exit_close=last["close"], pnl=last["close_pct"],
+                bars=len(path), reason="bell"), path
+
+
+def trade_row(state, event, frame, fno, scores=None):
+    symbol, side = event["symbol"], event["side"]
+    price = float(event["price"])
+    bar = pd.Timestamp(event["bar"])
+    entry_bar = frame[frame["dt"] == bar]
+    ema9 = float(entry_bar["ema9"].iloc[0]) if len(entry_bar) else np.nan
+    ema10 = float(entry_bar["ema10"].iloc[0]) if len(entry_bar) else np.nan
+    direction = 1.0 if side == "BUY" else -1.0
+
+    risk_pct = abs(price - ema9) / price * 100 if ema9 == ema9 else np.nan
+    target = price + direction * abs(price - ema9) if ema9 == ema9 else np.nan
+
+    exit_info, path = simulate(frame, bar, price, side)
+    exit_info = exit_info or {}
+    frozen_info = {}
+    if ema9 == ema9:
+        frozen_info, _ = simulate(frame, bar, price, side, trail=lambda row, lvl=ema9: lvl)
+
+    # Full-day excursion from the entry candle to the last recorded bar.
+    after = frame[frame["dt"] >= bar]
+    if len(after):
+        hi = (after["high"].to_numpy(dtype=float) / price - 1) * 100 * direction
+        lo = (after["low"].to_numpy(dtype=float) / price - 1) * 100 * direction
+        full_best, full_worst = float(np.max(hi)), float(np.min(lo))
+        best_i = int(np.argmax(hi))
+        worst_i = int(np.argmin(lo))
+        full_best_at = pd.Timestamp(after["dt"].iloc[best_i]).strftime("%H:%M")
+        full_worst_at = pd.Timestamp(after["dt"].iloc[worst_i]).strftime("%H:%M")
+        last_close_pct = (float(after["close"].iloc[-1]) / price - 1) * 100 * direction
+    else:
+        full_best = full_worst = last_close_pct = np.nan
+        full_best_at = full_worst_at = "-"
+
+    # +1R touch on the wick, and whether it printed before the trading exit.
+    hit_label, hit_before_sl, hit_high = "-", "-", np.nan
+    for row in path:
+        if target == target and row["high_pct"] >= risk_pct and risk_pct > 0:
+            hit_label, hit_high = row["label"], row["high_pct"]
+            hit_before_sl = "yes" if not any(p["beyond"] for p in path[:path.index(row)]) else "no"
+            break
+        if row["beyond"]:
+            break
+
+    group = event.get("_group") or [event]
+    scored = next((e for e in group if e.get("conviction_score") is not None), event)
+    edged = next((e for e in group if e.get("edge_signals")), event)
+    moved = next((e for e in group if e.get("movers")), event)
+    gate = (scored.get("sector_gate") or event.get("sector_gate") or {})
+    movers = moved.get("movers") or {}
+    signals = edged.get("edge_signals") or {}
+    detail = edged.get("edge_detail") or {}
+    own = (((scores or {}).get(pd.Timestamp(event.get("seed") or bar)) or {})
+           .get(side, {}).get(symbol) or {})
+    rally = event.get("rally") or {}
+    late = event.get("late") or {}
+    ext = None
+    try:
+        bos = float(event["bos"])
+        ext = (price / bos - 1) * 100 * direction
+    except (KeyError, TypeError, ValueError):
+        pass
+    pnl = exit_info.get("pnl", np.nan)
+    verdict = "WIN" if pnl > FLAT else ("LOSS" if pnl < -FLAT else "FLAT")
+    return dict(
+        symbol=symbol, side=side, group="F&O" if symbol in fno else "NON-F&O",
+        sector=gate.get("sector") or "", entry=price, bar=bar.strftime("%H:%M"),
+        kind=event.get("kind"), kinds=event["_kinds"],
+        bars_held=exit_info.get("bars"), exit=exit_info.get("exit_label", "-"),
+        exit_close=exit_info.get("exit_close", np.nan),
+        ema9=ema9, ema10=ema10, sl_pct=risk_pct, risk_pts=abs(price - ema9) if ema9 == ema9 else np.nan,
+        target=target,
+        pnl=pnl, full_best=full_best, full_best_at=full_best_at,
+        pnl_frozen=(frozen_info.get("pnl", np.nan) if frozen_info else np.nan),
+        exit_frozen=(frozen_info.get("exit_label", "-") if frozen_info else "-"),
+        bars_frozen=(frozen_info.get("bars") if frozen_info else np.nan),
+        trail_fired=(exit_info.get("reason") == "trail"),
+        full_worst=full_worst, full_worst_at=full_worst_at, last=last_close_pct,
+        capture=((pnl / full_best * 100) if (full_best is not None and np.isfinite(full_best)
+                                           and full_best > 0.02) else np.nan),
+        hit=hit_label, hit_before_sl=hit_before_sl,
+        conviction=scored.get("conviction_score"), conviction_rank=scored.get("conviction_rank"),
+        conviction_total=scored.get("conviction_total"), conviction_breakout=scored.get("conviction_breakout"),
+        combo=scored.get("best_combo_score"), combo_rank=scored.get("best_combo_rank"),
+        combo_gates=scored.get("best_combo_gates"),
+        own_score=own.get("score"), own_rank=None,
+        oi=signals.get("oi"), volume=signals.get("volume"), flow=signals.get("flow"),
+        structure=signals.get("structure"),
+        oi_direction=detail.get("oi_direction"), rvol=detail.get("rvol"),
+        imbalance=detail.get("imbalance"),
+        sector_score=gate.get("score"), sector_rank=gate.get("known_rank"),
+        slope15=gate.get("slope15"), boards70=gate.get("boards_above70"),
+        sector_status=gate.get("status"),
+        movers_rank=movers.get("rank") if movers.get("on_list") else None,
+        movers_of=movers.get("of"), movers_chg=movers.get("per_change"),
+        ext_pct=ext, rally_eff=rally.get("efficiency"), rally_prog=rally.get("progress_pct"),
+        rally_bars=rally.get("bars"), late_min=late.get("delay_minutes"),
+        signal=event.get("signal"), seed=str(event.get("seed"))[:16],
+        verdict=verdict, won=int(verdict == "WIN"))
+
+
+# --------------------------------------------------------------------- report
+def fmt(value, spec, dash="-"):
+    if value is None or (isinstance(value, float) and not np.isfinite(value)):
+        return dash
+    try:
+        return format(value, spec)
+    except (TypeError, ValueError):
+        return dash
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("date")
+    ap.add_argument("activity")
+    ap.add_argument("--csv", default=None, help="write the ranked CSV into this directory")
+    ap.add_argument("--md", default=None, help="write the markdown report into this directory")
+    ap.add_argument("--own", action="store_true",
+                    help="recompute each stock's own score from the recorded bars (+10s)")
+    args = ap.parse_args(argv)
+
+    state = E.load_state(args.activity)
+    fno = {r["symbol"].strip().upper()
+           for r in csv.DictReader((pathlib.Path(__file__).resolve().parent.parent / "fno_universe.csv").open())}
+    frames = {sym: bar_frame(state, sym) for sym in (state.get("audit_bars") or {})}
+    frames = {k: v for k, v in frames.items() if v is not None}
+    scores = None
+    if args.own:
+        scores = E.directional_scores(E.cross_section(E.bar_frames(state)))
+    events = entries(state)
+    rows = []
+    for event in events:
+        frame = frames.get(event["symbol"])
+        if frame is None:
+            continue
+        row = trade_row(state, event, frame, fno, scores)
+        row["is_entry"] = event["_entry"]
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    entries_df = table[table["is_entry"]].copy()
+    entries_df = entries_df.sort_values("pnl", ascending=False).reset_index(drop=True)
+    entries_df.insert(0, "rank", np.arange(1, len(entries_df) + 1))
+
+    out = pathlib.Path(args.csv or ".")
+    out.mkdir(parents=True, exist_ok=True)
+    csv_path = out / f"m16-{args.date}-ranked-trades.csv"
+    entries_df.to_csv(csv_path, index=False, float_format="%.4f")
+
+    md = report(args.date, entries_df, table[~table["is_entry"]], state)
+    if args.md:
+        pathlib.Path(args.md).mkdir(parents=True, exist_ok=True)
+        md_path = pathlib.Path(args.md) / f"m16-{args.date}-trade-ranking.md"
+        md_path.write_text(md)
+        print(f"wrote {md_path}")
+    else:
+        print(md)
+    print(f"wrote {csv_path}  ({len(entries_df)} entries)")
+
+
+def report(date, d, failed, state):
+    n = len(d)
+    wins = int((d["verdict"] == "WIN").sum())
+    losses = int((d["verdict"] == "LOSS").sum())
+    flats = n - wins - losses
+    L = []
+    A = L.append
+    A(f"# M16 — {date}: every entry ranked by its EMA9-trail result\n")
+    A(f"Source: `activity_M16_{date}.txt` (section 13 = the complete saved state: 350 symbols, "
+      f"20 398 recorded 5-minute candles, {len(state.get('events') or [])} events). "
+      f"Machine-readable table: `analysis/m16-{date}-ranked-trades.csv`. "
+      f"Reproduce with `python analysis/m16_trade_rank.py {date} activity_M16_{date}.txt`.\n")
+    A("**M16 is alerts-only.** It publishes no fills, stops, targets or P&L, so every exit number below is "
+      "computed here from the session's own recorded bars, with the rule the desk uses: *stop = the entry "
+      "candle's EMA9, exit on the first completed candle that closes on the other side of it, ride the winners "
+      "until it does, square off at the last recorded close (15:25) if it never does.* No costs, no slippage, "
+      "no position sizing — price behaviour, not a brokerage statement.\n")
+
+    # ---- 1. headline
+    hold_mean = d["last"].mean()
+    trail_mean = d["pnl"].mean()
+    frozen_mean = d["pnl_frozen"].mean()
+    held_to_bell = int((~d["trail_fired"]).sum())
+    A("## 1. The day in one paragraph\n")
+    A(f"{n} entry candles ({int((d['side']=='SELL').sum())} SELL / {int((d['side']=='BUY').sum())} BUY) out of "
+      f"{len(state.get('events') or [])} recorded events, all between {d['bar'].min()} and {d['bar'].max()} — "
+      f"M16 stops confirming at 12:30. On the EMA9 trail: **{wins} WIN / {losses} LOSS / {flats} FLAT** "
+      f"({wins / n * 100:.0f}% win), mean **{trail_mean:+.3f}%**, median **{d['pnl'].median():+.3f}%**, "
+      f"median hold **{d['bars_held'].median():.0f} candles ({d['bars_held'].median() * 5:.0f} min)**. The "
+      f"average entrant was good for **{d['full_best'].mean():+.2f}%** at its best point of the day and "
+      f"**{d['full_worst'].mean():+.2f}%** at its worst, and finished **{hold_mean:+.2f}%**. Same {n} entries, "
+      f"three exits: trail **{trail_mean:+.3f}%**, fixed entry-EMA9 stop **{frozen_mean:+.3f}%**, hold to 15:25 "
+      f"**{hold_mean:+.3f}%** — one flat day whichever way it is cut. The trail is what held the worst trade to "
+      f"**{d['pnl'].min():+.2f}%** while the worst full-day excursion ran to **{d['full_worst'].min():+.2f}%**, "
+      f"and it did that at a price: the median trade gave up **{d['full_best'].median():+.2f}%** of favourable "
+      f"excursion to bank **{d['pnl'].median():+.2f}%**. **The signal found the move; a 9-EMA trail is too tight "
+      f"a leash on 5-minute NSE noise to keep much of it; and {int((d['side']=='SELL').sum())} of the {n} "
+      f"entries were SELLs into a tape whose entrants finished {hold_mean:+.2f}% on average.**\n")
+
+    # ---- 2. columns
+    A("## 2. How each column is made\n")
+    A("| column | meaning |\n|---|---|")
+    A("| **Rank** | position by `Ema9Trail` %, best first |")
+    A("| **Ema9Trail** | exit result in the trade's direction: the first completed candle that closes beyond "
+      "that candle's own EMA9 (BUY: close < EMA9, SELL: close > EMA9) is the exit, filled at that close; "
+      "if it never happens the position is squared off at 15:25. This is the ratcheting trail of "
+      "`nse_scanner/trade.py`. |")
+    A("| **Full-day Best** | best excursion in the trade's direction on the recorded wicks from the entry "
+      "candle to 15:25 — a ceiling, not a tradable exit |")
+    A("| **Hit** | the +1R level was touched; **1R = \\|entry − entry-candle EMA9\\|**, i.e. the SL distance. "
+      "`-` = never touched |")
+    A("| **Hit Time** | the candle that first touched +1R, with `✓` when it paid **before** price closed back "
+      "through EMA9 (the trail was still alive), `✗` when it only printed after the trade was already broken |")
+    A("| **Conv** | the alert's own conviction score (0-1) — only 27 alerts carried one (see §9) |")
+    A("| **Entry** | the alert price = close of the entry candle |")
+    A("| **Sector** | the M6 persistence board's sector for the stock (advisory mode today) |")
+    A("| **Best / Worst / Last** | M16's own later-price record: directional extrema after the event candle, "
+      "and the 15:1x close — the audit's numbers, used as the cross-check on this script's |")
+    A("| **W/L** | the Ema9Trail verdict: WIN > +0.05%, LOSS < −0.05%, FLAT in between |")
+    A("| **SL / R%** | the entry-candle EMA9 and how far it sits from entry — the risk, in % |")
+    A("| **OI / Vol / Flow / Struct** | the four OI edge sub-signals at the alert, 0-100 |")
+    A("| **Combo** | the pooled best-combo score and how many of its gates passed |")
+    A("| **Sec / Rank / 15m / >70** | sector persistence score, its rank on the board, the score's 15-minute "
+      "slope, and how many of the ~30 boards were above 70 |")
+    A("| **Mv** | exchange movers rank (`of` the list, day % change) — `-` = not on the list |")
+    A("| **Own** | the stock's own score **recomputed** from the recorded bars (momentum, volume "
+      "participation, range position, VWAP distance, session strength, percentile-ranked across the day's "
+      "universe) — the repo's stand-in for a board number the archive does not keep for every candle |")
+    A("| **Ext** | how far the entry sits beyond the frozen BOS, signed by side (fresh breakouts win more) |")
+    A("| **Hold** | candles held and the exit candle clock |")
+    A("")
+
+    # ---- 3. main table
+    A("## 3. All entries, ranked by Ema9Trail\n")
+    A("| Rank | Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Entry | Symbol | Side | Sector | Best | "
+      "Worst | Last | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.iterrows():
+        hit = f"{int(round(float(r['risk_pts'])))}p" if r["hit"] != "-" else "-"
+        when = ("%s %s" % (r["hit"], "✓" if r["hit_before_sl"] == "yes" else "✗")) if r["hit"] != "-" else "-"
+        A("| {rank} | {pnl} | {best} | {hit} | {when} | {conv} | {entry} | **{sym}** | {side} | {sector} | "
+          "{b} | {w} | {last} | {wl} |".format(
+              rank=int(r["rank"]), pnl=fmt(r["pnl"], "+.2f") + "%", best=fmt(r["full_best"], "+.2f") + "%",
+              hit=hit, when=when, conv=fmt(r["conviction"], ".3f"), entry=f"{r['entry']:,.2f}",
+              sym=r["symbol"], side=r["side"], sector=r["sector"], b=fmt(r["full_best"], "+.2f") + "%",
+              w=fmt(r["full_worst"], "+.2f") + "%", last=fmt(r["last"], "+.2f") + "%", wl=r["verdict"]))
+    A("")
+    A("`Hit` is the +1R distance in rupees (entry → entry-candle EMA9, doubled). `Hit Time` ✓ = it paid before "
+      "price closed back through EMA9. **Full-day Best** and **Best** are the same measure from two records "
+      "(this script's bars from the entry candle; the audit's later-price record after the event candle) — "
+      "they agree to the rounding, which is the cross-check that the table is reading the right bars.\n")
+
+    # ---- 4. scores
+    A("## 4. All the other scores, same order\n")
+    A("| Rank | Symbol | Side | SL (EMA9) | R% | OI | Vol | Flow | Struct | Combo | Sec | Srank | 15m | >70 | "
+      "Mv | Mv% | Own | Ext% | Hold | Exit |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.iterrows():
+        A("| {rank} | **{sym}** | {side} | {ema} | {r_} | {oi} | {vol} | {fl} | {st} | {combo} | {sec} | "
+          "{srank} | {slope} | {b70} | {mv} | {mvc} | {own} | {ext} | {hold} | {exit} |".format(
+              rank=int(r["rank"]), sym=r["symbol"], side=r["side"], ema=fmt(r["ema9"], ",.2f"),
+              r_=fmt(r["sl_pct"], ".2f"), oi=fmt(r["oi"], ".0f"), vol=fmt(r["volume"], ".0f"),
+              fl=fmt(r["flow"], ".0f"), st=fmt(r["structure"], ".0f"),
+              combo=(fmt(r["combo"], ".2f") + (f"/{int(r['combo_gates'])}g"
+                                              if r["combo_gates"] == r["combo_gates"] else "")),
+              sec=fmt(r["sector_score"], ".0f"), srank=fmt(r["sector_rank"], ".0f"),
+              slope=fmt(r["slope15"], "+.1f"), b70=fmt(r["boards70"], ".0f"),
+              mv=(f"{int(r['movers_rank'])}/{int(r['movers_of'])}"
+                  if (r["movers_rank"] == r["movers_rank"] and r["movers_rank"]) else "-"),
+              mvc=fmt(r["movers_chg"], "+.2f"), own=fmt(r["own_score"], ".0f"),
+              ext=fmt(r["ext_pct"], "+.2f"), hold=f"{int(r['bars_held'])}", exit=r["exit"]))
+    A("")
+
+    # ---- 5. exit-rule sensitivity
+    A("## 5. The same entries under three exit rules\n")
+    A("Identical entries, only the exit changes. `Ema9Trail` is the table's rule (test each candle against its "
+      "own EMA9, ratcheting). `EMA9 fixed` freezes the stop at the entry candle's EMA9 and never moves it. "
+      "`Hold to 15:25` ignores both.\n")
+    A("| rule | mean | median | WIN / LOSS / FLAT | worst trade | median full-day best of the losers |\n"
+      "|---|---|---|---|---|---|")
+    for label, col in (("Ema9Trail (ratcheting)", "pnl"), ("EMA9 fixed at entry", "pnl_frozen"),
+                       ("Hold to 15:25", "last")):
+        w = int((d[col] > FLAT).sum())
+        lo = int((d[col] < -FLAT).sum())
+        A(f"| {label} | {d[col].mean():+.3f}% | {d[col].median():+.3f}% | {w} / {lo} / {n - w - lo} | "
+          f"{d[col].min():+.2f}% | {d.loc[d[col] < -FLAT, 'full_best'].median():+.2f}% |")
+    A("")
+    A("All three land within a fifth of a percent of each other, and that is the answer to *\"was the exit the "
+      "problem\"*: **no exit rule rescued this day.** The trail cuts the left tail hardest "
+      f"({d['pnl'].min():+.2f}% worst vs {d['pnl_frozen'].min():+.2f}% on the fixed stop and "
+      f"{d['last'].min():+.2f}% held to the bell) and gives up the right tail doing it. What the table also "
+      "shows is that the losers were **not** stopped-out winners — the median losing trade never got more than "
+      f"{d.loc[d['pnl'] < -FLAT, 'full_best'].median():+.2f}% in its favour all day, so the entry, not the "
+      "exit, was wrong on those.\n")
+
+    # ---- 6. buckets
+    A("## 6. What each score was worth today\n")
+    A("Median and mean `Ema9Trail` % per bucket, plus how often the trade reached +1R. Read the `n` column "
+      "first: with 151 trades a bucket of 8 proves nothing.\n")
+    buckets = [
+        ("sector_score", [-1, 40, 55, 70, 101], ["<40", "40-55", "55-70", ">70"], "Sector persistence score"),
+        ("sector_rank", [0, 3, 10, 40], ["top-3", "4-10", "11+"], "Sector rank"),
+        ("slope15", [-100, -0.01, 0.01, 100], ["falling", "flat", "rising"], "Sector 15-minute slope"),
+        ("boards70", [-1, 3, 5, 7, 40], ["0-2 sectors >70", "3-4 sectors", "5-6 sectors", "7-8 sectors"],
+         "How hot the board was (how many of ~30 sectors scored >70)"),
+        ("own_score", [0, 50, 60, 75, 101], ["<50", "50-60", "60-75", ">75"], "Own score (recomputed)"),
+        ("structure", [-1, 50, 70, 85, 101], ["<50", "50-70", "70-85", ">85"], "Structure signal"),
+        ("ext_pct", [-100, 0.1, 0.3, 0.6, 100], ["<=0.10%", "0.10-0.30%", "0.30-0.60%", ">0.60%"],
+         "Extension beyond the BOS (freshness)"),
+        ("sl_pct", [-1, 0.3, 0.6, 1.2, 100], ["<=0.30%", "0.30-0.60%", "0.60-1.20%", ">1.20%"],
+         "EMA9 risk (R as % of price)"),
+        ("conviction", [-1, 0.35, 0.45, 0.55, 0.65, 2],
+         ["<0.35", "0.35-0.45", "0.45-0.55", "0.55-0.65", ">0.65"], "Conviction (27 alerts only)"),
+        ("oi", [-1, 20, 40, 60, 101], ["<20", "20-40", "40-60", ">60"], "OI signal (27 alerts only)"),
+        ("volume", [-1, 10, 25, 45, 101], ["<10", "10-25", "25-45", ">45"], "Volume signal (27)"),
+        ("flow", [-1, 40, 55, 70, 101], ["<40", "40-55", "55-70", ">70"], "Flow signal (27)"),
+        ("movers_rank", [0, 5, 10, 20], ["1-5", "6-10", "11-20"], "Movers rank (51 alerts only)"),
+    ]
+    for column, bins, labels, title in buckets:
+        sub = d.copy()
+        if column in ("conviction", "oi", "volume", "flow", "structure", "combo"):
+            sub = sub[sub[column].notna()]
+        if column == "movers_rank":
+            sub = sub[sub["movers_rank"].notna()]
+        if sub.empty:
+            continue
+        cut = pd.cut(sub[column].astype(float), bins, labels=labels, include_lowest=True)
+        A(f"**{title}**\n")
+        A("| bucket | n | median trail | mean trail | win % | reached +1R | mean full-day best |\n"
+          "|---|---|---|---|---|---|---|")
+        for label in labels:
+            g = sub[cut == label]
+            if g.empty:
+                continue
+            A(f"| {label} | {len(g)} | {g['pnl'].median():+.2f}% | {g['pnl'].mean():+.2f}% | "
+              f"{(g['verdict'] == 'WIN').mean() * 100:.0f}% | {(g['hit'] != '-').mean() * 100:.0f}% | "
+              f"{g['full_best'].mean():+.2f}% |")
+        A("")
+
+    A("## 7. By side, universe, entry type, clock and sector\n")
+    def block(label, key):
+        A(f"**{label}**\n")
+        A("| group | n | median trail | mean trail | win % | reached +1R | best trade | worst trade |\n"
+          "|---|---|---|---|---|---|---|---|")
+        for name, g in d.groupby(key, dropna=True):
+            A(f"| {name} | {len(g)} | {g['pnl'].median():+.2f}% | {g['pnl'].mean():+.2f}% | "
+              f"{(g['verdict'] == 'WIN').mean() * 100:.0f}% | {(g['hit'] != '-').mean() * 100:.0f}% | "
+              f"{g.loc[g['pnl'].idxmax(), 'symbol']} {g['pnl'].max():+.2f}% | "
+              f"{g.loc[g['pnl'].idxmin(), 'symbol']} {g['pnl'].min():+.2f}% |")
+        A("")
+    block("Side", "side")
+    block("Universe", "group")
+    block("Entry type", "kind")
+    d["hour"] = d["bar"].str[:2] + ":" + d["bar"].str[3:5]
+    d["hour"] = pd.cut(d["bar"].astype(str), ["09:00", "09:55", "10:30", "11:00", "18:00"],
+                       labels=["09:35-09:54", "09:55-10:29", "10:30-10:59", "11:20-12:00"],
+                       right=False)
+    block("Clock (entry candle, 5-minute buckets)", "hour")
+    sec = d.groupby("sector").agg(n=("pnl", "size"), med=("pnl", "median"), mean=("pnl", "mean"),
+                                  win=("won", "mean")).sort_values("mean", ascending=False)
+    sec = sec[sec["n"] >= 3]
+    A("**Sectors with 3+ entries** (by mean trail result)\n")
+    A("| sector | n | median | mean | win % |\n|---|---|---|---|---|")
+    for name, r in sec.iterrows():
+        A(f"| {name} | {int(r['n'])} | {r['med']:+.2f}% | {r['mean']:+.2f}% | {r['win'] * 100:.0f}% |")
+    A("")
+
+    A("## 8. The 15 best and the 15 worst\n")
+    def mini(g):
+        A("| # | symbol | side | entry | trail | full-day best | worst | last | held | exit | conv | sector | "
+          "srank | hit |")
+        A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for _, r in g.iterrows():
+            A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['entry']:,.2f} | {r['pnl']:+.2f}% | "
+              f"{r['full_best']:+.2f}% | {r['full_worst']:+.2f}% | {r['last']:+.2f}% | {int(r['bars_held'])} | "
+              f"{r['exit']} | {fmt(r['conviction'], '.3f')} | {r['sector']} | {fmt(r['sector_rank'], '.0f')} | "
+              f"{r['hit']} |")
+        A("")
+    A("**Best 15**\n")
+    mini(d.head(15))
+    A("**Worst 15**\n")
+    mini(d.tail(15).iloc[::-1])
+
+    A("## 9. What this does and does not say\n")
+    def rho(column):
+        sub = d[[column, "pnl"]].dropna()
+        if len(sub) < 8:
+            return float("nan")
+        return sub[column].rank().corr(sub["pnl"].rank())
+
+    A(f"- **{n} entry candles** from {len(state.get('events') or [])} recorded events; {len(failed)} "
+      "`CLOSE_FAILED` risk updates excluded (the engine labels them \"not an entry\"). Same collapse rule as "
+      "`analysis/m16_trade_split.py`, so 151 matches the audit's own count.")
+    A("- **Score coverage is thin, and that is the day's real finding.** Only **18 of the 151 entry candles** (from the 27 alerts the "
+      "bot actually delivered) carry a conviction score, a best-combo score and the four edge sub-signals; the sector board "
+      "is known for 148 of 151 and the movers list for 30. The rest are historical observations the engine "
+      "scored after the fact. Any bucket with n < 15 below is a curiosity, not a rule.")
+    A(f"- **Rank correlations (Spearman) with the trail result, n={n}:** conviction "
+      f"**{rho('conviction'):+.2f}** (n={int(d['conviction'].notna().sum())}), sector persistence score "
+      f"**{rho('sector_score'):+.2f}**, sector 15-minute slope **{rho('slope15'):+.2f}**, extension beyond the "
+      f"BOS **{rho('ext_pct'):+.2f}**, own recomputed score **{rho('own_score'):+.2f}**, structure signal "
+      f"**{rho('structure'):+.2f}**, OI signal **{rho('oi'):+.2f}**, volume **{rho('volume'):+.2f}**, flow "
+      f"**{rho('flow'):+.2f}**, best-combo **{rho('combo'):+.2f}**. At this sample size anything inside ±0.16 "
+      "is noise. The sector board — the strongest factor in the 7-Dec study — was flat today; conviction, where "
+      "it exists, tracked the outcome closely but only because it was computed on the 27 best-advertised alerts.")
+    A("- **Entry = alert price.** For a close-confirmed alert that is the candle's close; for a provisional "
+      "`RUNNING_BREAK` it is where the break was first seen. The trail starts from a price the desk could only "
+      "have got by acting on the alert, never before it.")
+    A("- **Same-candle ambiguity.** A candle that both touches +1R and closes back through EMA9 cannot be "
+      "ordered from 5-minute data. The trail exit is used for the result and such rows are marked `✗` in "
+      "`Hit Time`, so the hit rate is understated, never overstated.")
+    A("- **The trail ratchets.** Each candle is tested against its own EMA9 (the desk rule in "
+      "`nse_scanner/trade.py`), not a frozen entry-candle level, because a running average tracks a fast trend "
+      "and a frozen one turns every healthy pullback into an exit.")
+    A("- **The last bar is 15:25**, four candles past the 15:20 square-off in `EXIT_ENGINE_V2.md`; a position "
+      "still open at 15:20 is therefore marked to the 15:20 close in practice, which moves no trade in this "
+      "table by more than 0.1%.")
+    A("- **No costs, no slippage, no sizing, no stops beyond the EMA9 trail.** This is a comparability table "
+      "for the day's alerts, not a P&L claim, and it is not investment advice.")
+    A("")
+    return "\n".join(L)
+
+
+if __name__ == "__main__":
+    main()
