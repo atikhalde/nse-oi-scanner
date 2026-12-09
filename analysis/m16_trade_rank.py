@@ -331,6 +331,8 @@ def main(argv=None):
     ap.add_argument("--md", default=None, help="write the markdown report into this directory")
     ap.add_argument("--alerts", action="store_true",
                     help="rank only the messages the bot actually delivered (the outbox), not every event")
+    ap.add_argument("--factors", action="store_true",
+                    help="also write the flat factor matrix (every factor, sorted by Ema9Trail)")
     ap.add_argument("--own", action="store_true",
                     help="recompute each stock's own score from the recorded bars (+10s)")
     args = ap.parse_args(argv)
@@ -377,6 +379,16 @@ def main(argv=None):
     else:
         print(md)
     print(f"wrote {csv_path}  ({len(entries_df)} entries)")
+
+    if args.factors:
+        tag = "factors" if args.alerts else "factors-all"
+        fmd = pathlib.Path(args.md or ".") / f"m16-{args.date}-{tag}.md"
+        fcsv = pathlib.Path(args.csv or ".") / f"m16-{args.date}-{tag}.csv"
+        fmd.parent.mkdir(parents=True, exist_ok=True)
+        fmd.write_text(matrix_md(args.date, entries_df))
+        matrix_frame(entries_df).to_csv(fcsv, index=False)
+        print(f"wrote {fmd}")
+        print(f"wrote {fcsv}  ({len(entries_df)} rows)")
 
 
 def report(date, d, failed, state):
@@ -758,6 +770,108 @@ GATES = [
     ("OI signal ≥ 40", "oi", lambda v: v >= 40),
     ("flow signal ≥ 60", "flow", lambda v: v >= 60),
 ]
+
+
+# ---- the flat factor matrix: one row per alert, every factor, Ema9Trail near the end.
+MATRIX = [("Rank", "rank"), ("Symbol", "symbol"), ("Side", "side"), ("Entry", "entry_time"),
+          ("Conv", "conviction"), ("ConvRk", "conviction_rank"), ("Breakout", "conviction_breakout"),
+          ("Combo", "combo"), ("Gates", "combo_gates"), ("Sec", "sector_score"),
+          ("Srank", "sector_rank"), ("Slope15", "slope15"), (">70", "boards70"), ("OI", "oi"),
+          ("Vol", "volume"), ("Flow", "flow"), ("Struct", "structure"), ("Mv", "movers_rank"),
+          ("Mv%", "movers_chg"), ("Own", "own_score"), ("R%", "sl_pct"), ("Ext%", "ext_pct"),
+          ("Flags", "flags"), ("Ema9Trail", "pnl"), ("W/L", "verdict")]
+
+
+def _movers(r):
+    if r["movers_rank"] != r["movers_rank"] or not r["movers_rank"]:
+        return "-"
+    return f"{int(r['movers_rank'])}/{int(r['movers_of'])}"
+
+
+def _cell(label, r):
+    """One formatted cell. `-` / blank means the score does not exist on this row."""
+    if label == "Symbol":
+        return f"**{r['symbol']}**"
+    if label == "Rank":
+        return str(int(r["rank"]))
+    if label == "Side":
+        return r["side"]
+    if label == "Entry":
+        return str(r["entry_time"])
+    if label == "Conv":
+        return f"{r['conviction']:.3f}" if r["conviction"] == r["conviction"] else "-"
+    if label == "ConvRk":
+        ok = (r["conviction_rank"] == r["conviction_rank"]
+              and r["conviction_total"] == r["conviction_total"])
+        return f"{int(r['conviction_rank'])}/{int(r['conviction_total'])}" if ok else "-"
+    if label == "Breakout":
+        v = r["conviction_breakout"]
+        return v if isinstance(v, str) and v else "-"
+    if label == "Combo":
+        return f"{r['combo']:.2f}" if r["combo"] == r["combo"] else "-"
+    if label == "Gates":
+        return f"{int(r['combo_gates'])}" if r["combo_gates"] == r["combo_gates"] else "-"
+    if label in ("Sec", "Srank", ">70", "OI", "Vol", "Flow", "Struct", "Own"):
+        col = {"Sec": "sector_score", "Srank": "sector_rank", ">70": "boards70", "OI": "oi",
+               "Vol": "volume", "Flow": "flow", "Struct": "structure", "Own": "own_score"}[label]
+        v = r[col]
+        return f"{v:.0f}" if v == v else "-"
+    if label == "Slope15":
+        return f"{r['slope15']:+.1f}" if r["slope15"] == r["slope15"] else "-"
+    if label == "Mv":
+        return _movers(r)
+    if label == "Mv%":
+        return f"{r['movers_chg']:+.2f}" if r["movers_chg"] == r["movers_chg"] else "-"
+    if label == "R%":
+        return f"{r['sl_pct']:.2f}" if r["sl_pct"] == r["sl_pct"] else "-"
+    if label == "Ext%":
+        return f"{r['ext_pct']:+.2f}" if r["ext_pct"] == r["ext_pct"] else "-"
+    if label == "Flags":
+        return flag_cell(r).replace("\u00b7", "-")
+    if label == "Ema9Trail":
+        return f"{r['pnl']:+.2f}%"
+    if label == "W/L":
+        return r["verdict"]
+    return "-"
+
+
+def matrix_frame(d):
+    """The requested columns, in the requested order, in the frame's own Ema9Trail order."""
+    return pd.DataFrame({label: [_cell(label, r) for _, r in d.iterrows()]
+                         for label, _ in MATRIX})
+
+
+def matrix_md(date, d):
+    """The factor matrix on its own page: every factor, sorted by the Ema9Trail result."""
+    wins = int((d["verdict"] == "WIN").sum())
+    loss = int((d["verdict"] == "LOSS").sum())
+    L = [f"# M16 \u2014 {date}: every factor, sorted by the Ema9Trail result\n",
+         f"One row per alert, **{len(d)} rows**, best EMA9-trail result at the top and worst at the "
+         f"bottom. Read down the `Ema9Trail` column for the ranking; read across a row for every score "
+         f"that alert carried at the moment it was sent. Mean trail result **{d['pnl'].mean():+.3f}%**, "
+         f"median **{d['pnl'].median():+.3f}%**, **{wins} WIN / {loss} LOSS / "
+         f"{len(d) - wins - loss} FLAT**.\n",
+         "Column meanings: `Conv` the conviction score the engine printed \u00b7 `ConvRk` its rank "
+         "among the alerts live at that moment \u00b7 `Breakout` the conviction model's breakout label "
+         "\u00b7 `Combo`/`Gates` the pooled best-combo score and how many of its gates passed \u00b7 "
+         "`Sec`/`Srank`/`Slope15`/`>70` the M6 sector board \u2014 persistence score for the trade's "
+         "side, its rank, that score's 15-minute slope, and how many sectors sit above 70 \u00b7 "
+         "`OI`/`Vol`/`Flow`/`Struct` the four OI-edge sub-signals \u00b7 `Mv`/`Mv%` the exchange movers "
+         "rank and the day change on that list \u00b7 `Own` the stock score recomputed from the recorded "
+         "bars \u00b7 `R%` the 1R distance \u00b7 `Ext%` how far the entry sits past the frozen BOS.\n",
+         "`Flags` \u2014 six gates, one letter each, `-` where the gate fails: **C** conviction "
+         "\u2265 0.50 \u00b7 **K** combo \u2265 0.40 with \u2265 2 gates \u00b7 **S** sector score "
+         "> 70 \u00b7 **R** sector rank \u2264 3 \u00b7 **F** extension \u2264 0.30% \u00b7 "
+         "**M** movers rank \u2264 10. Descriptive only \u2014 M16 ran advisory on this date and none "
+         "of these gates filtered a single message.\n"]
+    L.append("| " + " | ".join(label for label, _ in MATRIX) + " |")
+    L.append("|" + "---|" * len(MATRIX))
+    for _, r in d.iterrows():
+        L.append("| " + " | ".join(_cell(label, r) for label, _ in MATRIX) + " |")
+    L.append("")
+    L.append("Sorted by the same number the exit engine produced, so every factor to its left is already "
+             "arranged by outcome \u2014 the only way to read a factor honestly at this sample size.\n")
+    return "\n".join(L)
 
 
 def gate_table(d):
