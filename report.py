@@ -3,6 +3,7 @@ Supports the setup-aware exits v2 trade format (legs) and gracefully renders
 older single-exit trade dicts too."""
 import os
 from datetime import datetime
+from pathlib import Path
 import costs as Costs
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -57,7 +58,56 @@ def _gnet(rows, mode):
     return round(sum(vals), 0), len(vals)
 
 
+REPORTS_DIR = "reports"
+
+
+# Where a report file lands. Every EOD document lives under `reports/<model>/`,
+# one dated file per session (`reports/M6/paper_test_M6_2026-12-09.xlsx`), so a
+# model's history is one folder you can open, zip or archive on its own. The
+# runners keep only their state, code and market data in the checkout root.
+# `mkparents` is what makes a fresh CI checkout, which ships the empty folders
+# as tracked directories, build the 15:25 workbook without a manual mkdir.
+def model_dir(model, root=None):
+    """The folder for one model's documents: `<root>/reports/<MODEL>`."""
+    base = Path(root) if root is not None else Path(".")
+    return base / REPORTS_DIR / str(model).upper()
+
+
+def output_path(out_path, mkparents=True):
+    """The per-model `reports/<MODEL>/` path for `out_path`.
+
+    The model is read from the filename convention the runners already use:
+    `paper_test_M6_2026-12-09.xlsx` -> `reports/M6/`, `paper_test_2026-12-09.xlsx`
+    (M1) -> `reports/M1/`. A bare filename is prefixed; an absolute path keeps
+    its parent (`/tmp/state/x.xlsx` -> `/tmp/state/reports/M1/x.xlsx`). A path
+    that already names a reports folder gains only the model level, so callers
+    can pass either form safely.
+    """
+    path = Path(out_path)
+    model = model_from_name(path.name)
+    parts = list(path.parts)
+    found = [i for i, part in enumerate(parts[:-1]) if part == REPORTS_DIR]
+    if not found:
+        parts = parts[:-1] + [REPORTS_DIR, model, parts[-1]] if path.is_absolute() \
+            else [REPORTS_DIR, model] + parts
+    elif found[-1] == len(parts) - 2:          # reports/<file> -> reports/<MODEL>/<file>
+        parts.insert(found[-1] + 1, model)
+    path = Path(*parts)                        # else: already reports/<something>/<file>
+    if mkparents:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def model_from_name(name):
+    """`paper_test_M6_2026-12-09.xlsx` -> `M6`; the unsuffixed workbook -> `M1`."""
+    for part in Path(name).name.split("_"):
+        if len(part) > 1 and part[0] in "Mm" and part[1:].isdigit():
+            return "M" + part[1:]
+    return "M1"
+
+
 def build(trades, date_lbl, gate_meta, out_path, skipped=None, rules_note=None, ghosts=None):
+    out_path = output_path(out_path)
     wb = Workbook()
     ws = wb.active
     ws.title = "Paper test"

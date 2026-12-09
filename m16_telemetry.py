@@ -29,6 +29,11 @@ import math
 from datetime import datetime
 from pathlib import Path
 
+# EOD documents live in `reports/` (see report.py). The replay CLI resolves its
+# inputs from the same directory first and the checkout root second, so an
+# archive written before the move still builds.
+REPORTS_DIR = "reports"
+MODEL_DIR = "M16"
 CANDLE_MIN = 5
 FIRST_CANDLE = "09:15"
 LAST_CANDLE = "15:10"        # the bar that closes at 15:15
@@ -81,7 +86,19 @@ def _num(value, digits=4):
 
 
 def path_for(day, suffix, root="."):
-    return Path(root) / f"telemetry_M16_{day}{suffix}"
+    return Path(root) / REPORTS_DIR / MODEL_DIR / f"telemetry_M16_{day}{suffix}"
+
+
+def existing_path(day, suffix, root="."):
+    """The report file for `day`, preferring `reports/` over a pre-move copy."""
+    root = Path(root)
+    moved = path_for(day, suffix, root)
+    for legacy in (root / REPORTS_DIR / f"telemetry_M16_{day}{suffix}",
+                   root / f"telemetry_M16_{day}{suffix}"):
+        if moved.exists() or not legacy.exists():
+            return moved
+        return legacy
+    return moved
 
 
 def append(path, record):
@@ -446,7 +463,7 @@ def main(argv):
     if not args:
         raise SystemExit(__doc__.strip().splitlines()[4].strip())
     day = args[0]
-    out = Path(".")
+    out = Path(REPORTS_DIR) / MODEL_DIR
     for i, a in enumerate(argv):
         if a == "--out" and i + 1 < len(argv):
             out = Path(argv[i + 1])
@@ -466,7 +483,7 @@ def main(argv):
             merged = merge_stored_board(records, state_path)
             print(f"stored board merged into {merged} candles")
     else:
-        records = load(Path("telemetry_M16_%s.jsonl" % day))
+        records = load(existing_path(day, ".jsonl"))
     if not records:
         raise SystemExit(f"no telemetry for {day}")
     stocks, sectors = build(day, records, groups)

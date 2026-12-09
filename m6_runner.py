@@ -77,6 +77,18 @@ import telegram_bot as tg
 # --------------------------------------------------------------- configuration
 ROOT = L.ROOT
 STATE6 = ROOT / "state6.json"
+
+
+def reports_dir():
+    """Where this model's EOD documents live: `<state dir>/reports/M6`.
+
+    Same contract as `m16_runner.reports_dir()`: the workbook and activity text
+    sit in this model's own folder, never in the checkout root. Derived from
+    STATE6 so a test that redirects the state file redirects the documents too.
+    """
+    return STATE6.parent / "reports" / "M6"
+
+
 SECTOR_OF = dict(pd.read_csv(ROOT / "fno_sector_map.csv").values)
 OFFICIAL = set(FM.OFFICIAL_TICKERS)
 # A synthetic basket is weighted by F&O constituents only. Scan-only names
@@ -1060,8 +1072,8 @@ def git_sync(reason="", dry_run=False, next_close=None, timeout=25):
         except Exception:
             pass
     files = ["state6.json"]
-    files += sorted(p.name for p in ROOT.glob("paper_test_M6_*.xlsx"))
-    files += sorted(p.name for p in ROOT.glob("activity_M6_*.txt"))
+    files += sorted(f"reports/M6/{p.name}" for p in reports_dir().glob("paper_test_M6_*.xlsx"))
+    files += sorted(f"reports/M6/{p.name}" for p in reports_dir().glob("activity_M6_*.txt"))
 
     def run(args):
         return subprocess.run(["git", "-C", str(ROOT)] + args, capture_output=True, text=True,
@@ -1530,7 +1542,7 @@ def run_eod(st, today, now, board=None, bars_map=None, dry_run=False, reason="eo
         out = None
         try:
             out = report.build(done, dlbl, st.get("gate") or {"status": "?", "source": "?"},
-                               str(ROOT / f"paper_test_M6_{today}.xlsx"), skipped=sk or None)
+                               str(reports_dir() / f"paper_test_M6_{today}.xlsx"), skipped=sk or None)
         except Exception as e:
             print(f"  M6 report build: {type(e).__name__}: {e}")
         try:
@@ -1546,10 +1558,11 @@ def run_eod(st, today, now, board=None, bars_map=None, dry_run=False, reason="eo
         st["eod_done"] = True
         st["eod_reason"] = reason
         save_state(st, dry_run)              # done BEFORE send → report can never double-send
-        audit = STATE6.parent / f"activity_M6_{today}.txt"
+        audit = reports_dir() / f"activity_M6_{today}.txt"
         if dry_run:
             print(f"[DRY] document {audit}")
         else:
+            reports_dir().mkdir(parents=True, exist_ok=True)
             audit.write_text(eod_attachment_text(msg, st), encoding="utf-8")
             _fanout_document(str(audit), caption=f"M6 EOD summary and full day activity {today}")
         if out:

@@ -2047,8 +2047,8 @@ class RunnerTests(unittest.TestCase):
             R.finish(st)
             msg.assert_not_called()
             self.assertEqual(doc.call_count, 2)
-            self.assertTrue((Path(tmp)/f'audit_M16_{DAY}.pdf').read_bytes().startswith(b'%PDF-'))
-            content = (Path(tmp)/f'activity_M16_{DAY}.txt').read_text()
+            self.assertTrue((Path(tmp)/'reports'/'M16'/f'audit_M16_{DAY}.pdf').read_bytes().startswith(b'%PDF-'))
+            content = (Path(tmp)/'reports'/'M16'/f'activity_M16_{DAY}.txt').read_text()
             self.assertIn('AXISBANK', content)
             self.assertTrue(st['eod_done'])
 

@@ -34,8 +34,24 @@ COMP_LABEL = {"oi": "OI", "volume": "Vol", "flow": "Flow", "structure": "Struct"
 DIR_ARROW = {"rise": "↑", "fall": "↓", "flat": "→"}
 
 
+def reports_dir():
+    """Where this model's EOD documents live: `ROOT/reports/M16` (see report.py)."""
+    return ROOT / "reports" / "M16"
+
+
 def report_path(day):
-    return ROOT / f"edge_report_{day}.pdf"
+    return reports_dir() / f"edge_report_{day}.pdf"
+
+
+def json_path(day):
+    return reports_dir() / f"edge_report_{day}.json"
+
+
+def telemetry_path(day):
+    """The candle trail for `day`: `reports/` first, then a pre-move root copy."""
+    moved = reports_dir() / f"telemetry_M16_{day}.jsonl"
+    legacy = ROOT / f"telemetry_M16_{day}.jsonl"
+    return moved if moved.exists() or not legacy.exists() else legacy
 
 
 def _font():
@@ -89,7 +105,7 @@ def summarize(day, records=None, path=None):
     file for `day`. Callers with a patched state dir pass the real trail path.
     """
     if records is None:
-        records = m16_telemetry.load(Path(path) if path else ROOT / f"telemetry_M16_{day}.jsonl")
+        records = m16_telemetry.load(Path(path) if path else telemetry_path(day))
     candles = m16_telemetry.candles()
     scored_candles = set()
     per_stock = {}
@@ -190,6 +206,7 @@ def build(day, path=None, facts=None):
 
     facts = facts or summarize(day)
     path = Path(path) if path else report_path(day)
+    path.parent.mkdir(parents=True, exist_ok=True)
     font = _font()
     normal = ParagraphStyle("normal", fontName=font, fontSize=8, leading=11, spaceAfter=3, wordWrap="CJK")
     small = ParagraphStyle("small", parent=normal, fontSize=6.5, leading=8.5)
@@ -288,6 +305,7 @@ def build_json(day, path=None, facts=None):
             for e in facts["stocks"]
         ],
     }
-    path = Path(path) if path else (ROOT / f"edge_report_{day}.json")
+    path = Path(path) if path else json_path(day)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
     return path

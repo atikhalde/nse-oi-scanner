@@ -367,9 +367,10 @@ class RunnerTelemetryTests(unittest.TestCase):
         self.assertEqual(sorted(files), [f"telemetry_M16_{DAY}_movers.json",
                                          f"telemetry_M16_{DAY}_sectors.json",
                                          f"telemetry_M16_{DAY}_stocks.json"])
-        self.assertTrue(all((self.state.parent / name).exists() for name in files))
-        self.assertTrue((self.state.parent / f"telemetry_M16_{DAY}_movers.json.gz").exists())
-        payload = json.loads((self.state.parent / f"telemetry_M16_{DAY}_stocks.json").read_text())
+        reports = self.state.parent / "reports" / "M16"
+        self.assertTrue(all((reports / name).exists() for name in files))
+        self.assertTrue((reports / f"telemetry_M16_{DAY}_movers.json.gz").exists())
+        payload = json.loads((reports / f"telemetry_M16_{DAY}_stocks.json").read_text())
         self.assertEqual(payload["audit"]["date"], DAY)
         self.assertIn("eod_telemetry_stocks_deliveries", state)
 

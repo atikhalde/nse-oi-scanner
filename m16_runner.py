@@ -28,6 +28,20 @@ import m16_conviction
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "state16.json"
+
+
+def reports_dir():
+    """This model's document folder: `<state dir>/reports/M16`.
+
+    Activity TXT, audit PDF, telemetry JSON/JSONL and the movers/edge reports
+    all live here, one folder per model, so the checkout root holds only code,
+    configuration, state and market data. Derived from STATE (not a module
+    constant) so a test or a replay that redirects STATE redirects every
+    document with it.
+    """
+    return STATE.parent / "reports" / "M16"
+
+
 MAX_LAG = 30
 # Discovery rotation: the universe is fetched in this many rotating slices so a
 # single bucket no longer fires one full-universe wave at the provider.
@@ -59,7 +73,7 @@ def telemetry_enabled():
 
 
 def telemetry_path(day):
-    return STATE.parent / f"telemetry_M16_{day}.jsonl"
+    return reports_dir() / f"telemetry_M16_{day}.jsonl"
 
 
 def telemetry_window_close():
@@ -188,9 +202,10 @@ def telemetry_audit_block(st):
                 sector_mode=sector_mode(), sector_refresh_failures=len(st.get("sector_refresh_failures") or []),
                 symbols_with_feed=sum(1 for rec in health.values() if rec.get("last_ok")),
                 symbols=len(health),
-                audit_files=[f"activity_M16_{st.get('date')}.txt", f"audit_M16_{st.get('date')}.pdf",
-                             f"telemetry_M16_{st.get('date')}_stocks.json",
-                             f"telemetry_M16_{st.get('date')}_sectors.json"])
+                audit_files=[f"reports/M16/activity_M16_{st.get('date')}.txt",
+                             f"reports/M16/audit_M16_{st.get('date')}.pdf",
+                             f"reports/M16/telemetry_M16_{st.get('date')}_stocks.json",
+                             f"reports/M16/telemetry_M16_{st.get('date')}_sectors.json"])
 
 
 def deliver_telemetry(st):
@@ -216,7 +231,7 @@ def deliver_telemetry(st):
                                "gainers/losers, every 5 min (exchange list when reachable, "
                                "else our own bars) (JSON)")):
         payload["audit"] = audit
-        path = telemetry_path(st["date"]).with_name(f"telemetry_M16_{st['date']}_{kind}.json")
+        path = reports_dir() / f"telemetry_M16_{st['date']}_{kind}.json"
         try:
             written = m16_telemetry.write(payload, path)
             if kind in ("stocks", "movers"):
@@ -1110,7 +1125,10 @@ def deliver_movers_report(st):
         st["telemetry_health"] = health
         print("M16 movers tape: nothing captured today, no PDF to send")
         return True
-    path = movers_report.build(day, facts=facts)
+    # Explicit path: the PDF belongs beside this state file (reports_dir()), so a
+    # replay or a test that redirects STATE never writes into the checkout.
+    path = movers_report.build(day, path=reports_dir() / f"movers_report_{day}.pdf",
+                               facts=facts)
     ok = deliver_targets(st, st.setdefault("eod_movers_pdf_deliveries", {}),
                          lambda token, chat: tg.send_document_to(
                              token, chat, str(path),
@@ -1149,8 +1167,11 @@ def deliver_edge_report(st):
         print("M16 edge tape: nothing captured today, no PDF to send")
         return True
     try:
-        pdf_path = m16_edge_tape.build(day, facts=facts)
-        json_path = m16_edge_tape.build_json(day, facts=facts)
+        # Explicit paths, same rule as the movers PDF: beside this state file.
+        pdf_path = m16_edge_tape.build(day, path=reports_dir() / f"edge_report_{day}.pdf",
+                                       facts=facts)
+        json_path = m16_edge_tape.build_json(day, path=reports_dir() / f"edge_report_{day}.json",
+                                             facts=facts)
     except Exception as exc:
         st.setdefault("diagnostics", []).append(
             dict(reason=f"edge report build failed: {type(exc).__name__}: {exc}"[:160]))
@@ -1186,13 +1207,14 @@ def finish(st, dry_run=False):
         return
     import m16_audit
     text = "\n\n".join(name+"\n"+"\n".join(lines) for name,lines in m16_audit.sections(st))
-    report = STATE.parent / f"activity_M16_{st['date']}.txt"
+    reports_dir().mkdir(parents=True, exist_ok=True)
+    report = reports_dir() / f"activity_M16_{st['date']}.txt"
     report.write_text(text, encoding="utf-8")
     txt_ok = deliver_targets(st, st.setdefault("eod_deliveries", {}), lambda token, chat: tg.send_document_to(
         token, chat, str(report), caption=f"M16 full-day review {st['date']} (TXT)"))
     pdf_ok = False
     try:
-        pdf = m16_audit.build_pdf(st, STATE.parent / f"audit_M16_{st['date']}.pdf")
+        pdf = m16_audit.build_pdf(st, reports_dir() / f"audit_M16_{st['date']}.pdf")
     except Exception as exc:
         st["diagnostics"].append(dict(reason=f"PDF build failed: {type(exc).__name__}: {exc}"))
         save(st)
@@ -2514,8 +2536,10 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("no pull-request workflow runs m16_regressions.sh")
         if "movers_tape.py --pack" not in wf_text:
             workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
-        if "movers_report_*.pdf" not in wf_text:
+        if "reports/M16/movers_report_*.pdf" not in wf_text:
             workflow_issues.append("the movers tape PDF is not kept with the run artifacts")
+        if "reports/M16/activity_M16_*.txt" not in wf_text:
+            workflow_issues.append("the EOD documents are not committed from reports/M16/ (see report.py)")
         crons = [item.get("cron") for item in (wf.get("on") or wf.get(True)).get("schedule", [])]
         if "25 3 * * 1-5" not in crons:
             workflow_issues.append(f"08:55 IST session cron missing (found {crons})")

@@ -25,8 +25,16 @@ CAPTION = ("NSE top gainers/losers tape {day} - every 5 min, 09:15-15:15, "
            "F&O and all securities (PDF)")
 
 
+def reports_dir():
+    """Where this model's EOD documents live: `ROOT/reports/M16` (see report.py).
+
+    Derived from ROOT so a patched ROOT redirects the PDF as well.
+    """
+    return ROOT / "reports" / "M16"
+
+
 def report_path(day):
-    return ROOT / f"movers_report_{day}.pdf"
+    return reports_dir() / f"movers_report_{day}.pdf"
 
 
 def _font():

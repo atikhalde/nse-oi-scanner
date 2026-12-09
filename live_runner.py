@@ -612,7 +612,7 @@ def mode_live():
                 sk.setdefault(it["why"], []).append([it["symbol"], it["side"], it["signal"], it["time"], it["entry"]])
             gh = run_ghosts(st, today, bars_map)
             learn_log.harvest("M1", today, st, gh, bars_map)
-            out = report.build(done, dlbl, st["gate"], str(ROOT / f"paper_test_{today}.xlsx"), skipped=sk or None, ghosts=gh or None)
+            out = report.build(done, dlbl, st["gate"], str(ROOT / "reports" / f"paper_test_{today}.xlsx"), skipped=sk or None, ghosts=gh or None)
             st["eod_done"] = True
             save_state(st)          # EOD done + state saved BEFORE send (no-dup hardening 03-Aug): report can never double-send
             tg.send_message(report.summary_text(done, dlbl, st["gate"], ghosts=gh or None))

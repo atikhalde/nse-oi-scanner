@@ -1,5 +1,53 @@
 # Workflow checkout/race fix
 
+## Reports and activity files live in `reports/<MODEL>/`
+
+Every end-of-day document is written into its own model's folder, so a model's
+history is one directory you can open, zip or archive on its own:
+
+```
+reports/
+  M1/   paper_test_2026-12-09.xlsx                     (master scanner)
+  M2/   paper_test_M2_2026-12-09.xlsx
+  M5/   paper_test_M5_2026-12-09.xlsx
+  M6/   paper_test_M6_2026-12-09.xlsx                  (sector-flow gate)
+        activity_M6_2026-12-09.txt                     summary + full saved audit
+  M7/ … M14/  paper_test_M<n>_<date>.xlsx               (archived models)
+  M16/  activity_M16_2026-12-09.txt                    full-day review (TXT)
+        audit_M16_2026-12-09.pdf                       paginated audit + appendix
+        telemetry_M16_2026-12-09_stocks.json.gz        per-candle telemetry
+        telemetry_M16_2026-12-09_movers.json.gz
+        telemetry_M16_2026-12-09_sectors.json
+        movers_tape_2026-12-09.jsonl.gz                five-minute gainers/losers tape
+        movers_report_2026-12-09.pdf                   the tape's EOD PDF
+        edge_report_2026-12-09.pdf / .json             OI / edge-score tape
+```
+
+The rules that keep this honest:
+
+- **One definition.** `report.output_path()` sends a workbook to
+  `reports/<MODEL>/`, reading the model from the filename the runners already
+  use (`paper_test_M6_…` → `M6`, the unsuffixed `paper_test_…` → `M1`).
+  `m6_runner.reports_dir()` and `m16_runner.reports_dir()` return
+  `<state dir>/reports/M6|M16`, so a redirected state file (a replay or a test)
+  redirects its documents too; the movers/edge modules derive
+  `reports/M16/` from their own `ROOT`.
+- **Written where it is read.** Every writer creates its folder before writing,
+  and each report folder ships a tracked `.gitkeep`, so a fresh CI checkout
+  builds the 15:25 workbook without a `mkdir` step. `--replay` /
+  `--import-telemetry` readers look in `reports/M16/` first and fall back to
+  the older `reports/` and checkout-root copies, so pre-move archives work.
+- **Working files stay out of git.** The plain telemetry trail
+  (`reports/M16/telemetry_M16_<date>.jsonl`), the plain movers tape and the
+  plain `stocks`/`movers` JSON are `.gitignore`d; the committed twins are the
+  gzip files and `_sectors.json`, exactly as before.
+- **The workflows follow it.** `.github/workflows/6_live_m6.yml` and
+  `16_live_m16.yml` stage `reports/M6/…` and `reports/M16/…` with
+  `shopt -s nullglob`, so a pattern that matches nothing cannot abort the commit
+  step, and the M16 diagnostic artifact uploads `reports/M16/…` too.
+
+`analysis/data/` is unchanged and still holds the raw offline review archives.
+
 ## 2026-08-31 (evening) — the real M12/M13/M14 root cause: 15:20 close floor vs Yahoo's 15:10/15:15 data
 
 The morning fix below was necessary but not sufficient: every prev-close path

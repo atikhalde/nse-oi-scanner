@@ -60,12 +60,21 @@ def day_of(now=None):
     return (now or now_ist()).strftime("%Y-%m-%d")
 
 
+def reports_dir():
+    """Where this model's EOD documents live: `ROOT/reports/M16` (see report.py).
+
+    A function, not a constant, so a test that patches ROOT (the established
+    seam in test_m16_movers_tape / test_m16_runner) redirects the tape too.
+    """
+    return ROOT / "reports" / "M16"
+
+
 def path(day):
-    return ROOT / f"movers_tape_{day}.jsonl"
+    return reports_dir() / f"movers_tape_{day}.jsonl"
 
 
 def packed_path(day):
-    return ROOT / f"movers_tape_{day}.jsonl.gz"
+    return reports_dir() / f"movers_tape_{day}.jsonl.gz"
 
 
 def _minutes(hhmm):
@@ -128,6 +137,7 @@ def restore(day):
     plain, pack = path(day), packed_path(day)
     if plain.exists() or not pack.exists():
         return 0
+    plain.parent.mkdir(parents=True, exist_ok=True)
     try:
         plain.write_bytes(gzip.decompress(pack.read_bytes()))
     except (OSError, EOFError):
@@ -140,6 +150,7 @@ def pack(day):
     plain, target = path(day), packed_path(day)
     if not plain.exists():
         return None
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(gzip.compress(plain.read_bytes(), mtime=0))
     return target
 
@@ -208,8 +219,8 @@ def from_telemetry(day):
     only started later. Returns how many buckets were written.
     """
     import m16_telemetry
-    candidates = [ROOT / f"telemetry_M16_{day}_movers.json",
-                  ROOT / f"telemetry_M16_{day}_movers.json.gz"]
+    candidates = [reports_dir() / f"telemetry_M16_{day}_movers.json",
+                  reports_dir() / f"telemetry_M16_{day}_movers.json.gz"]
     payload = None
     for candidate in candidates:
         if not candidate.exists():

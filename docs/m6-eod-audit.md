@@ -4,8 +4,8 @@
 
 At EOD, M6 sends **attachments only**, with no EOD Telegram text messages:
 
-- `activity_M6_YYYY-MM-DD.txt`: a UTF-8 trade summary and activity review, followed by the full saved audit (complete observed candle journal, trade ledger, skips, suppressed records and diagnostics).
-- The existing `paper_test_M6_YYYY-MM-DD.xlsx` report.
+- `reports/M6/activity_M6_YYYY-MM-DD.txt`: a UTF-8 trade summary and activity review, followed by the full saved audit (complete observed candle journal, trade ledger, skips, suppressed records and diagnostics).
+- The existing `reports/M6/paper_test_M6_YYYY-MM-DD.xlsx` report.
 
 Both configured M6 Telegram destinations receive these documents with short captions. No activity JSON is sent. Internal state remains JSON. Intraday alerts are unchanged.
 

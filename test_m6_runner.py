@@ -715,8 +715,8 @@ def test_entry_parity():
     old_state6 = M.STATE6
     M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
     # The 74th candle hits run_eod(), which writes paper_test_M6_*.xlsx and
-    # learn/raw_M6_*.csv into the repo. Redirect both so a test run leaves the
-    # tracked artifacts untouched.
+    # learn/raw_M6_*.csv into reports/ and learn/. Redirect both so a test run
+    # leaves the tracked artifacts untouched (reports_dir() follows STATE6).
     old_build, old_harvest = M.report.build, M.learn_log.harvest
     _tmp_out = Path(tempfile.mkdtemp())
     M.report.build = lambda *a, **k: str(_tmp_out / "paper_test.xlsx")
@@ -953,10 +953,12 @@ def test_telegram_fanout():
         ok("EOD TXT + XLSX fan out without any text messages", eod and
            not any(call[0] == "msg" for call in calls) and
            calls.count(("doc", "t1", "c1")) == calls.count(("doc", "t2", "c2")) == 2, str(calls))
-        audit = tmp / f"activity_M6_{DAY}.txt"
+        audit = tmp / "reports" / "M6" / f"activity_M6_{DAY}.txt"
         ok("TXT attachment contains summary and full audit", audit.exists() and
            all(x in audit.read_text(encoding="utf-8") for x in ("M6 DAY ACTIVITY", "AAA", "FULL SAVED AUDIT")))
-        ok("no JSON attachment generated", not (tmp / f"activity_M6_{DAY}.json").exists())
+        ok("the EOD text lives under reports/M6/", (tmp / "reports" / "M6").is_dir()
+           and not (tmp / f"activity_M6_{DAY}.txt").exists())
+        ok("no JSON attachment generated", not (tmp / "reports" / "M6" / f"activity_M6_{DAY}.json").exists())
         count = len(calls)
         ok("EOD is not sent twice", not M.run_eod(st, DAY, dt.datetime(2026, 11, 17, 15, 30, tzinfo=M.IST))
            and len(calls) == count)
@@ -1276,7 +1278,7 @@ def main():
 
 # Tracked artifacts no test may modify. state6.json is the live session state;
 # the other two are the EOD report this suite can regenerate.
-PROTECTED_ARTIFACTS = ("state6.json", "paper_test_M6_2026-11-17.xlsx",
+PROTECTED_ARTIFACTS = ("state6.json", "reports/M6/paper_test_M6_2026-11-17.xlsx",
                        "learn/raw_M6_2026-11-17.csv")
 
 
