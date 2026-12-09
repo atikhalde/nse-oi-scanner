@@ -1284,7 +1284,7 @@ def provider_throttled(reason):
 
 def late_alert_window_seconds():
     """How stale a BOS close may be and still count as a tradable late entry."""
-    return max(0., float(os.getenv("M16_LATE_WINDOW_MIN", "15"))) * 60.
+    return max(0., float(os.getenv("M16_LATE_WINDOW_MIN", "1"))) * 60.
 
 
 def late_alert_max_extension_pct():
@@ -1444,13 +1444,10 @@ def late_entry_candidate(st, event, now, discovery_price):
     """Price an alert at the discovery candle for a BOS found minutes late.
 
     The 30s freshness rule exists so a stale alert is never dressed up as a
-    fresh one. It also threw away 2026-11-26's best signals: 8 of the 14
-    backfilled ones were only 1.3-2.5 minutes late with price still at the
-    frozen BOS (PRESTIGE closed +6.31%, HCLTECH +3.64%, MCX +3.51% from the
-    discovery price). A delayed alert is allowed only when all of the
-    following hold, and it is always labelled as delayed:
+    fresh one. A delayed alert is allowed only when all of the following
+    hold, and it is always labelled as delayed:
       * close-confirmed kind (never provisional RUNNING_BREAK, never CLOSE_FAILED)
-      * 30s < delay <= M16_LATE_WINDOW_MIN (default 15 min)
+      * 30s < delay <= M16_LATE_WINDOW_MIN (default 1 min)
       * still before the 12:30 confirmation cutoff
       * price on the trade side of the BOS and at most
         M16_LATE_MAX_EXTENSION_PCT (default 0.75 %) away from it
@@ -1459,12 +1456,6 @@ def late_entry_candidate(st, event, now, discovery_price):
     """
     if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
         return None
-    # All delayed ("found late") alerts are blocked permanently. If the BOS
-    # signal was not detected within the freshness window at candle close,
-    # the alert is suppressed — never re-queued as a delayed alert later.
-    # This covers every delayed path: queue_late_entries() and
-    # revive_board_expired() both funnel through this function.
-    return None
     if event.get("kind") not in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}:
         return None
     if event.get("live") or event.get("late") or not event.get("bos") or not discovery_price:

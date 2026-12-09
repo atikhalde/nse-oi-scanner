@@ -1759,8 +1759,9 @@ class RunnerTests(unittest.TestCase):
             send.assert_not_called()
         self.assertEqual(st['outbox']['E1']['status'], 'expired_unsent')
 
-    def test_expired_close_does_not_reach_the_delayed_path(self):
-        # All delayed ("found late") alerts are blocked permanently.
+    def test_expired_close_beyond_window_does_not_reach_the_delayed_path(self):
+        # A 10-min-late expired event exceeds the 1-minute window and stays
+        # expired — never re-queued as a delayed alert.
         st = M.fresh_state(DAY)
         st['sector_gate_required'] = True
         event = self.event(price=111.4)
@@ -2213,8 +2214,9 @@ class MoversSendGateTests(unittest.TestCase):
                          'expired_unsent')
 
     def test_the_delayed_path_rechecks_the_list_instead_of_replaying_the_old_verdict(self):
-        # All delayed ("found late") alerts are blocked permanently — no
-        # delayed path re-queues any event, regardless of movers list status.
+        # Within the 1-minute window, the delayed path re-checks the movers
+        # list at requeue time. A stock that was blocked at emit but is now
+        # off the list must NOT be re-queued as a delayed alert.
         st, _ = armed()
         st['sector_gate_required'] = False
         event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
@@ -2231,12 +2233,35 @@ class MoversSendGateTests(unittest.TestCase):
                           return_value=self.verdict(on_list=False, rank=None)), \
                 patch.object(R.m16_sector, 'decision', return_value=dict(
                     status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
-            R.queue_late_entries(st, 'AXISBANK', rows, at('10:00'))
-        self.assertNotIn('E1', st['outbox'])          # no delayed re-queue at all
+            R.queue_late_entries(st, 'AXISBANK', rows, at('09:55:30'))
+        self.assertNotIn('E1', st['outbox'])          # movers gate blocks at requeue
 
-    def test_a_delayed_requeue_is_blocked_so_it_stays_expired(self):
-        # All delayed alerts are blocked permanently. An event that was
-        # born expired must stay expired — never re-queued as a delayed alert.
+    def test_a_delayed_requeue_within_window_revives_expired_event(self):
+        # Within the 1-minute window, an expired event IS re-queued as a
+        # delayed alert — the observed timestamp is refreshed so it is not
+        # born expired.
+        st, _ = armed()
+        st['sector_gate_required'] = False
+        event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
+                     bar=at('09:50').isoformat(), observed=at('09:52').isoformat(),
+                     price=111.4, bos=111., pullback='FIB', seed=at('09:45').isoformat(),
+                     signal='BUY-EX', sector_gate=dict(status='disabled'), live=False)
+        st['events'].append(event)
+        st['outbox']['E1'] = dict(event=event, status='expired_unsent')
+        rows = [(dict(close=111.4), None, '', {})]
+        import m16_movers
+        with patch.object(m16_movers, 'verdict', return_value=self.verdict()), \
+                patch.object(R.m16_sector, 'decision', return_value=dict(
+                    status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
+            R.queue_late_entries(st, 'AXISBANK', rows, at('09:55:40'))
+        item = st['outbox']['E1']
+        self.assertEqual(item['status'], 'pending')
+        self.assertEqual(item['event']['observed'], at('09:55:40').isoformat())
+        self.assertTrue(R.event_fresh(item['event'], at('09:55:50')))
+
+    def test_a_delayed_requeue_beyond_window_stays_expired(self):
+        # Beyond the 1-minute window, an expired event stays expired — no
+        # delayed re-queue.
         st, _ = armed()
         st['sector_gate_required'] = False
         event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
@@ -3081,10 +3106,32 @@ class LateDiscoveryTests(unittest.TestCase):
         return st
 
     def test_two_minute_late_bos_alert_is_blocked(self):
-        # All delayed ("found late") alerts are blocked permanently — even
-        # a 2-minute-late BOS that would previously have been queued.
+        # 2 min late exceeds the 1-minute window — blocked.
         st = self.run_late(110.5, "09:57:00")
         self.assertEqual(st['outbox'], {})
+
+    def test_under_one_minute_late_bos_alert_is_delivered(self):
+        # A 0.6-min late alert is within the 1-minute window and is delivered
+        # with the DELAYED label, priced at the discovery price.
+        st = self.run_late(110.5, "09:55:36")
+        self.assertEqual(len(st['outbox']), 1)
+        event = next(iter(st['outbox'].values()))['event']
+        self.assertEqual(event['kind'], 'CLOSE_ONLY')
+        self.assertFalse(event['live'])
+        self.assertAlmostEqual(event['late']['delay_minutes'], 0.6, places=1)
+        self.assertAlmostEqual(event['price'], 110.5)
+        self.assertAlmostEqual(event['late']['original_price'], 110.5)
+        text = R.alert_text(event)
+        self.assertIn('DELAYED', text)
+        self.assertIn('found 0.6 min late', text)
+        self.assertIn('Entry level is the discovery price', text)
+
+    def test_exactly_one_minute_late_bos_alert_is_delivered(self):
+        # Delay exactly at the 1-minute window boundary is allowed.
+        st = self.run_late(110.5, "09:56:00")
+        self.assertEqual(len(st['outbox']), 1)
+        event = next(iter(st['outbox'].values()))['event']
+        self.assertAlmostEqual(event['late']['delay_minutes'], 1.0, places=1)
 
     def test_price_already_away_from_the_level_is_not_a_late_entry(self):
         for px in (112.0, 109.5):  # +1.8% (chased) and -0.45% (failed through BOS)
@@ -3106,9 +3153,22 @@ class LateDiscoveryTests(unittest.TestCase):
             for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
                 self.assertEqual(self.run_late(110.5, "09:57:00", gate=gate)['outbox'], {}, gate['status'])
 
-    def test_late_entry_is_blocked_in_advisory_mode(self):
-        # All delayed alerts are blocked permanently — advisory mode does
-        # not exempt the delayed path from the block.
+    def test_late_entry_is_delivered_in_advisory_mode(self):
+        # Advisory mode does not block sub-1-minute late alerts; the 1-min
+        # window is the only block. Both block and unknown sector gates
+        # still allow delivery in advisory mode when the delay is within 1 min.
+        for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
+            st = self.run_late(110.5, "09:55:36", gate=gate)
+            self.assertEqual(len(st['outbox']), 1, gate['status'])
+            item = next(iter(st['outbox'].values()))
+            self.assertEqual(item['status'], 'pending')
+            self.assertFalse(item['event']['live'])          # labelled, never "live"
+            self.assertTrue(item['event']['late'])
+            self.assertIn('DELAYED', R.alert_text(item['event']))
+
+    def test_late_entry_is_blocked_in_advisory_mode_when_too_late(self):
+        # Advisory mode still respects the 1-minute window: a 2-min-late
+        # alert is blocked even though advisory mode is on.
         for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
             st = self.run_late(110.5, "09:57:00", gate=gate)
             self.assertEqual(st['outbox'], {}, gate['status'])
