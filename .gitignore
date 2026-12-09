@@ -33,3 +33,18 @@ reports/M16/telemetry_M16_2027-01-*.jsonl
 # Report folders ship as tracked directories (one `.gitkeep` each) so a fresh
 # CI checkout can build the 15:25 workbook without a packaging step. Keep them.
 !reports/*/.gitkeep
+
+# Snapshot size: the workspace is what agents snapshot, and the committed
+# history/labels were most of it. Both are produced by the scheduled jobs, so
+# they are no longer tracked:
+#   * data/history/*.csv  - "2. Bootstrap" re-downloads the 60-day series for
+#     every scan name each weekday at 08:45 IST and commits it to main itself.
+#   * learn/labeled_*.csv - label_learn.py rebuilds a day's labels from the raw
+#     logs whenever they are missing.
+#   * learn/m1[234]_candidates_*.csv - snapshots of retired models, read by
+#     nothing.
+# `learn/raw_*.csv` stays tracked: it is the ML dataset, and a past day's raw
+# candidates cannot be reproduced once deleted.
+data/history/*.csv
+learn/labeled_*.csv
+learn/m1[234]_candidates_*.csv
