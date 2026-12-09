@@ -1459,6 +1459,12 @@ def late_entry_candidate(st, event, now, discovery_price):
     """
     if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
         return None
+    # All delayed ("found late") alerts are blocked permanently. If the BOS
+    # signal was not detected within the freshness window at candle close,
+    # the alert is suppressed — never re-queued as a delayed alert later.
+    # This covers every delayed path: queue_late_entries() and
+    # revive_board_expired() both funnel through this function.
+    return None
     if event.get("kind") not in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}:
         return None
     if event.get("live") or event.get("late") or not event.get("bos") or not discovery_price:
