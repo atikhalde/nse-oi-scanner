@@ -121,7 +121,102 @@ Same rule as the full table: stop = the entry candle's EMA9, exit on the first c
 | 26 | **BANDHANBNK** | BUY | 09:54:06 | 0.454 | 1/1 | fresh breakout | 0.32 | 0 | 57 | 14 | 91 | 46 | 8 | +5.0 | 5 | 14/20 | +2.49 | 75 | 1.03 | +0.05 | 10:30 | 10:20 |
 | 27 | **MAHABANK** | BUY | 10:31:48 | 0.259 | 1/1 | extended breakout | 0.34 | 43 | 0 | 89 | 75 | 14 | 16 | -11.7 | 5 | 3/20 | +4.45 | 74 | 0.70 | +0.36 | 10:40 | 10:40 |
 
-## 5. One line per name — the first message for each
+## 5. Every factor, side by side, in ranking order
+
+All of the alert's own numbers, one row each. `conv` = the conviction score the engine printed, `ConvRk` its rank among the alerts live at that moment; `combo`/`Gates` the pooled best-combo score and how many of its gates passed; `sec`/`Srank`/`Slope15`/`>70` the M6 sector board (persistence score for the trade's side, its rank, that score's 15-minute slope, and how many of the ~30 sectors were above 70); `OI/Vol/Flow/Struct` the four OI-edge sub-signals; `Mv`/`Mv%` the exchange movers rank and the day change on that list; `Own` the stock score recomputed from the recorded bars; `R%` the 1R distance; `Ext%` how far the entry sits past the frozen BOS.
+
+| Rank | Symbol | Side | Entry time | Conv | ConvRk | Breakout | Combo | Gates | Sec | Srank | Slope15 | >70 | OI | Vol | Flow | Struct | Mv | Mv% | Own | R% | Ext% | Flags | Ema9Trail | W/L |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | **ETERNAL** | BUY | 09:40 | 0.713 | 1/1 | fresh breakout | 0.56 | 2 | 90 | 3 | +12.2 | 4 | 58 | 0 | 86 | 62 | 2/20 | +3.82 | 66 | 1.35 | +0.01 | CKSRFM | +1.65% | WIN |
+| 2 | **FORCEMOT** | SELL | 09:45 | 0.594 | 1/1 | fresh breakout | 0.33 | 1 | 62 | 7 | +8.4 | 4 | 3 | 0 | 24 | 38 | 6/20 | -1.84 | 77 | 0.69 | +0.08 | C···FM | +0.91% | WIN |
+| 3 | **PIIND** | SELL | 10:20 | 0.593 | 1/1 | confirmed breakout | 0.48 | 2 | 87 | 2 | -0.4 | 5 | 28 | 0 | 45 | 75 | 3/20 | -2.81 | 73 | 0.30 | -0.19 | CKSRFM | +0.88% | WIN |
+| 4 | **PIIND** | SELL | 10:20 | 0.693 | 1/1 | fresh breakout | 0.48 | 2 | 87 | 2 | -0.4 | 5 | 28 | 0 | 45 | 75 | 3/20 | -2.81 | 73 | 0.50 | +0.01 | CKSRFM | +0.68% | WIN |
+| 5 | **HEROMOTOCO** | SELL | 10:00 | 0.417 | 1/1 | confirmed breakout | 0.34 | 1 | 72 | 6 | +9.3 | 7 | 2 | 0 | 68 | 99 | 14/20 | -1.46 | 70 | 0.42 | +0.12 | ··S·F· | +0.42% | WIN |
+| 6 | **BANKINDIA** | BUY | 09:50 | 0.412 | 1/1 | confirmed breakout | 0.45 | 2 | 85 | 4 | -5.7 | 5 | 8 | 0 | 82 | 63 | 17/20 | +2.44 | 76 | 0.69 | +0.19 | ·KS·F· | +0.34% | WIN |
+| 7 | **VBL** | SELL | 10:00 | 0.669 | 1/1 | fresh breakout | 0.42 | 2 | 72 | 5 | +6.8 | 7 | 7 | 0 | 61 | 94 | 2/20 | -2.66 | 77 | 0.49 | +0.07 | CKS·FM | +0.14% | WIN |
+| 8 | **MANAPPURAM** | SELL | 11:40 | 0.328 | 1/1 | confirmed breakout | 0.23 | 1 | 26 | 20 | -9.3 | 5 | 4 | 63 | 91 | 97 | 12/20 | -2.16 | 78 | 0.49 | +0.24 | ····F· | -0.00% | FLAT |
+| 9 | **DIXON** | SELL | 10:30 | 0.492 | 1/1 | fresh breakout | 0.38 | 1 | 82 | 4 | +8.3 | 8 | 2 | 0 | 29 | 97 | 18/20 | -1.54 | 79 | 0.47 | +0.01 | ··S·F· | -0.01% | FLAT |
+| 10 | **PGEL** | SELL | 10:25 | 0.596 | 1/1 | fresh breakout | 0.39 | 1 | 79 | 4 | +5.1 | 5 | 15 | 0 | 72 | 81 | 9/20 | -1.85 | 77 | 0.29 | +0.01 | C·S·FM | -0.02% | FLAT |
+| 11 | **BLUESTARCO** | SELL | 10:10 | 0.634 | 1/1 | fresh breakout | 0.39 | 2 | 73 | 5 | +7.2 | 7 | 1 | 0 | 80 | 54 | 5/20 | -2.17 | 76 | 0.40 | +0.02 | C·S·FM | -0.02% | FLAT |
+| 12 | **AMBER** | SELL | 10:05 | 0.501 | 1/1 | confirmed breakout | 0.37 | 1 | 70 | 7 | +3.8 | 7 | 17 | 0 | 83 | 70 | 7/20 | -2.00 | 78 | 0.70 | +0.25 | C·S·FM | -0.04% | FLAT |
+| 13 | **BLUESTARCO** | SELL | 10:10 | 0.621 | 1/1 | fresh breakout | 0.40 | 2 | 73 | 5 | +6.4 | 5 | 1 | 0 | 74 | 98 | 6/20 | -2.28 | 76 | 0.42 | +0.04 | C·S·FM | -0.05% | FLAT |
+| 14 | **PGEL** | SELL | 10:25 | 0.617 | 1/1 | fresh breakout | 0.41 | 2 | 82 | 4 | +8.3 | 8 | 5 | 0 | 67 | 87 | 8/20 | -2.12 | 77 | 0.35 | +0.07 | CKS·FM | -0.08% | LOSS |
+| 15 | **AMBER** | SELL | 10:05 | 0.359 | 1/1 | extended breakout | 0.38 | 1 | 73 | 5 | +7.2 | 7 | 18 | 0 | 83 | 95 | 7/20 | -2.00 | 78 | 0.85 | +0.40 | ··S··M | -0.19% | LOSS |
+| 16 | **NATIONALUM** | SELL | 09:50 | 0.513 | 1/1 | fresh breakout | 0.29 | 1 | 55 | 10 | +7.0 | 3 | 5 | 0 | 14 | 33 | 11/20 | -1.62 | 73 | 0.33 | +0.02 | C···F· | -0.21% | LOSS |
+| 17 | **PHOENIXLTD** | SELL | 10:25 | 0.261 | 1/1 | extended breakout | 0.43 | 1 | 94 | 1 | +1.5 | 7 | 0 | 0 | 68 | 37 | 19/20 | -1.66 | 82 | 0.52 | +0.33 | ··SR·· | -0.27% | LOSS |
+| 18 | **ADANIGREEN** | SELL | 12:00 | 0.511 | 1/1 | fresh breakout | 0.33 | 2 | 54 | 12 | +6.4 | 5 | 10 | 30 | 92 | 68 | 11/20 | -2.26 | 74 | 0.26 | +0.03 | C···F· | -0.31% | LOSS |
+| 19 | **ADANIGREEN** | SELL | 12:00 | 0.460 | 1/1 | fresh breakout | 0.32 | 2 | 54 | 10 | +8.1 | 5 | 10 | 0 | 76 | 69 | 15/20 | -2.10 | 74 | 0.29 | +0.06 | ····F· | -0.34% | LOSS |
+| 20 | **EICHERMOT** | SELL | 10:00 | 0.467 | 1/1 | fresh breakout | 0.32 | 1 | 72 | 6 | +9.3 | 7 | 3 | 0 | 74 | 88 | 18/20 | -1.24 | 73 | 0.37 | +0.10 | ··S·F· | -0.34% | LOSS |
+| 21 | **M&M** | SELL | 10:25 | 0.464 | 1/1 | fresh breakout | 0.33 | 1 | 71 | 8 | +2.9 | 8 | 2 | 0 | 66 | 73 | 18/20 | -1.47 | 69 | 0.31 | +0.05 | ··S·F· | -0.34% | LOSS |
+| 22 | **M&M** | SELL | 10:25 | 0.453 | 1/1 | fresh breakout | 0.32 | 1 | 66 | 8 | -6.7 | 5 | 2 | 0 | 68 | 75 | 18/20 | -1.47 | 69 | 0.35 | +0.09 | ····F· | -0.38% | LOSS |
+| 23 | **APLAPOLLO** | BUY | 10:10 | 0.242 | 1/1 | extended breakout | 0.29 | 1 | 17 | 17 | +14.3 | 5 | 1 | 0 | 83 | 61 | 5/20 | +3.49 | 88 | 0.93 | +0.53 | ·····M | -0.39% | LOSS |
+| 24 | **BDL** | BUY | 09:45 | 0.230 | 1/1 | extended breakout | 0.44 | 2 | 87 | 3 | +25.7 | 4 | 0 | 100 | 100 | 94 | 20/20 | +2.25 | 69 | 1.51 | +0.61 | ·KSR·· | -0.75% | LOSS |
+| 25 | **MAHABANK** | BUY | 10:25 | 0.408 | 1/1 | confirmed breakout | 0.31 | 1 | 18 | 16 | -6.9 | 5 | 38 | 0 | 53 | 68 | 4/20 | +3.79 | 74 | 0.45 | +0.11 | ····FM | -0.86% | LOSS |
+| 26 | **BANDHANBNK** | BUY | 09:50 | 0.454 | 1/1 | fresh breakout | 0.32 | 2 | 46 | 8 | +5.0 | 5 | 0 | 57 | 14 | 91 | 14/20 | +2.49 | 75 | 1.03 | +0.05 | ····F· | -0.91% | LOSS |
+| 27 | **MAHABANK** | BUY | 10:25 | 0.259 | 1/1 | extended breakout | 0.34 | 1 | 14 | 16 | -11.7 | 5 | 43 | 0 | 89 | 75 | 3/20 | +4.45 | 74 | 0.70 | +0.36 | ·····M | -1.11% | LOSS |
+
+`Flags` — six gates, one letter each, `·` where the gate fails: **C** conviction ≥ 0.50 · **K** combo ≥ 0.40 with ≥ 2 gates · **S** sector score > 70 · **R** sector rank ≤ 3 · **F** extension ≤ 0.30% (fresh/confirmed breakout) · **M** movers rank ≤ 10. These are the thresholds the repo's own studies used (`m16_conviction.py` for C/K, the old fail-closed board for S/R, the freshness study for F, the movers combo for M). They are applied here only as *description* — M16 ran advisory today and none of them filtered the alerts.
+
+## 6. Each factor against the outcome
+
+Every factor cut into its own quartiles over these alerts; the cells are the **median Ema9Trail %** of each quartile (≈ 7 alerts per bucket) and `edge` is the monotonic direction — ↑ higher factor did better, ↓ lower factor did better, ~ no order. With 27 alerts this is a hypothesis, not a result.
+
+| factor | Q1 (low) | Q2 | Q3 | Q4 (high) | best bucket | edge |
+|---|---|---|---|---|---|---|
+| Conviction score | -0.39% | -0.34% | -0.03% | -0.02% | Q4 (-0.02%) | ↑ |
+| Best-combo score | -0.38% | -0.31% | -0.03% | +0.34% | Q4 (+0.34%) | ↑ |
+| Sector persistence score | -0.39% | -0.21% | -0.02% | +0.51% | Q4 (+0.51%) | ↑ |
+| Sector rank (lower is better) | -0.01% | -0.03% | -0.34% | -0.34% | Q1 (-0.01%) | ~ |
+| Sector 15-min slope | -0.00% | -0.27% | -0.08% | +0.04% | Q4 (+0.04%) | ~ |
+| OI signal | -0.27% | -0.08% | -0.11% | -0.04% | Q4 (-0.04%) | ~ |
+| Flow signal | -0.01% | -0.08% | -0.04% | -0.31% | Q1 (-0.01%) | ~ |
+| Structure signal | -0.02% | -0.34% | -0.05% | -0.01% | Q4 (-0.01%) | ~ |
+| Movers day % at the alert | -0.00% | -0.08% | -0.28% | -0.75% | Q1 (-0.00%) | ↓ |
+| Own recomputed score | +0.42% | -0.34% | -0.02% | -0.12% | Q1 (+0.42%) | ~ |
+| Extension beyond the BOS % | -0.01% | -0.31% | -0.00% | -0.27% | Q3 (-0.00%) | ~ |
+| EMA9 risk (1R as % of price) | -0.31% | -0.05% | +0.24% | -0.39% | Q3 (+0.24%) | ~ |
+
+**Sector rank is inverted**: rank 1 is the strongest board in the market, so a ↓ on that row means *lower rank did better* — and this morning the mid-table sectors beat the top-ranked ones. The four edge signals and conviction/combo cover only the 27 delivered alerts; the sector columns cover all 27; movers covers the 24 that were on its lists.
+
+## 7. A composite rank, and whether combining the factors ordered the morning
+
+Each factor normalised 0–1 over these alerts (inverted for rank and risk) and averaged with the weights the repo's own study produced — sector persistence is the strongest separator (`m16_conviction.py` docstring: d=1.43), conviction next (d=0.63 / 0.57), freshness weakest (d=0.28): sector score 0.30, sector rank 0.15, sector slope 0.10, conviction 0.20, combo 0.10, OI 0.05, flow 0.05, freshness 0.05. It is a **description of this morning, not a live rule** — the weights come from other sessions.
+
+**Spearman of the composite against the trail result: +0.63** — against conviction alone +0.60 and sector score alone +0.52. Combining the factors did not beat conviction on its own today.
+
+| C-rank | Symbol | Side | Composite | Conv | Combo | Sec | Srank | Slope | OI | Flow | Fresh | Ema9Trail | W/L |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | **ETERNAL** | BUY | 0.91 | 0.713 | 0.56 | 90 | 3 | +12.2 | 58 | 86 | +0.01 | +1.65% | WIN |
+| 2 | **PIIND** | SELL | 0.79 | 0.693 | 0.48 | 87 | 2 | -0.4 | 28 | 45 | +0.01 | +0.68% | WIN |
+| 3 | **PIIND** | SELL | 0.76 | 0.593 | 0.48 | 87 | 2 | -0.4 | 28 | 45 | -0.19 | +0.88% | WIN |
+| 4 | **PGEL** | SELL | 0.72 | 0.617 | 0.41 | 82 | 4 | +8.3 | 5 | 67 | +0.07 | -0.08% | LOSS |
+| 5 | **PGEL** | SELL | 0.70 | 0.596 | 0.39 | 79 | 4 | +5.1 | 15 | 72 | +0.01 | -0.02% | FLAT |
+| 6 | **VBL** | SELL | 0.69 | 0.669 | 0.42 | 72 | 5 | +6.8 | 7 | 61 | +0.07 | +0.14% | WIN |
+| 7 | **BLUESTARCO** | SELL | 0.68 | 0.634 | 0.39 | 73 | 5 | +7.2 | 1 | 80 | +0.02 | -0.02% | FLAT |
+| 8 | **BLUESTARCO** | SELL | 0.67 | 0.621 | 0.40 | 73 | 5 | +6.4 | 1 | 74 | +0.04 | -0.05% | FLAT |
+| 9 | **DIXON** | SELL | 0.63 | 0.492 | 0.38 | 82 | 4 | +8.3 | 2 | 29 | +0.01 | -0.01% | FLAT |
+| 10 | **BDL** | BUY | 0.62 | 0.230 | 0.44 | 87 | 3 | +25.7 | 0 | 100 | +0.61 | -0.75% | LOSS |
+| 11 | **BANKINDIA** | BUY | 0.62 | 0.412 | 0.45 | 85 | 4 | -5.7 | 8 | 82 | +0.19 | +0.34% | WIN |
+| 12 | **PHOENIXLTD** | SELL | 0.61 | 0.261 | 0.43 | 94 | 1 | +1.5 | 0 | 68 | +0.33 | -0.27% | LOSS |
+| 13 | **AMBER** | SELL | 0.59 | 0.501 | 0.37 | 70 | 7 | +3.8 | 17 | 83 | +0.25 | -0.04% | FLAT |
+| 14 | **EICHERMOT** | SELL | 0.58 | 0.467 | 0.32 | 72 | 6 | +9.3 | 3 | 74 | +0.10 | -0.34% | LOSS |
+| 15 | **FORCEMOT** | SELL | 0.56 | 0.594 | 0.33 | 62 | 7 | +8.4 | 3 | 24 | +0.08 | +0.91% | WIN |
+| 16 | **AMBER** | SELL | 0.56 | 0.359 | 0.38 | 73 | 5 | +7.2 | 18 | 83 | +0.40 | -0.19% | LOSS |
+| 17 | **HEROMOTOCO** | SELL | 0.56 | 0.417 | 0.34 | 72 | 6 | +9.3 | 2 | 68 | +0.12 | +0.42% | WIN |
+| 18 | **M&M** | SELL | 0.54 | 0.464 | 0.33 | 71 | 8 | +2.9 | 2 | 66 | +0.05 | -0.34% | LOSS |
+| 19 | **ADANIGREEN** | SELL | 0.50 | 0.511 | 0.33 | 54 | 12 | +6.4 | 10 | 92 | +0.03 | -0.31% | LOSS |
+| 20 | **M&M** | SELL | 0.49 | 0.453 | 0.32 | 66 | 8 | -6.7 | 2 | 68 | +0.09 | -0.38% | LOSS |
+| 21 | **ADANIGREEN** | SELL | 0.48 | 0.460 | 0.32 | 54 | 10 | +8.1 | 10 | 76 | +0.06 | -0.34% | LOSS |
+| 22 | **NATIONALUM** | SELL | 0.46 | 0.513 | 0.29 | 55 | 10 | +7.0 | 5 | 14 | +0.02 | -0.21% | LOSS |
+| 23 | **BANDHANBNK** | BUY | 0.42 | 0.454 | 0.32 | 46 | 8 | +5.0 | 0 | 14 | +0.05 | -0.91% | LOSS |
+| 24 | **MAHABANK** | BUY | 0.25 | 0.408 | 0.31 | 18 | 16 | -6.9 | 38 | 53 | +0.11 | -0.86% | LOSS |
+| 25 | **APLAPOLLO** | BUY | 0.17 | 0.242 | 0.29 | 17 | 17 | +14.3 | 1 | 83 | +0.53 | -0.39% | LOSS |
+| 26 | **MAHABANK** | BUY | 0.17 | 0.259 | 0.34 | 14 | 16 | -11.7 | 43 | 89 | +0.36 | -1.11% | LOSS |
+| 27 | **MANAPPURAM** | SELL | 0.17 | 0.328 | 0.23 | 26 | 20 | -9.3 | 4 | 91 | +0.24 | -0.00% | FLAT |
+
+Top third by composite: **+0.352%** mean, 4 WIN / 1 LOSS. Bottom third: **-0.502%** mean, 0 WIN / 8 LOSS. Riding all 27 to the bell instead: +0.160%.
+
+## 8. One line per name — the first message for each
 
 A name that got an `RB` tap and then a `CC` confirmation was one trade, not two. This is the first message per symbol/side/candle, so it reads as the number of distinct trades the alerts actually opened. `first msg` is what that first message was.
 
@@ -150,7 +245,7 @@ A name that got an `RB` tap and then a `CC` confirmation was one trade, not two.
 | 19 | **MAHABANK** | BUY | RB† | 10:25 | 104.50 | 104.03 | 10:40 | 10:40 | 3 | -0.86% | +1.92% | -1.15% | +1.44% | 0.408 | LOSS |
 | 20 | **BANDHANBNK** | BUY | RB† | 09:50 | 162.44 | 160.76 | 10:30 | 10:20 | 6 | -0.91% | +0.19% | -1.80% | -1.35% | 0.454 | LOSS |
 
-## 6. What these scores said
+## 9. What these scores said
 
 With 27 rows this is a description of the morning, not a backtest. Rank correlation with the trail result: conviction **+0.60**, best-combo **+0.51**, OI **+0.27**, volume **-0.27**, flow **-0.17**, structure **+0.06**, sector score **+0.52**, sector slope **+0.11**, own score **+0.07**, BOS extension **-0.43**. Treat every one of them as noise below ±0.4 at this sample size.
 
@@ -189,7 +284,7 @@ With 27 rows this is a description of the morning, not a backtest. Rank correlat
 | 0.60-1.20% | 7 | -0.19% | -0.20% | 29% | +0.97% |
 | >1.20% | 2 | +0.45% | +0.45% | 50% | +1.62% |
 
-## 7. The list in the order the desk saw it
+## 10. The list in the order the desk saw it
 
 | sent | symbol | side | entry time | entry | SL | SL hit | exit time | trail | best | worst | last | read |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -221,7 +316,7 @@ With 27 rows this is a description of the morning, not a backtest. Rank correlat
 | 12:02:05 | **ADANIGREEN** | SELL | 12:00 | 1,182.70 | 1,186.10 | 12:30 | 12:30 | -0.34% | -0.04% | -0.41% | +0.10% | chopped |
 | 12:05:38 | **ADANIGREEN** | SELL | 12:00 | 1,183.00 | 1,186.10 | 12:30 | 12:30 | -0.31% | -0.02% | -0.39% | +0.13% | chopped |
 
-## 8. Limits
+## 11. Limits
 
 - **27 messages**, of which 17 are classed as entries (final confirmation, close-only or direct BOS); the rest are `RUNNING_BREAK` provisional taps and `CLOSE_FAILED` risk updates ("CANDLE CLOSE - BOS FAILED, not an entry") and provisional `RUNNING_BREAK` taps that were later confirmed or superseded. A name can legitimately appear twice (RB then CC) and both are shown, because both were sent.
 - One `CLOSE_CONFIRMED` for DIXON was **duplicate-suppressed** (the RUNNING_BREAK for the same candle had already gone out) and so is not in this list — it is the 28th outbox item.

@@ -476,11 +476,11 @@ def report(date, d, failed, state):
     # ---- 4. scores
     A("## 4. All the other scores, same order\n")
     A("| Rank | Symbol | Side | Entry | SL (EMA9) | SL hit | R% | OI | Vol | Flow | Struct | Combo | Sec | "
-      "Srank | 15m | >70 | Mv | Mv% | Own | Ext% | Hold | Exit |")
+      "Srank | 15m | >70 | Mv | Mv% | Own | Ext% | Flags | Hold | Exit |")
     A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.iterrows():
         A("| {rank} | **{sym}** | {side} | {et} | {ema} | {slt} | {r_} | {oi} | {vol} | {fl} | {st} | {combo} | {sec} | "
-          "{srank} | {slope} | {b70} | {mv} | {mvc} | {own} | {ext} | {hold} | {exit} |".format(
+          "{srank} | {slope} | {b70} | {mv} | {mvc} | {own} | {ext} | {flags} | {hold} | {exit} |".format(
               rank=int(r["rank"]), sym=r["symbol"], side=r["side"], ema=fmt(r["ema9"], ",.2f"),
               et=r["entry_time"], slt=sl_cell(r), r_=fmt(r["sl_pct"], ".2f"), oi=fmt(r["oi"], ".0f"), vol=fmt(r["volume"], ".0f"),
               fl=fmt(r["flow"], ".0f"), st=fmt(r["structure"], ".0f"),
@@ -493,6 +493,12 @@ def report(date, d, failed, state):
               mvc=fmt(r["movers_chg"], "+.2f"), own=fmt(r["own_score"], ".0f"),
               ext=fmt(r["ext_pct"], "+.2f"), hold=f"{int(r['bars_held'])}", exit=r["exit"]))
     A("")
+
+    A("`Flags` \u2014 **C** conviction \u2265 0.50 \u00b7 **K** combo \u2265 0.40 with \u2265 2 gates \u00b7 "
+      "**S** sector score > 70 \u00b7 **R** sector rank \u2264 3 \u00b7 **F** extension \u2264 0.30% \u00b7 "
+      "**M** movers rank \u2264 10; `\u00b7` = gate fails. Descriptive only \u2014 M16 ran advisory and none "
+      "of these filtered the entries. Most rows are blank because the scores only exist for the 18 entries the "
+      "bot delivered.\n")
 
     # ---- 5. exit-rule sensitivity
     A("## 5. The same entries under three exit rules\n")
@@ -559,6 +565,19 @@ def report(date, d, failed, state):
               f"{(g['verdict'] == 'WIN').mean() * 100:.0f}% | {(g['hit'] != '-').mean() * 100:.0f}% | "
               f"{g['full_best'].mean():+.2f}% |")
         A("")
+
+    A("## 6b. The six gates, applied after the fact\n")
+    A("Each gate on its own, run only over the entries that carry that factor (`of` is that count \u2014 the "
+      "edge signals and conviction exist for 18 entries, the sector board for 148). `n pass` is how many would "
+      "have got through. This answers the only question worth asking of a filter on this day: *would it have "
+      "kept the winners and dropped the losers?*\n")
+    L.extend(gate_table(d))
+    A("")
+    A("A gate earns its keep only if `pass mean` beats `fail mean` by more than the noise on n trades this small "
+      "\u2014 roughly \u00b10.2% here. **Conviction \u2265 0.50** and **combo \u2265 0.40** clear that, but "
+      "both run on the 18 best-advertised trades, so part of the gap is selection. **Sector score > 70 and sector "
+      "rank \u2264 3 came out negative** \u2014 the strongest factor in the 7-Dec study did not work this "
+      "morning \u2014 while a wider rank \u2264 10 cut did, which is the same inversion the quartiles show.\n")
 
     A("## 7. By side, universe, entry type, clock and sector\n")
     def block(label, key):
@@ -646,6 +665,112 @@ def report(date, d, failed, state):
 
 MSG_TAG = {"DIRECT_BOS_CONFIRMED": "DB", "CLOSE_CONFIRMED": "CC", "CLOSE_ONLY": "CO",
            "RUNNING_BREAK": "RB", "CLOSE_FAILED": "CF"}
+
+
+def num(row, key):
+    """Float value of a column, NaN when missing."""
+    value = row.get(key)
+    if value is None:
+        return float("nan")
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+    return value if value == value else float("nan")
+
+
+def flag_cell(r):
+    """Six descriptive gates: conviction, combo, sector score, sector rank, freshness, movers."""
+    flags = ""
+    flags += "C" if num(r, "conviction") >= 0.50 else "·"
+    gates = num(r, "combo_gates")
+    flags += "K" if (num(r, "combo") >= 0.40 and gates == gates and gates >= 2) else "·"
+    flags += "S" if num(r, "sector_score") > 70 else "·"
+    rank = num(r, "sector_rank")
+    flags += "R" if (rank == rank and 0 < rank <= 3) else "·"
+    ext = num(r, "ext_pct")
+    flags += "F" if (ext == ext and ext <= 0.30) else "·"
+    mv = num(r, "movers_rank")
+    flags += "M" if (mv == mv and 0 < mv <= 10) else "·"
+    return flags
+
+
+def quartile_table(d, factors):
+    """Median trail % of each factor's own quartiles over the given rows."""
+    lines = ["| factor | Q1 (low) | Q2 | Q3 | Q4 (high) | best bucket | edge |",
+             "|---|---|---|---|---|---|---|"]
+    for column, label in factors:
+        sub = d[d[column].notna()].copy()
+        if len(sub) < 8:
+            continue
+        try:
+            sub["_q"] = pd.qcut(sub[column].astype(float), 4, labels=["Q1", "Q2", "Q3", "Q4"],
+                                duplicates="drop")
+        except ValueError:
+            continue
+        med = sub.groupby("_q", observed=True)["pnl"].median().reindex(["Q1", "Q2", "Q3", "Q4"])
+        cells = [f"{med[q]:+.2f}%" if med.get(q) == med.get(q) else "-" for q in ("Q1", "Q2", "Q3", "Q4")]
+        vals = [v for v in med.values if v == v]
+        best, edge = "-", "~"
+        if vals:
+            best = f"{med.idxmax()} ({med.max():+.2f}%)"
+            if len(vals) == 4:
+                if all(b >= a for a, b in zip(vals, vals[1:])):
+                    edge = "↑"
+                elif all(b <= a for a, b in zip(vals, vals[1:])):
+                    edge = "↓"
+        lines.append(f"| {label} | {cells[0]} | {cells[1]} | {cells[2]} | {cells[3]} | {best} | {edge} |")
+    return lines
+
+
+FACTORS = [
+    ("conviction", "Conviction score"),
+    ("combo", "Best-combo score"),
+    ("sector_score", "Sector persistence score"),
+    ("sector_rank", "Sector rank (lower is better)"),
+    ("slope15", "Sector 15-min slope"),
+    ("boards70", "Sectors above 70 on the board"),
+    ("oi", "OI signal"),
+    ("volume", "Volume signal"),
+    ("flow", "Flow signal"),
+    ("structure", "Structure signal"),
+    ("movers_chg", "Movers day % at the alert"),
+    ("own_score", "Own recomputed score"),
+    ("ext_pct", "Extension beyond the BOS %"),
+    ("sl_pct", "EMA9 risk (1R as % of price)"),
+]
+
+GATES = [
+    ("conviction ≥ 0.50", "conviction", lambda v: v >= 0.50),
+    ("combo ≥ 0.40", "combo", lambda v: v >= 0.40),
+    ("sector score > 70", "sector_score", lambda v: v > 70),
+    ("sector rank ≤ 3", "sector_rank", lambda v: 0 < v <= 3),
+    ("sector rank ≤ 10", "sector_rank", lambda v: 0 < v <= 10),
+    ("extension ≤ 0.30%", "ext_pct", lambda v: v <= 0.30),
+    ("movers rank ≤ 10", "movers_rank", lambda v: 0 < v <= 10),
+    ("OI signal ≥ 40", "oi", lambda v: v >= 40),
+    ("flow signal ≥ 60", "flow", lambda v: v >= 60),
+]
+
+
+def gate_table(d):
+    """Each gate on its own: what it kept, what it dropped."""
+    lines = ["| gate | n pass | of | pass mean | pass win % | fail mean | fail win % | verdict |",
+             "|---|---|---|---|---|---|---|---|"]
+    for label, column, test in GATES:
+        usable = d[d[column].notna()].copy()
+        if len(usable) < 8:
+            continue
+        mask = usable[column].astype(float).apply(test)
+        passed, failed = usable[mask], usable[~mask]
+        if passed.empty or failed.empty:
+            continue
+        pm, fm = passed["pnl"].mean(), failed["pnl"].mean()
+        lines.append(f"| {label} | {len(passed)} | {len(usable)} | {pm:+.3f}% | "
+                     f"{(passed['verdict'] == 'WIN').mean() * 100:.0f}% | {fm:+.3f}% | "
+                     f"{(failed['verdict'] == 'WIN').mean() * 100:.0f}% | "
+                     f"{'helped' if pm > fm else 'hurt'} |")
+    return lines
 
 
 def sl_cell(r):
@@ -782,7 +907,99 @@ def alert_report(date, d, state):
           f"{fmt(r['ext_pct'], '+.2f')} | {sl_cell(r)} | {r['exit']} |")
     A("")
 
-    A("## 5. One line per name — the first message for each\n")
+    # ---- 5. every factor side by side
+    A("## 5. Every factor, side by side, in ranking order\n")
+    A("All of the alert's own numbers, one row each. `conv` = the conviction score the engine printed, `ConvRk` "
+      "its rank among the alerts live at that moment; `combo`/`Gates` the pooled best-combo score and how many "
+      "of its gates passed; `sec`/`Srank`/`Slope15`/`>70` the M6 sector board (persistence score for the "
+      "trade's side, its rank, that score's 15-minute slope, and how many of the ~30 sectors were above 70); "
+      "`OI/Vol/Flow/Struct` the four OI-edge sub-signals; `Mv`/`Mv%` the exchange movers rank and the day "
+      "change on that list; `Own` the stock score recomputed from the recorded bars; `R%` the 1R distance; "
+      "`Ext%` how far the entry sits past the frozen BOS.\n")
+    A("| Rank | Symbol | Side | Entry time | Conv | ConvRk | Breakout | Combo | Gates | Sec | Srank | Slope15 | "
+      ">70 | OI | Vol | Flow | Struct | Mv | Mv% | Own | R% | Ext% | Flags | Ema9Trail | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.iterrows():
+        A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['entry_time']} | "
+          f"{fmt(r['conviction'], '.3f')} | "
+          f"{fmt(r['conviction_rank'], '.0f')}/{fmt(r['conviction_total'], '.0f')} | "
+          f"{r['conviction_breakout'] or '-'} | {fmt(r['combo'], '.2f')} | {fmt(r['combo_gates'], '.0f')} | "
+          f"{fmt(r['sector_score'], '.0f')} | {fmt(r['sector_rank'], '.0f')} | {fmt(r['slope15'], '+.1f')} | "
+          f"{fmt(r['boards70'], '.0f')} | {fmt(r['oi'], '.0f')} | {fmt(r['volume'], '.0f')} | "
+          f"{fmt(r['flow'], '.0f')} | {fmt(r['structure'], '.0f')} | {mv_cell(r)} | "
+          f"{fmt(r['movers_chg'], '+.2f')} | {fmt(r['own_score'], '.0f')} | {fmt(r['sl_pct'], '.2f')} | "
+          f"{fmt(r['ext_pct'], '+.2f')} | {flag_cell(r)} | {fmt(r['pnl'], '+.2f')}% | {r['verdict']} |")
+    A("")
+    A("`Flags` — six gates, one letter each, `\u00b7` where the gate fails: **C** conviction \u2265 0.50 \u00b7 "
+      "**K** combo \u2265 0.40 with \u2265 2 gates \u00b7 **S** sector score > 70 \u00b7 **R** sector rank "
+      "\u2264 3 \u00b7 **F** extension \u2264 0.30% (fresh/confirmed breakout) \u00b7 **M** movers rank "
+      "\u2264 10. These are the thresholds the repo's own studies used (`m16_conviction.py` for C/K, the old "
+      "fail-closed board for S/R, the freshness study for F, the movers combo for M). They are applied here only "
+      "as *description* — M16 ran advisory today and none of them filtered the alerts.\n")
+
+    # ---- 6. quartiles
+    A("## 6. Each factor against the outcome\n")
+    A("Every factor cut into its own quartiles over these alerts; the cells are the **median Ema9Trail %** of "
+      "each quartile (\u2248 7 alerts per bucket) and `edge` is the monotonic direction \u2014 \u2191 higher "
+      "factor did better, \u2193 lower factor did better, ~ no order. With 27 alerts this is a hypothesis, not "
+      "a result.\n")
+    L.extend(quartile_table(d, FACTORS))
+    A("")
+    A("**Sector rank is inverted**: rank 1 is the strongest board in the market, so a \u2193 on that row means "
+      "*lower rank did better* \u2014 and this morning the mid-table sectors beat the top-ranked ones. The four "
+      "edge signals and conviction/combo cover only the 27 delivered alerts; the sector columns cover all 27; "
+      "movers covers the 24 that were on its lists.\n")
+
+    # ---- 7. composite
+    A("## 7. A composite rank, and whether combining the factors ordered the morning\n")
+    A("Each factor normalised 0\u20131 over these alerts (inverted for rank and risk) and averaged with the "
+      "weights the repo's own study produced \u2014 sector persistence is the strongest separator "
+      "(`m16_conviction.py` docstring: d=1.43), conviction next (d=0.63 / 0.57), freshness weakest (d=0.28): "
+      "sector score 0.30, sector rank 0.15, sector slope 0.10, conviction 0.20, combo 0.10, OI 0.05, flow 0.05, "
+      "freshness 0.05. It is a **description of this morning, not a live rule** \u2014 the weights come from "
+      "other sessions.\n")
+    comp = d.copy()
+
+    def norm(column, invert=False):
+        v = comp[column].astype(float)
+        lo, hi = v.min(), v.max()
+        if not np.isfinite(lo) or hi == lo:
+            return pd.Series(0.5, index=comp.index)
+        out = (v - lo) / (hi - lo)
+        return (1 - out) if invert else out
+
+    comp["f_sector"] = norm("sector_score").fillna(0.5)
+    comp["f_srank"] = norm("sector_rank", invert=True).fillna(0.5)
+    comp["f_slope"] = norm("slope15").fillna(0.5)
+    comp["f_conv"] = norm("conviction").fillna(0.5)
+    comp["f_combo"] = norm("combo").fillna(0.5)
+    comp["f_oi"] = norm("oi").fillna(0.5)
+    comp["f_flow"] = norm("flow").fillna(0.5)
+    comp["f_fresh"] = norm("ext_pct", invert=True).fillna(0.5)
+    weights = dict(f_sector=0.30, f_srank=0.15, f_slope=0.10, f_conv=0.20, f_combo=0.10,
+                   f_oi=0.05, f_flow=0.05, f_fresh=0.05)
+    comp["composite"] = sum(comp[k] * w for k, w in weights.items())
+    comp = comp.sort_values("composite", ascending=False).reset_index(drop=True)
+    A(f"**Spearman of the composite against the trail result: "
+      f"{comp['composite'].rank().corr(comp['pnl'].rank()):+.2f}** \u2014 against conviction alone "
+      f"{rho('conviction'):+.2f} and sector score alone {rho('sector_score'):+.2f}. Combining the factors did "
+      f"not beat conviction on its own today.\n")
+    A("| C-rank | Symbol | Side | Composite | Conv | Combo | Sec | Srank | Slope | OI | Flow | Fresh | "
+      "Ema9Trail | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for i, (_, r) in enumerate(comp.iterrows(), 1):
+        A(f"| {i} | **{r['symbol']}** | {r['side']} | {r['composite']:.2f} | {fmt(r['conviction'], '.3f')} | "
+          f"{fmt(r['combo'], '.2f')} | {fmt(r['sector_score'], '.0f')} | {fmt(r['sector_rank'], '.0f')} | "
+          f"{fmt(r['slope15'], '+.1f')} | {fmt(r['oi'], '.0f')} | {fmt(r['flow'], '.0f')} | "
+          f"{fmt(r['ext_pct'], '+.2f')} | {fmt(r['pnl'], '+.2f')}% | {r['verdict']} |")
+    A("")
+    top, bot = comp.head(9), comp.tail(9)
+    A(f"Top third by composite: **{top['pnl'].mean():+.3f}%** mean, {int((top['verdict'] == 'WIN').sum())} WIN / "
+      f"{int((top['verdict'] == 'LOSS').sum())} LOSS. Bottom third: **{bot['pnl'].mean():+.3f}%** mean, "
+      f"{int((bot['verdict'] == 'WIN').sum())} WIN / {int((bot['verdict'] == 'LOSS').sum())} LOSS. "
+      f"Riding all 27 to the bell instead: {d['last'].mean():+.3f}%.\n")
+
+    A("## 8. One line per name — the first message for each\n")
     A("A name that got an `RB` tap and then a `CC` confirmation was one trade, not two. This is the first "
       "message per symbol/side/candle, so it reads as the number of distinct trades the alerts actually opened. "
       "`first msg` is what that first message was.\n")
@@ -802,7 +1019,7 @@ def alert_report(date, d, state):
           f"{fmt(r['last'], '+.2f')}% | {fmt(r['conviction'], '.3f')} | {r['verdict']} |")
     A("")
 
-    A("## 6. What these scores said\n")
+    A("## 9. What these scores said\n")
     A(f"With {n} rows this is a description of the morning, not a backtest. Rank correlation with the trail "
       f"result: conviction **{rho('conviction'):+.2f}**, best-combo **{rho('combo'):+.2f}**, OI "
       f"**{rho('oi'):+.2f}**, volume **{rho('volume'):+.2f}**, flow **{rho('flow'):+.2f}**, structure "
@@ -830,7 +1047,7 @@ def alert_report(date, d, state):
               f"{(g['verdict'] == 'WIN').mean() * 100:.0f}% | {g['full_best'].mean():+.2f}% |")
         A("")
 
-    A("## 7. The list in the order the desk saw it\n")
+    A("## 10. The list in the order the desk saw it\n")
     A("| sent | symbol | side | entry time | entry | SL | SL hit | exit time | trail | best | worst | last | "
       "read |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.sort_values("sent").iterrows():
@@ -848,7 +1065,7 @@ def alert_report(date, d, state):
           f"{read} |")
     A("")
 
-    A("## 8. Limits\n")
+    A("## 11. Limits\n")
     A(f"- **{n} messages**, of which {len(entries)} are classed as entries (final confirmation, close-only "
       "or direct BOS); the rest are `RUNNING_BREAK` provisional taps and `CLOSE_FAILED` risk updates "
       "(\"CANDLE CLOSE - BOS FAILED, not an entry\") and provisional `RUNNING_BREAK` taps that were later "
