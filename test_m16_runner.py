@@ -1759,7 +1759,8 @@ class RunnerTests(unittest.TestCase):
             send.assert_not_called()
         self.assertEqual(st['outbox']['E1']['status'], 'expired_unsent')
 
-    def test_expired_close_still_reaches_the_delayed_path(self):
+    def test_expired_close_does_not_reach_the_delayed_path(self):
+        # All delayed alerts are blocked permanently.
         st = M.fresh_state(DAY)
         st['sector_gate_required'] = True
         event = self.event(price=111.4)
@@ -1770,8 +1771,8 @@ class RunnerTests(unittest.TestCase):
         with patch.object(R.m16_sector, 'decision', return_value={
                 'status': 'pass', 'sector': 'BANK', 'score': 90., 'close': at('09:55').isoformat()}):
             R.queue_late_entries(st, 'AXISBANK', rows, at('10:05'))
-        self.assertEqual(st['outbox']['E1']['status'], 'pending')
-        self.assertIn('late', st['outbox']['E1']['event'])
+        self.assertEqual(st['outbox']['E1']['status'], 'expired_unsent')
+        self.assertNotIn('late', st['outbox']['E1']['event'])
 
     def test_sent_close_is_never_requeued_by_the_delayed_path(self):
         st = M.fresh_state(DAY)
@@ -2211,9 +2212,9 @@ class MoversSendGateTests(unittest.TestCase):
         self.assertEqual(item['deliveries'][R.target_id('mirror-secret', 'mirror-chat')],
                          'expired_unsent')
 
-    def test_the_delayed_path_rechecks_the_list_instead_of_replaying_the_old_verdict(self):
-        # IRFC/DLF/CROMPTON/NBCC/JSWENERGY were explicit gate blocks on
-        # 2026-12-01 that the delayed path re-queued and sent anyway.
+    def test_the_delayed_path_is_blocked_permanently(self):
+        # All delayed alerts are blocked — no re-queue regardless of
+        # movers list status at requeue time.
         st, _ = armed()
         st['sector_gate_required'] = False
         event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
@@ -2231,12 +2232,11 @@ class MoversSendGateTests(unittest.TestCase):
                 patch.object(R.m16_sector, 'decision', return_value=dict(
                     status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
             R.queue_late_entries(st, 'AXISBANK', rows, at('10:00'))
-        self.assertNotIn('E1', st['outbox'])          # no second chance for a blocked entry
-        self.assertEqual(event['movers_gate_at_send']['action'], 'block')
+        self.assertNotIn('E1', st['outbox'])          # no delayed re-queue at all
 
-    def test_a_delayed_requeue_refreshes_observed_so_it_is_not_born_expired(self):
-        # INOXWIND/TEJASNET were re-queued with the original observed timestamp
-        # and expired unsent at ages of ~625s and ~408s.
+    def test_a_delayed_requeue_is_blocked_so_it_stays_expired(self):
+        # All delayed alerts are blocked permanently. An event that was
+        # born expired must stay expired — never re-queued as a delayed alert.
         st, _ = armed()
         st['sector_gate_required'] = False
         event = dict(id='E1', symbol='AXISBANK', side='BUY', kind='CLOSE_CONFIRMED',
@@ -2252,12 +2252,8 @@ class MoversSendGateTests(unittest.TestCase):
                     status='pass', sector='BANK', score=90., close=at('09:55').isoformat())):
             R.queue_late_entries(st, 'AXISBANK', rows, at('10:00'))
         item = st['outbox']['E1']
-        self.assertEqual(item['status'], 'pending')
-        self.assertEqual(item['event']['observed'], at('10:00').isoformat())
-        self.assertTrue(R.event_fresh(item['event'], at('10:00:10')))
-        # The old behaviour (keeping 09:52) would have been 480s old here.
-        stale = dict(item['event'], observed=at('09:52').isoformat())
-        self.assertFalse(R.event_fresh(stale, at('10:00:10')))
+        self.assertEqual(item['status'], 'expired_unsent')
+        self.assertEqual(item['event']['observed'], at('09:52').isoformat())
 
     def test_advisory_mode_never_suppresses_at_send_time(self):
         # The live workflow runs advisory: a list miss must annotate, not drop.
@@ -3096,22 +3092,11 @@ class LateDiscoveryTests(unittest.TestCase):
         text = R.alert_text(event)
         self.assertNotIn('DELAYED', text)
 
-    def test_five_minute_late_bos_alert_is_delayed(self):
-        # Beyond the 120s freshness tolerance, the alert goes through the
-        # delayed path with the DELAYED label.
+    def test_five_minute_late_bos_alert_is_blocked(self):
+        # All delayed alerts are blocked permanently — beyond the 120s
+        # freshness tolerance, the alert is suppressed, never delivered.
         st = self.run_late(110.5, "10:00:00")
-        self.assertEqual(len(st['outbox']), 1)
-        event = next(iter(st['outbox'].values()))['event']
-        self.assertEqual(event['kind'], 'CLOSE_ONLY')
-        self.assertFalse(event['live'])
-        self.assertAlmostEqual(event['late']['delay_minutes'], 5.0)
-        self.assertAlmostEqual(event['late']['extension_pct'], 0.455, places=3)
-        self.assertAlmostEqual(event['price'], 110.5)
-        self.assertAlmostEqual(event['late']['original_price'], 110.5)
-        text = R.alert_text(event)
-        self.assertIn('DELAYED', text)
-        self.assertIn('5.0 min late', text)
-        self.assertIn('Entry level is the discovery price', text)
+        self.assertEqual(st['outbox'], {})
 
     def test_price_already_away_from_the_level_is_not_a_late_entry(self):
         for px in (112.0, 109.5):  # +1.8% (chased) and -0.45% (failed through BOS)
@@ -3133,15 +3118,12 @@ class LateDiscoveryTests(unittest.TestCase):
             for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
                 self.assertEqual(self.run_late(110.5, "10:00:00", gate=gate)['outbox'], {}, gate['status'])
 
-    def test_late_entry_is_delivered_in_advisory_mode(self):
+    def test_late_entry_is_blocked_in_advisory_mode(self):
+        # All delayed alerts are blocked permanently — advisory mode does
+        # not exempt the delayed path from the block.
         for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
             st = self.run_late(110.5, "10:00:00", gate=gate)
-            self.assertEqual(len(st['outbox']), 1, gate['status'])
-            item = next(iter(st['outbox'].values()))
-            self.assertEqual(item['status'], 'pending')
-            self.assertFalse(item['event']['live'])          # labelled, never "live"
-            self.assertTrue(item['event']['late'])
-            self.assertIn('DELAYED', R.alert_text(item['event']))
+            self.assertEqual(st['outbox'], {}, gate['status'])
 
     def test_disabled_late_alerts_and_replay_never_queue(self):
         st, key = armed()

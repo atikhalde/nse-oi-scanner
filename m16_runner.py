@@ -1441,24 +1441,25 @@ def non_fno_blocked(event):
 
 
 def late_entry_candidate(st, event, now, discovery_price):
-    """Price an alert at the discovery candle for a BOS found minutes late.
+    """Block all delayed ("found late") alerts permanently.
 
-    The freshness tolerance (Option B) uses the candle's arrival time to
-    decide timely vs delayed — see ``FRESH_TOLERANCE_SECONDS`` in m16_model.
-    Once an alert reaches this delayed path, the lateness is measured from
-    the candle's actual close (``bar_time + 5 min``), which is the real
-    staleness of the signal. A delayed alert is allowed only when all of
-    the following hold, and it is always labelled as delayed:
-      * close-confirmed kind (never provisional RUNNING_BREAK, never CLOSE_FAILED)
-      * 30s < delay <= M16_LATE_WINDOW_MIN (default 15 min)
-      * still before the 12:30 confirmation cutoff
-      * price on the trade side of the BOS and at most
-        M16_LATE_MAX_EXTENSION_PCT (default 0.75 %) away from it
-      * the stock is on the current top-gainer/top-loser list for its side
-      * in gate mode only: the sector board validates the sector at that moment
+    The freshness tolerance (Option B) in m16_model handles the timely path:
+    candles arriving within FRESH_TOLERANCE_SECONDS (120s) of bar_time + 5 min
+    are emitted as timely alerts with live=True.
+
+    Any alert that reaches this delayed path — 120s to 15 min late — is
+    blocked. No DELAYED label, no delayed re-queue. Only timely alerts are
+    delivered. The movers_blocked_at_emit block from PR #120 is a separate
+    permanent block at signal time.
     """
     if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
         return None
+    # All delayed ("found late") alerts are blocked permanently. If the BOS
+    # signal was not detected within the freshness tolerance (Option B, 120s)
+    # at candle close, the alert is suppressed — never re-queued as a
+    # delayed alert later. This covers every delayed path: queue_late_entries()
+    # and revive_board_expired() both funnel through this function.
+    return None
     if event.get("kind") not in {"CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}:
         return None
     if event.get("live") or event.get("late") or not event.get("bos") or not discovery_price:
