@@ -84,6 +84,38 @@ def entries(state):
     return rows
 
 
+ALERT_KINDS = {"DIRECT_BOS_CONFIRMED", "CLOSE_CONFIRMED", "CLOSE_ONLY", "RUNNING_BREAK",
+               "CLOSE_FAILED"}
+
+
+def alerts(state):
+    """One row per MESSAGE the bot actually delivered, earliest first.
+
+    `sent` only - a duplicate-suppressed close confirmation never left the
+    engine, so it is not an alert the desk saw. Each row keeps its own price and
+    timestamp (a provisional RUNNING_BREAK and its later CLOSE_CONFIRMED for the
+    same candle are two separate messages at two different prices) and the id of
+    its outbox item so the delivery hashes can be checked.
+    """
+    outbox = state.get("outbox") or {}
+    by_id = {e.get("id"): e for e in (state.get("events") or [])}
+    rows = []
+    for key, item in outbox.items():
+        if (item.get("status") or "") != "sent":
+            continue
+        event = dict(item.get("event") or by_id.get(key) or {})
+        if not event.get("symbol"):
+            continue
+        event["_kinds"] = event.get("kind")
+        event["_entry"] = event.get("kind") in ENTRY_KINDS
+        event["_group"] = [by_id.get(key) or event]
+        event["_alert_id"] = key
+        event["_deliveries"] = len(item.get("deliveries") or {})
+        rows.append(event)
+    rows.sort(key=lambda e: (e.get("observed") or "", e.get("bar") or ""))
+    return rows
+
+
 def bar_frame(state, symbol):
     """The symbol's recorded 5-minute bars, EMA9/EMA10 included."""
     bars = (state.get("audit_bars") or {}).get(symbol) or {}
@@ -179,6 +211,15 @@ def trade_row(state, event, frame, fno, scores=None):
         if row["beyond"]:
             break
 
+    # Timing: the message's own clock against the end of its candle.
+    sent_at = pd.Timestamp(event["observed"]) if event.get("observed") else pd.NaT
+    bar_end = bar + pd.Timedelta(minutes=5)
+    alert_row = dict(
+        sent=str(sent_at)[11:19] if pd.notna(sent_at) else "-",
+        delay_min=(round((sent_at - bar_end).total_seconds() / 60, 1) if pd.notna(sent_at) else np.nan),
+        live=bool(event.get("live")), late=bool(event.get("late")),
+        deliveries=event.get("_deliveries", 0), alert_id=event.get("_alert_id"))
+
     group = event.get("_group") or [event]
     scored = next((e for e in group if e.get("conviction_score") is not None), event)
     edged = next((e for e in group if e.get("edge_signals")), event)
@@ -232,7 +273,7 @@ def trade_row(state, event, frame, fno, scores=None):
         movers_of=movers.get("of"), movers_chg=movers.get("per_change"),
         ext_pct=ext, rally_eff=rally.get("efficiency"), rally_prog=rally.get("progress_pct"),
         rally_bars=rally.get("bars"), late_min=late.get("delay_minutes"),
-        signal=event.get("signal"), seed=str(event.get("seed"))[:16],
+        signal=event.get("signal"), seed=str(event.get("seed"))[:16], **alert_row,
         verdict=verdict, won=int(verdict == "WIN"))
 
 
@@ -252,6 +293,8 @@ def main(argv=None):
     ap.add_argument("activity")
     ap.add_argument("--csv", default=None, help="write the ranked CSV into this directory")
     ap.add_argument("--md", default=None, help="write the markdown report into this directory")
+    ap.add_argument("--alerts", action="store_true",
+                    help="rank only the messages the bot actually delivered (the outbox), not every event")
     ap.add_argument("--own", action="store_true",
                     help="recompute each stock's own score from the recorded bars (+10s)")
     args = ap.parse_args(argv)
@@ -264,7 +307,7 @@ def main(argv=None):
     scores = None
     if args.own:
         scores = E.directional_scores(E.cross_section(E.bar_frames(state)))
-    events = entries(state)
+    events = alerts(state) if args.alerts else entries(state)
     rows = []
     for event in events:
         frame = frames.get(event["symbol"])
@@ -274,19 +317,21 @@ def main(argv=None):
         row["is_entry"] = event["_entry"]
         rows.append(row)
     table = pd.DataFrame(rows)
-    entries_df = table[table["is_entry"]].copy()
+    entries_df = (table.copy() if args.alerts else table[table["is_entry"]].copy())
     entries_df = entries_df.sort_values("pnl", ascending=False).reset_index(drop=True)
     entries_df.insert(0, "rank", np.arange(1, len(entries_df) + 1))
 
     out = pathlib.Path(args.csv or ".")
     out.mkdir(parents=True, exist_ok=True)
-    csv_path = out / f"m16-{args.date}-ranked-trades.csv"
+    stem = "alerted-trades" if args.alerts else "trade-ranking"
+    csv_path = out / f"m16-{args.date}-{stem}.csv"
     entries_df.to_csv(csv_path, index=False, float_format="%.4f")
 
-    md = report(args.date, entries_df, table[~table["is_entry"]], state)
+    md = (alert_report(args.date, entries_df, state) if args.alerts
+          else report(args.date, entries_df, table[~table["is_entry"]], state))
     if args.md:
         pathlib.Path(args.md).mkdir(parents=True, exist_ok=True)
-        md_path = pathlib.Path(args.md) / f"m16-{args.date}-trade-ranking.md"
+        md_path = pathlib.Path(args.md) / f"m16-{args.date}-{stem}.md"
         md_path.write_text(md)
         print(f"wrote {md_path}")
     else:
@@ -553,6 +598,193 @@ def report(date, d, failed, state):
       "table by more than 0.1%.")
     A("- **No costs, no slippage, no sizing, no stops beyond the EMA9 trail.** This is a comparability table "
       "for the day's alerts, not a P&L claim, and it is not investment advice.")
+    A("")
+    return "\n".join(L)
+
+
+MSG_TAG = {"DIRECT_BOS_CONFIRMED": "DB", "CLOSE_CONFIRMED": "CC", "CLOSE_ONLY": "CO",
+           "RUNNING_BREAK": "RB", "CLOSE_FAILED": "CF"}
+
+
+def msg_tag(r):
+    """Two-letter message code; a dagger marks a risk update, not an entry."""
+    tag = MSG_TAG.get(r.get("kind"), str(r.get("kind"))[:2])
+    return tag if r.get("is_entry") else tag + "†"
+
+
+def mv_cell(r):
+    rank, total = r.get("movers_rank"), r.get("movers_of")
+    if rank is None or (isinstance(rank, float) and not np.isfinite(rank)) or not rank:
+        return "-"
+    return f"{int(rank)}/{int(total)}"
+
+
+def alert_report(date, d, state):
+    """The day's delivered alerts, their message clock, and what price did after."""
+    n = len(d)
+    wins = int((d["verdict"] == "WIN").sum())
+    losses = int((d["verdict"] == "LOSS").sum())
+    flats = n - wins - losses
+    entries = d[d["is_entry"]]
+
+    def rho(column):
+        sub = d[[column, "pnl"]].dropna()
+        if len(sub) < 6:
+            return float("nan")
+        return sub[column].rank().corr(sub["pnl"].rank())
+
+    L = []
+    A = L.append
+    A(f"# M16 — {date}: every alert the bot actually delivered\n")
+    A(f"Source: `activity_M16_{date}.txt`, section 10 (bot delivery) and section 13 (the complete saved "
+      f"state, whose `outbox` holds one item per message). Reproduce with "
+      f"`python analysis/m16_trade_rank.py {date} activity_M16_{date}.txt --alerts --own --md docs/`.\n")
+    A("This is the **small** list. Everything below is a message that left the engine and reached the outbox "
+      "as `sent`, with the price it carried at the moment it left. The 151-entry table in "
+      f"`m16-{date}-trade-ranking.md` is every event the engine *recorded*; this is the subset the desk could "
+      "actually have acted on.\n")
+
+    A("## 1. The day in one paragraph\n")
+    A(f"**{n} alerts delivered** between {d['sent'].min()} and {d['sent'].max()} — "
+      f"{int((d['side']=='SELL').sum())} SELL, {int((d['side']=='BUY').sum())} BUY, across "
+      f"{d['symbol'].nunique()} names ({int(d['symbol'].duplicated().sum())} follow-up messages on names "
+      f"already alerted). Of those, **{len(entries)} were entry alerts** and {n - len(entries)} were "
+      f"provisional taps or risk updates. On the "
+      f"EMA9 trail: **{wins} WIN / {losses} LOSS / {flats} FLAT** ({wins / n * 100:.0f}% win), mean "
+      f"**{d['pnl'].mean():+.3f}%**, median **{d['pnl'].median():+.3f}%**. The average alert was good for "
+      f"**{d['full_best'].mean():+.2f}%** at its best point and **{d['full_worst'].mean():+.2f}%** at its "
+      f"worst. Collapse the follow-ups and the day is **{d.groupby(['symbol', 'side']).ngroups} distinct "
+      f"trades**. Every one of these messages carried a conviction score and the four edge sub-signals — the "
+      f"only rows in the day that did — so §6 is the one honest place to read whether those scores sorted the "
+      f"morning.\n")
+
+    A("## 2. Message clock\n")
+    A("`sent` is when the message left the engine; `delay` is against the end of its 5-minute candle "
+      "(negative = caught intrabar, positive = after the candle closed). `live` = the alert itself was flagged "
+      "live, `late` = it was a DELAYED re-entry priced at discovery. `hashes` = delivery identifiers in the "
+      "outbox, never credentials.\n")
+    A("| # | sent | delay | bar | symbol | side | kind | entry | entry type | live | late | hashes |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for i, (_, r) in enumerate(d.sort_values("sent").iterrows(), 1):
+        entry_type = "yes" if r["is_entry"] else "risk update (not an entry)"
+        A(f"| {i} | {r['sent']} | {fmt(r['delay_min'], '+.1f')}m | {r['bar']} | **{r['symbol']}** | {r['side']} | "
+          f"{r['kind']} | {r['entry']:,.2f} | {entry_type} | {'live' if r['live'] else '-'} | "
+          f"{'DELAYED' if r['late'] else '-'} | {int(r['deliveries'])} |")
+    A("")
+
+    A("## 3. Ranked by the EMA9 trail\n")
+    A("Same rule as the full table: stop = the entry candle's EMA9, exit on the first completed candle closing "
+      "beyond that candle's own EMA9, otherwise square off at the last recorded close. `Full-day Best` is the "
+      "wick excursion in the trade's direction from the entry candle to 15:25. `Hit` is +1R "
+      "(1R = |entry − entry-candle EMA9|), ticked when it paid before the trail exit.\n")
+    A("| Rank | Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Entry | Symbol | Side | Sector | Best | "
+      "Worst | Last | W/L | msg |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.iterrows():
+        hit = f"{int(round(float(r['risk_pts'])))}p" if r["hit"] != "-" else "-"
+        when = (f"{r['hit']} {'✓' if r['hit_before_sl'] == 'yes' else '✗'}") if r["hit"] != "-" else "-"
+        A(f"| {int(r['rank'])} | {fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {hit} | {when} | "
+          f"{fmt(r['conviction'], '.3f')} | {r['entry']:,.2f} | **{r['symbol']}** | {r['side']} | {r['sector']} | "
+          f"{fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | "
+          f"{r['verdict']} | {msg_tag(r)} |")
+    A("")
+    A("`msg`: **DB** direct-BOS close · **CC** close confirmed · **CO** close only · **RB** provisional running "
+      "break (intrabar tap) · **†** the message was a risk update, not an entry — shown for completeness because "
+      "it was still sent. A `RB` and its later `CC` are the same candle twice: both were sent, both are shown, "
+      "and the trail is run from each message's own price. `R%` is the 1R distance, `sp` in the `Hit` column.")
+    A("")
+
+    A("## 4. Every score these alerts carried\n")
+    A("| Rank | Symbol | Side | sent | Conv | Rank/total | Breakout | Combo | OI | Vol | Flow | Struct | "
+      "Sec | Srank | 15m | >70 | Mv | Mv% | Own | R% | Ext% | Exit |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.iterrows():
+        A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['sent']} | {fmt(r['conviction'], '.3f')} | "
+          f"{fmt(r['conviction_rank'], '.0f')}/{fmt(r['conviction_total'], '.0f')} | "
+          f"{r['conviction_breakout'] or '-'} | {fmt(r['combo'], '.2f')} | {fmt(r['oi'], '.0f')} | "
+          f"{fmt(r['volume'], '.0f')} | {fmt(r['flow'], '.0f')} | {fmt(r['structure'], '.0f')} | "
+          f"{fmt(r['sector_score'], '.0f')} | {fmt(r['sector_rank'], '.0f')} | {fmt(r['slope15'], '+.1f')} | "
+          f"{fmt(r['boards70'], '.0f')} | "
+          f"{mv_cell(r)} | "
+          f"{fmt(r['movers_chg'], '+.2f')} | {fmt(r['own_score'], '.0f')} | {fmt(r['sl_pct'], '.2f')} | "
+          f"{fmt(r['ext_pct'], '+.2f')} | {r['exit']} |")
+    A("")
+
+    A("## 5. One line per name — the first message for each\n")
+    A("A name that got an `RB` tap and then a `CC` confirmation was one trade, not two. This is the first "
+      "message per symbol/side/candle, so it reads as the number of distinct trades the alerts actually opened. "
+      "`first msg` is what that first message was.\n")
+    first = (d.sort_values("sent").groupby(["symbol", "side"], as_index=False).first())
+    first = first.sort_values("pnl", ascending=False).reset_index(drop=True)
+    A(f"**{len(first)} distinct alerted trades.** Mean trail "
+      f"**{first['pnl'].mean():+.3f}%**, median **{first['pnl'].median():+.3f}%**, "
+      f"**{int((first['verdict'] == 'WIN').sum())} WIN / {int((first['verdict'] == 'LOSS').sum())} LOSS / "
+      f"{int((first['verdict'] == 'FLAT').sum())} FLAT**.\n")
+    A("| # | symbol | side | first msg | sent | entry | trail | full-day best | worst | last | conv | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for i, (_, r) in enumerate(first.iterrows(), 1):
+        A(f"| {i} | **{r['symbol']}** | {r['side']} | {msg_tag(r)} | {r['sent']} | {r['entry']:,.2f} | "
+          f"{fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | "
+          f"{fmt(r['last'], '+.2f')}% | {fmt(r['conviction'], '.3f')} | {r['verdict']} |")
+    A("")
+
+    A("## 6. What these scores said\n")
+    A(f"With {n} rows this is a description of the morning, not a backtest. Rank correlation with the trail "
+      f"result: conviction **{rho('conviction'):+.2f}**, best-combo **{rho('combo'):+.2f}**, OI "
+      f"**{rho('oi'):+.2f}**, volume **{rho('volume'):+.2f}**, flow **{rho('flow'):+.2f}**, structure "
+      f"**{rho('structure'):+.2f}**, sector score **{rho('sector_score'):+.2f}**, sector slope "
+      f"**{rho('slope15'):+.2f}**, own score **{rho('own_score'):+.2f}**, BOS extension **{rho('ext_pct'):+.2f}**. "
+      "Treat every one of them as noise below ±0.4 at this sample size.\n")
+    for column, bins, labels, title in [
+            ("conviction", [-1, 0.4, 0.5, 0.6, 2], ["<0.40", "0.40-0.50", "0.50-0.60", ">0.60"], "Conviction"),
+            ("sector_score", [-1, 40, 55, 70, 101], ["<40", "40-55", "55-70", ">70"], "Sector persistence score"),
+            ("movers_chg", [-100, 0, 2, 4, 100], ["flat/negative", "0-2%", "2-4%", ">4%"],
+             "Day change on the movers list at the alert"),
+            ("sl_pct", [-1, 0.3, 0.6, 1.2, 100], ["<=0.30%", "0.30-0.60%", "0.60-1.20%", ">1.20%"],
+             "EMA9 risk (R as % of price)")]:
+        sub = d[d[column].notna()]
+        if sub.empty:
+            continue
+        cut = pd.cut(sub[column].astype(float), bins, labels=labels, include_lowest=True)
+        A(f"**{title}**\n")
+        A("| bucket | n | median trail | mean trail | win % | mean full-day best |\n|---|---|---|---|---|---|")
+        for label in labels:
+            g = sub[cut == label]
+            if g.empty:
+                continue
+            A(f"| {label} | {len(g)} | {g['pnl'].median():+.2f}% | {g['pnl'].mean():+.2f}% | "
+              f"{(g['verdict'] == 'WIN').mean() * 100:.0f}% | {g['full_best'].mean():+.2f}% |")
+        A("")
+
+    A("## 7. The list in the order the desk saw it\n")
+    A("| sent | symbol | side | entry | trail | best | worst | last | read |\n|---|---|---|---|---|---|---|---|---|")
+    for _, r in d.sort_values("sent").iterrows():
+        if r["pnl"] >= 0.5:
+            read = "paid"
+        elif r["pnl"] <= -0.5:
+            read = "bled"
+        elif r["full_best"] >= 1.0:
+            read = "gave it back"
+        else:
+            read = "chopped"
+        A(f"| {r['sent']} | **{r['symbol']}** | {r['side']} | {r['entry']:,.2f} | {fmt(r['pnl'], '+.2f')}% | "
+          f"{fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | "
+          f"{read} |")
+    A("")
+
+    A("## 8. Limits\n")
+    A(f"- **{n} messages**, of which {len(entries)} are classed as entries (final confirmation, close-only "
+      "or direct BOS); the rest are `RUNNING_BREAK` provisional taps and `CLOSE_FAILED` risk updates "
+      "(\"CANDLE CLOSE - BOS FAILED, not an entry\") and provisional `RUNNING_BREAK` taps that were later "
+      "confirmed or superseded. A name can legitimately appear twice (RB then CC) and both are shown, because "
+      "both were sent.")
+    A("- One `CLOSE_CONFIRMED` for DIXON was **duplicate-suppressed** (the RUNNING_BREAK for the same candle "
+      "had already gone out) and so is not in this list — it is the 28th outbox item.")
+    A("- Prices are the message price, not a fill. No costs, no slippage, no sizing, no P&L claim; the trail "
+      "exit is filled at the triggering close and the last bar is 15:25.")
+    A("- \"Why only 27\" — the audit records 183 events and 151 entry candles, but only the alerts that passed "
+      "the outbox were sent. Everything else stayed internal; the full 151-row view is in "
+      f"`m16-{date}-trade-ranking.md`.")
     A("")
     return "\n".join(L)
 
