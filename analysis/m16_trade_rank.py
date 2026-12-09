@@ -32,6 +32,13 @@ provisional RUNNING_BREAK - same rule as `analysis/m16_trade_split.py`):
                  Hit Time is marked with a tick when +1R printed before the
                  trade's own trail exit, a cross when only after it.
   W/L            the Ema9Trail result: WIN > +0.05%, LOSS < -0.05%, FLAT between.
+  Entry time     the entry candle's clock (the 5m bar that broke the level)
+  SL hit (close) the candle that CLOSED through the frozen entry-candle EMA9,
+                 i.e. the stop-out of a fixed-stop rule; "-" if never
+  SL touch       the first candle whose WICK reached that level, starred when it
+                 only happened after the trail had already closed the trade
+  Exit time      the candle the ratcheting trail closed the position on
+  Hold           candles from the entry candle to the exit candle
 
 Everything else is the score the alert itself carried: conviction (0-1, its
 rank/total, the breakout freshness label), the four edge sub-signals
@@ -133,7 +140,7 @@ def bar_frame(state, symbol):
 
 
 # --------------------------------------------------------------------- per trade
-def simulate(frame, bar, price, side, trail=None):
+def simulate(frame, bar, price, side, trail=None, stop=None):
     """Walk the recorded bars after the entry candle and return the exit.
 
     `trail` picks the level to test on each completed candle (default: that
@@ -142,10 +149,12 @@ def simulate(frame, bar, price, side, trail=None):
     if frame is None or not price:
         return None, []
     trail = trail or (lambda row: row["ema9"])
+    stop_level = float(stop) if stop is not None and np.isfinite(stop) else None
     direction = 1.0 if side == "BUY" else -1.0
     after = frame[frame["dt"] > pd.Timestamp(bar)].reset_index(drop=True)
     if after.empty:
         return None, []
+    touch = None          # first wick touch of the fixed 1R stop level
     path = []
     for _, row in after.iterrows():
         close_pct = (float(row["close"]) / price - 1) * 100 * direction
@@ -160,12 +169,16 @@ def simulate(frame, bar, price, side, trail=None):
                          beyond=bool((float(row["close"]) < float(level)) if side == "BUY"
                                      else (float(row["close"]) > float(level)))
                          if pd.notna(level) else False))
+        if touch is None and stop_level is not None:
+            # the fixed stop is the entry candle's EMA9 - a wick through it counts
+            if (float(row["low"]) <= stop_level) if side == "BUY" else (float(row["high"]) >= stop_level):
+                touch = dict(label=path[-1]["label"], bars=len(path), level=stop_level)
         if path[-1]["beyond"]:
             return dict(exit_label=path[-1]["label"], exit_close=path[-1]["close"],
-                        pnl=close_pct, bars=len(path), reason="trail"), path
+                        pnl=close_pct, bars=len(path), reason="trail", touch=touch), path
     last = path[-1]
     return dict(exit_label=last["label"], exit_close=last["close"], pnl=last["close_pct"],
-                bars=len(path), reason="bell"), path
+                bars=len(path), reason="bell", touch=touch), path
 
 
 def trade_row(state, event, frame, fno, scores=None):
@@ -180,11 +193,11 @@ def trade_row(state, event, frame, fno, scores=None):
     risk_pct = abs(price - ema9) / price * 100 if ema9 == ema9 else np.nan
     target = price + direction * abs(price - ema9) if ema9 == ema9 else np.nan
 
-    exit_info, path = simulate(frame, bar, price, side)
+    exit_info, path = simulate(frame, bar, price, side, stop=ema9)
     exit_info = exit_info or {}
     frozen_info = {}
     if ema9 == ema9:
-        frozen_info, _ = simulate(frame, bar, price, side, trail=lambda row, lvl=ema9: lvl)
+        frozen_info, _ = simulate(frame, bar, price, side, trail=lambda row, lvl=ema9: lvl, stop=ema9)
 
     # Full-day excursion from the entry candle to the last recorded bar.
     after = frame[frame["dt"] >= bar]
@@ -200,6 +213,24 @@ def trade_row(state, event, frame, fno, scores=None):
     else:
         full_best = full_worst = last_close_pct = np.nan
         full_best_at = full_worst_at = "-"
+
+    # Two separate stop clocks, both on the frozen level (the entry candle's EMA9):
+    #   touch - first candle after entry whose WICK reaches it (earlier warning)
+    #   close - first candle that CLOSES through it, i.e. the actual stop-out
+    # The trail exit is a third number: it ratchets with the running EMA9 and can
+    # come before or after the frozen stop-out.
+    sl_touch, sl_touch_bars, sl_after_exit = "-", None, False
+    if ema9 == ema9 and len(after):
+        walked = after[after["dt"] > bar]
+        for _, row in walked.iterrows():
+            hit_stop = (float(row["low"]) <= ema9) if side == "BUY" else (float(row["high"]) >= ema9)
+            if hit_stop:
+                sl_touch = pd.Timestamp(row["dt"]).strftime("%H:%M")
+                sl_touch_bars = int((walked["dt"] <= row["dt"]).sum())
+                sl_after_exit = sl_touch_bars > int(exit_info.get("bars") or 0)
+                break
+    sl_close = (frozen_info.get("exit_label", "-")
+                if frozen_info and frozen_info.get("reason") == "trail" else "-")
 
     # +1R touch on the wick, and whether it printed before the trading exit.
     hit_label, hit_before_sl, hit_high = "-", "-", np.nan
@@ -245,6 +276,11 @@ def trade_row(state, event, frame, fno, scores=None):
         sector=gate.get("sector") or "", entry=price, bar=bar.strftime("%H:%M"),
         kind=event.get("kind"), kinds=event["_kinds"],
         bars_held=exit_info.get("bars"), exit=exit_info.get("exit_label", "-"),
+        entry_time=bar.strftime("%H:%M"), entry_bar_end=bar_end.strftime("%H:%M"),
+        sl_time=sl_close, sl_touch=sl_touch, sl_touch_bars=sl_touch_bars,
+        sl_after_exit=sl_after_exit,
+        sl_price=ema9,
+        entry_vs_sl_pct=(risk_pct if direction > 0 else -risk_pct),
         exit_close=exit_info.get("exit_close", np.nan),
         ema9=ema9, ema10=ema10, sl_pct=risk_pct, risk_pts=abs(price - ema9) if ema9 == ema9 else np.nan,
         target=target,
@@ -413,19 +449,25 @@ def report(date, d, failed, state):
 
     # ---- 3. main table
     A("## 3. All entries, ranked by Ema9Trail\n")
-    A("| Rank | Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Entry | Symbol | Side | Sector | Best | "
-      "Worst | Last | W/L |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    A("| Rank | Symbol | Side | Entry time | Entry | SL (EMA9) | SL hit (close) | SL touch | Exit time | Hold | "
+      "Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Sector | Best | Worst | Last | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.iterrows():
         hit = f"{int(round(float(r['risk_pts'])))}p" if r["hit"] != "-" else "-"
         when = ("%s %s" % (r["hit"], "✓" if r["hit_before_sl"] == "yes" else "✗")) if r["hit"] != "-" else "-"
-        A("| {rank} | {pnl} | {best} | {hit} | {when} | {conv} | {entry} | **{sym}** | {side} | {sector} | "
-          "{b} | {w} | {last} | {wl} |".format(
-              rank=int(r["rank"]), pnl=fmt(r["pnl"], "+.2f") + "%", best=fmt(r["full_best"], "+.2f") + "%",
-              hit=hit, when=when, conv=fmt(r["conviction"], ".3f"), entry=f"{r['entry']:,.2f}",
-              sym=r["symbol"], side=r["side"], sector=r["sector"], b=fmt(r["full_best"], "+.2f") + "%",
-              w=fmt(r["full_worst"], "+.2f") + "%", last=fmt(r["last"], "+.2f") + "%", wl=r["verdict"]))
+        A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['entry_time']} | {r['entry']:,.2f} | "
+          f"{fmt(r['sl_price'], ',.2f')} | {sl_cell(r)} | {touch_cell(r)} | {r['exit']} | "
+          f"{int(r['bars_held'])} | {fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {hit} | {when} | "
+          f"{fmt(r['conviction'], '.3f')} | {r['sector']} | {fmt(r['full_best'], '+.2f')}% | "
+          f"{fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | {r['verdict']} |")
     A("")
+    A("**`Entry time`** = the candle that broke the level (the alert itself left a minute or two later; that "
+      "clock is in §2 of the alerted-trades report). **`SL (EMA9)`** = the stop, the entry candle's own EMA9. "
+      "**`SL hit (close)`** = the candle that **closed** through that frozen level — the real stop-out, `-` if "
+      "price never closed through it all session. **`SL touch`** = the first candle whose **wick** reached it, "
+      "`*` = that touch came after the trail had already closed the trade. **`Exit time`** = the candle the "
+      "ratcheting trail closed the position on. **`Hold`** = 5-minute candles from entry candle to exit "
+      "candle.\n")
     A("`Hit` is the +1R distance in rupees (entry → entry-candle EMA9, doubled). `Hit Time` ✓ = it paid before "
       "price closed back through EMA9. **Full-day Best** and **Best** are the same measure from two records "
       "(this script's bars from the entry candle; the audit's later-price record after the event candle) — "
@@ -433,14 +475,14 @@ def report(date, d, failed, state):
 
     # ---- 4. scores
     A("## 4. All the other scores, same order\n")
-    A("| Rank | Symbol | Side | SL (EMA9) | R% | OI | Vol | Flow | Struct | Combo | Sec | Srank | 15m | >70 | "
-      "Mv | Mv% | Own | Ext% | Hold | Exit |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    A("| Rank | Symbol | Side | Entry | SL (EMA9) | SL hit | R% | OI | Vol | Flow | Struct | Combo | Sec | "
+      "Srank | 15m | >70 | Mv | Mv% | Own | Ext% | Hold | Exit |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.iterrows():
-        A("| {rank} | **{sym}** | {side} | {ema} | {r_} | {oi} | {vol} | {fl} | {st} | {combo} | {sec} | "
+        A("| {rank} | **{sym}** | {side} | {et} | {ema} | {slt} | {r_} | {oi} | {vol} | {fl} | {st} | {combo} | {sec} | "
           "{srank} | {slope} | {b70} | {mv} | {mvc} | {own} | {ext} | {hold} | {exit} |".format(
               rank=int(r["rank"]), sym=r["symbol"], side=r["side"], ema=fmt(r["ema9"], ",.2f"),
-              r_=fmt(r["sl_pct"], ".2f"), oi=fmt(r["oi"], ".0f"), vol=fmt(r["volume"], ".0f"),
+              et=r["entry_time"], slt=sl_cell(r), r_=fmt(r["sl_pct"], ".2f"), oi=fmt(r["oi"], ".0f"), vol=fmt(r["volume"], ".0f"),
               fl=fmt(r["flow"], ".0f"), st=fmt(r["structure"], ".0f"),
               combo=(fmt(r["combo"], ".2f") + (f"/{int(r['combo_gates'])}g"
                                               if r["combo_gates"] == r["combo_gates"] else "")),
@@ -606,6 +648,19 @@ MSG_TAG = {"DIRECT_BOS_CONFIRMED": "DB", "CLOSE_CONFIRMED": "CC", "CLOSE_ONLY": 
            "RUNNING_BREAK": "RB", "CLOSE_FAILED": "CF"}
 
 
+def sl_cell(r):
+    """Stop-out candle (first close through the frozen EMA9)."""
+    return (r.get("sl_time") or "-")
+
+
+def touch_cell(r):
+    """First wick touch of the stop, starred if it only happened after the exit."""
+    when = r.get("sl_touch") or "-"
+    if when == "-":
+        return "-"
+    return when + ("*" if r.get("sl_after_exit") else "")
+
+
 def msg_tag(r):
     """Two-letter message code; a dagger marks a risk update, not an entry."""
     tag = MSG_TAG.get(r.get("kind"), str(r.get("kind"))[:2])
@@ -663,13 +718,15 @@ def alert_report(date, d, state):
       "(negative = caught intrabar, positive = after the candle closed). `live` = the alert itself was flagged "
       "live, `late` = it was a DELAYED re-entry priced at discovery. `hashes` = delivery identifiers in the "
       "outbox, never credentials.\n")
-    A("| # | sent | delay | bar | symbol | side | kind | entry | entry type | live | late | hashes |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    A("| # | sent | delay | bar | symbol | side | kind | entry | SL | SL hit | SL touch | exit time | live | "
+      "late | hashes |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for i, (_, r) in enumerate(d.sort_values("sent").iterrows(), 1):
         entry_type = "yes" if r["is_entry"] else "risk update (not an entry)"
         A(f"| {i} | {r['sent']} | {fmt(r['delay_min'], '+.1f')}m | {r['bar']} | **{r['symbol']}** | {r['side']} | "
-          f"{r['kind']} | {r['entry']:,.2f} | {entry_type} | {'live' if r['live'] else '-'} | "
-          f"{'DELAYED' if r['late'] else '-'} | {int(r['deliveries'])} |")
+          f"{r['kind']} | {r['entry']:,.2f} | {fmt(r['sl_price'], ',.2f')} | {sl_cell(r)} | {touch_cell(r)} | "
+          f"{r['exit']} | "
+          f"{'live' if r['live'] else '-'} | {'DELAYED' if r['late'] else '-'} | {int(r['deliveries'])} |")
     A("")
 
     A("## 3. Ranked by the EMA9 trail\n")
@@ -677,16 +734,31 @@ def alert_report(date, d, state):
       "beyond that candle's own EMA9, otherwise square off at the last recorded close. `Full-day Best` is the "
       "wick excursion in the trade's direction from the entry candle to 15:25. `Hit` is +1R "
       "(1R = |entry − entry-candle EMA9|), ticked when it paid before the trail exit.\n")
-    A("| Rank | Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Entry | Symbol | Side | Sector | Best | "
-      "Worst | Last | W/L | msg |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    A("| Rank | Symbol | Side | Entry time | Entry | SL (EMA9) | SL hit (close) | SL touch | Exit time | Hold | "
+      "Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Sector | Best | Worst | Last | W/L | msg |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.iterrows():
         hit = f"{int(round(float(r['risk_pts'])))}p" if r["hit"] != "-" else "-"
         when = (f"{r['hit']} {'✓' if r['hit_before_sl'] == 'yes' else '✗'}") if r["hit"] != "-" else "-"
-        A(f"| {int(r['rank'])} | {fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {hit} | {when} | "
-          f"{fmt(r['conviction'], '.3f')} | {r['entry']:,.2f} | **{r['symbol']}** | {r['side']} | {r['sector']} | "
-          f"{fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | "
-          f"{r['verdict']} | {msg_tag(r)} |")
+        A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['entry_time']} | {r['entry']:,.2f} | "
+          f"{fmt(r['sl_price'], ',.2f')} | {sl_cell(r)} | {touch_cell(r)} | {r['exit']} | "
+          f"{int(r['bars_held'])} | {fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {hit} | {when} | "
+          f"{fmt(r['conviction'], '.3f')} | {r['sector']} | {fmt(r['full_best'], '+.2f')}% | "
+          f"{fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | {r['verdict']} | {msg_tag(r)} |")
+    A("")
+    A("**Times are all candle clocks (IST, 5-minute bars).**\n")
+    A("| column | what it is |\n|---|---|")
+    A("| **Entry time** | the candle that broke the level and whose close the alert was priced at. The message "
+      "itself left 0.3–11.2 min later — that clock is in §2. |")
+    A("| **SL (EMA9)** | the stop: the entry candle's own EMA9, below entry for a BUY and above it for a SELL. |")
+    A("| **SL hit (close)** | the candle that **closed** through that frozen level — the actual stop-out, and "
+      "the price the `EMA9 fixed at entry` rule in §5 of the full report would have exited at. `-` = price "
+      "never closed through it all session. |")
+    A("| **SL touch** | the first candle whose **wick** reached the level, i.e. the earliest the stop could "
+      "have been grazed. A `*` means that touch came *after* the trail had already closed the trade — the stop "
+      "was never live at that point. |")
+    A("| **Exit time** | the candle this table's ratcheting EMA9 trail closed the position on. |")
+    A("| **Hold** | 5-minute candles from the entry candle to the exit candle. |")
     A("")
     A("`msg`: **DB** direct-BOS close · **CC** close confirmed · **CO** close only · **RB** provisional running "
       "break (intrabar tap) · **†** the message was a risk update, not an entry — shown for completeness because "
@@ -696,8 +768,8 @@ def alert_report(date, d, state):
 
     A("## 4. Every score these alerts carried\n")
     A("| Rank | Symbol | Side | sent | Conv | Rank/total | Breakout | Combo | OI | Vol | Flow | Struct | "
-      "Sec | Srank | 15m | >70 | Mv | Mv% | Own | R% | Ext% | Exit |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+      "Sec | Srank | 15m | >70 | Mv | Mv% | Own | R% | Ext% | SL hit | Exit |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.iterrows():
         A(f"| {int(r['rank'])} | **{r['symbol']}** | {r['side']} | {r['sent']} | {fmt(r['conviction'], '.3f')} | "
           f"{fmt(r['conviction_rank'], '.0f')}/{fmt(r['conviction_total'], '.0f')} | "
@@ -707,7 +779,7 @@ def alert_report(date, d, state):
           f"{fmt(r['boards70'], '.0f')} | "
           f"{mv_cell(r)} | "
           f"{fmt(r['movers_chg'], '+.2f')} | {fmt(r['own_score'], '.0f')} | {fmt(r['sl_pct'], '.2f')} | "
-          f"{fmt(r['ext_pct'], '+.2f')} | {r['exit']} |")
+          f"{fmt(r['ext_pct'], '+.2f')} | {sl_cell(r)} | {r['exit']} |")
     A("")
 
     A("## 5. One line per name — the first message for each\n")
@@ -720,10 +792,12 @@ def alert_report(date, d, state):
       f"**{first['pnl'].mean():+.3f}%**, median **{first['pnl'].median():+.3f}%**, "
       f"**{int((first['verdict'] == 'WIN').sum())} WIN / {int((first['verdict'] == 'LOSS').sum())} LOSS / "
       f"{int((first['verdict'] == 'FLAT').sum())} FLAT**.\n")
-    A("| # | symbol | side | first msg | sent | entry | trail | full-day best | worst | last | conv | W/L |")
-    A("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    A("| # | symbol | side | first msg | entry time | entry | SL | SL hit | exit time | hold | trail | "
+      "full-day best | worst | last | conv | W/L |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for i, (_, r) in enumerate(first.iterrows(), 1):
-        A(f"| {i} | **{r['symbol']}** | {r['side']} | {msg_tag(r)} | {r['sent']} | {r['entry']:,.2f} | "
+        A(f"| {i} | **{r['symbol']}** | {r['side']} | {msg_tag(r)} | {r['entry_time']} | {r['entry']:,.2f} | "
+          f"{fmt(r['sl_price'], ',.2f')} | {sl_cell(r)} | {r['exit']} | {int(r['bars_held'])} | "
           f"{fmt(r['pnl'], '+.2f')}% | {fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | "
           f"{fmt(r['last'], '+.2f')}% | {fmt(r['conviction'], '.3f')} | {r['verdict']} |")
     A("")
@@ -757,7 +831,8 @@ def alert_report(date, d, state):
         A("")
 
     A("## 7. The list in the order the desk saw it\n")
-    A("| sent | symbol | side | entry | trail | best | worst | last | read |\n|---|---|---|---|---|---|---|---|---|")
+    A("| sent | symbol | side | entry time | entry | SL | SL hit | exit time | trail | best | worst | last | "
+      "read |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for _, r in d.sort_values("sent").iterrows():
         if r["pnl"] >= 0.5:
             read = "paid"
@@ -767,7 +842,8 @@ def alert_report(date, d, state):
             read = "gave it back"
         else:
             read = "chopped"
-        A(f"| {r['sent']} | **{r['symbol']}** | {r['side']} | {r['entry']:,.2f} | {fmt(r['pnl'], '+.2f')}% | "
+        A(f"| {r['sent']} | **{r['symbol']}** | {r['side']} | {r['entry_time']} | {r['entry']:,.2f} | "
+          f"{fmt(r['sl_price'], ',.2f')} | {r['sl_time']} | {r['exit']} | {fmt(r['pnl'], '+.2f')}% | "
           f"{fmt(r['full_best'], '+.2f')}% | {fmt(r['full_worst'], '+.2f')}% | {fmt(r['last'], '+.2f')}% | "
           f"{read} |")
     A("")
