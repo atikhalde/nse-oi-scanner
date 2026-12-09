@@ -354,7 +354,11 @@ def main(argv=None):
         rows.append(row)
     table = pd.DataFrame(rows)
     entries_df = (table.copy() if args.alerts else table[table["is_entry"]].copy())
-    entries_df = entries_df.sort_values("pnl", ascending=False).reset_index(drop=True)
+    # The sort is Ema9Trail: the trail-adjusted P&L, best first. `rank` is that order.
+    # Every other column in the report travels with its row, so the ranking is the sort.
+    entries_df = entries_df.sort_values(["pnl", "symbol", "entry_time"],
+                                        ascending=[False, True, True], kind="mergesort")
+    entries_df = entries_df.reset_index(drop=True)
     entries_df.insert(0, "rank", np.arange(1, len(entries_df) + 1))
 
     out = pathlib.Path(args.csv or ".")
@@ -448,7 +452,9 @@ def report(date, d, failed, state):
     A("")
 
     # ---- 3. main table
-    A("## 3. All entries, ranked by Ema9Trail\n")
+    A("## 3. All entries, sorted by Ema9Trail \u2014 biggest trail result first\n")
+    A("`Rank` is the sort key: **Ema9Trail**, best to worst. Ties keep the earliest entry. Every row below in "
+      "this report is in that same order, so a column can be read straight down the page.\n")
     A("| Rank | Symbol | Side | Entry time | Entry | SL (EMA9) | SL hit (close) | SL touch | Exit time | Hold | "
       "Ema9Trail | Full-day Best | Hit | Hit Time | Conv | Sector | Best | Worst | Last | W/L |")
     A("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -491,14 +497,15 @@ def report(date, d, failed, state):
               mv=(f"{int(r['movers_rank'])}/{int(r['movers_of'])}"
                   if (r["movers_rank"] == r["movers_rank"] and r["movers_rank"]) else "-"),
               mvc=fmt(r["movers_chg"], "+.2f"), own=fmt(r["own_score"], ".0f"),
-              ext=fmt(r["ext_pct"], "+.2f"), hold=f"{int(r['bars_held'])}", exit=r["exit"]))
+              ext=fmt(r["ext_pct"], "+.2f"), flags=flag_cell(r).replace("\u00b7", "-"),
+              hold=f"{int(r['bars_held'])}", exit=r["exit"]))
     A("")
-
     A("`Flags` \u2014 **C** conviction \u2265 0.50 \u00b7 **K** combo \u2265 0.40 with \u2265 2 gates \u00b7 "
       "**S** sector score > 70 \u00b7 **R** sector rank \u2264 3 \u00b7 **F** extension \u2264 0.30% \u00b7 "
-      "**M** movers rank \u2264 10; `\u00b7` = gate fails. Descriptive only \u2014 M16 ran advisory and none "
-      "of these filtered the entries. Most rows are blank because the scores only exist for the 18 entries the "
-      "bot delivered.\n")
+      "**M** movers rank \u2264 10; `-` = that gate fails. Descriptive only: M16 ran advisory on this date and "
+      "none of these gates filtered the entries. Rows are blank where the score does not exist, which is every "
+      "entry the bot did not deliver.\n")
+    A("")
 
     # ---- 5. exit-rule sensitivity
     A("## 5. The same entries under three exit rules\n")
@@ -854,7 +861,9 @@ def alert_report(date, d, state):
           f"{'live' if r['live'] else '-'} | {'DELAYED' if r['late'] else '-'} | {int(r['deliveries'])} |")
     A("")
 
-    A("## 3. Ranked by the EMA9 trail\n")
+    A("## 3. Sorted by Ema9Trail \u2014 biggest trail result first\n")
+    A("`Rank` is the sort key: **Ema9Trail**, best to worst, ties broken by symbol then entry time. Every table "
+      "below keeps that order.\n")
     A("Same rule as the full table: stop = the entry candle's EMA9, exit on the first completed candle closing "
       "beyond that candle's own EMA9, otherwise square off at the last recorded close. `Full-day Best` is the "
       "wick excursion in the trade's direction from the entry candle to 15:25. `Hit` is +1R "

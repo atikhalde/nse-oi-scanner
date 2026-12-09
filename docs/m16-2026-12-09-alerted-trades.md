@@ -42,7 +42,9 @@ This is the **small** list. Everything below is a message that left the engine a
 | 26 | 12:02:05 | -2.9m | 12:00 | **ADANIGREEN** | SELL | RUNNING_BREAK | 1,182.70 | 1,186.10 | 12:30 | 12:30 | 12:30 | live | - | 2 |
 | 27 | 12:05:38 | +0.6m | 12:00 | **ADANIGREEN** | SELL | CLOSE_CONFIRMED | 1,183.00 | 1,186.10 | 12:30 | 12:30 | 12:30 | - | DELAYED | 2 |
 
-## 3. Ranked by the EMA9 trail
+## 3. Sorted by Ema9Trail — biggest trail result first
+
+`Rank` is the sort key: **Ema9Trail**, best to worst, ties broken by symbol then entry time. Every table below keeps that order.
 
 Same rule as the full table: stop = the entry candle's EMA9, exit on the first completed candle closing beyond that candle's own EMA9, otherwise square off at the last recorded close. `Full-day Best` is the wick excursion in the trade's direction from the entry candle to 15:25. `Hit` is +1R (1R = |entry − entry-candle EMA9|), ticked when it paid before the trail exit.
 
