@@ -1443,12 +1443,12 @@ def non_fno_blocked(event):
 def late_entry_candidate(st, event, now, discovery_price):
     """Price an alert at the discovery candle for a BOS found minutes late.
 
-    The 30s freshness rule exists so a stale alert is never dressed up as a
-    fresh one. It also threw away 2026-11-26's best signals: 8 of the 14
-    backfilled ones were only 1.3-2.5 minutes late with price still at the
-    frozen BOS (PRESTIGE closed +6.31%, HCLTECH +3.64%, MCX +3.51% from the
-    discovery price). A delayed alert is allowed only when all of the
-    following hold, and it is always labelled as delayed:
+    The freshness tolerance (Option B) uses the candle's arrival time to
+    decide timely vs delayed — see ``FRESH_TOLERANCE_SECONDS`` in m16_model.
+    Once an alert reaches this delayed path, the lateness is measured from
+    the candle's actual close (``bar_time + 5 min``), which is the real
+    staleness of the signal. A delayed alert is allowed only when all of
+    the following hold, and it is always labelled as delayed:
       * close-confirmed kind (never provisional RUNNING_BREAK, never CLOSE_FAILED)
       * 30s < delay <= M16_LATE_WINDOW_MIN (default 15 min)
       * still before the 12:30 confirmation cutoff
@@ -1475,6 +1475,10 @@ def late_entry_candidate(st, event, now, discovery_price):
     # as a delayed alert minutes later.
     if non_fno_blocked(event):
         return None
+    # The delayed path measures lateness from the candle's actual close
+    # (bar_time + 5 min), not the arrival time. This is the real staleness
+    # of the signal — how long after the candle closed the alert is being
+    # delivered. The freshness tolerance (Option B) handles the timely path.
     close_time = model.stamp(event["bar"]) + pd.Timedelta(minutes=5)
     delay = (model.stamp(now) - close_time).total_seconds()
     if delay <= MAX_LAG or delay > late_alert_window_seconds():
