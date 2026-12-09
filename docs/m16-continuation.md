@@ -36,7 +36,7 @@ Why this is the default: the board scores a sector from the sector index's own r
 Separate from the alerts and never in their path: `movers_tape.py` writes one line
 per five-minute bucket with the four published lists — F&O gainers, F&O losers, all
 securities gainers, all securities losers — and `movers_report.py` turns the day into
-`movers_report_<date>.pdf` at the EOD. The **alert** telemetry
+`reports/M16/movers_report_<date>.pdf` at the EOD. The **alert** telemetry
 (`telemetry_M16_<date>_movers.json`) additionally carries the third, like-for-like
 `NON-F&O` board from `m16_movers.CATS`, because that is the one the non-F&O gate
 reads; the tape and the PDF keep their historical two-board schema so older files
@@ -54,7 +54,8 @@ and readers stay valid.
   is a dictionary lookup.
 * **It survives the handoff.** A shift spans several workflow runs with a fresh
   checkout each time, so each segment packs the tape to
-  `movers_tape_<date>.jsonl.gz` and commits it (the plain `.jsonl` stays ignored);
+  `reports/M16/movers_tape_<date>.jsonl.gz` and commits it (the plain `.jsonl` stays
+  ignored);
   `main` unpacks it at the start of the next segment. Without that, the EOD report
   would only ever describe the last segment — which is exactly what the
   `telemetry_M16_*_movers.json` files did until now (the 2026-12-01 one covers ten
@@ -657,8 +658,8 @@ The session refuses stale, outside-window and weekend starts. A continuous sessi
 - `m16_movers.py`: NSE top-gainers/losers lists - one stamped line per alert, the
   per-candle capture in the trail, and a `python m16_movers.py` probe.
 - `state16.json`: daily seeds, cursors, phases, observations, outbox and diagnostics. Atomic writes; corrupt state fails closed. Date rollover starts a new ledger.
-- `activity_M16_YYYY-MM-DD.txt`: attachment-only full-day review. Existing TXT delivery is retained.
-- `audit_M16_YYYY-MM-DD.pdf`: detailed, paginated PDF audit with all saved data in an appendix, sent to both configured bots. TXT and PDF have independent per-bot delivery acknowledgements, so a failed PDF retry does not duplicate a successful TXT. Report-generation or delivery failure leaves EOD incomplete for retry; uncertain crash-sends remain available for manual review.
+- `reports/M16/activity_M16_YYYY-MM-DD.txt`: attachment-only full-day review. Existing TXT delivery is retained.
+- `reports/M16/audit_M16_YYYY-MM-DD.pdf`: detailed, paginated PDF audit with all saved data in an appendix, sent to both configured bots. TXT and PDF have independent per-bot delivery acknowledgements, so a failed PDF retry does not duplicate a successful TXT. Report-generation or delivery failure leaves EOD incomplete for retry; uncertain crash-sends remain available for manual review.
 - `.github/workflows/16_live_m16.yml`: isolated workflow/concurrency; saves only M16 state/reports. Modes: `session`, `once`, `dry-run`, `test-alert` (ping + labelled sample with both links), `app-link-probe` (Dhan app deep-link candidates), `feed-probe`, `sector-probe`, `movers-probe`, `readiness-check`.
 - `dhan_ids.py` + `dhan_security_ids.csv`: Dhan instrument-master refresh for the extra/mapped names (self-validating; `live_runner.py --refresh-dhan-ids`), so every name has a pinned chart key and a Dhan candle fallback.
 
@@ -859,7 +860,7 @@ Older EOD comparison reports in results/ are historical experiments only, not
 current filters.
 
 Replay saved labels/EMA values (no Telegram, no P&L reconstruction):
-`python m16_backtest.py --audit activity_M16_2026-11-25.txt --output results/m16_backtest_normal_2026-11-25.json`
+`python m16_backtest.py --audit reports/M16/activity_M16_2026-11-25.txt --output results/m16_backtest_normal_2026-11-25.json`
 
 ### Approved persistence-only sector gate
 

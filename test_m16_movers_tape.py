@@ -50,8 +50,14 @@ class TapeTestCase(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
         movers_tape._sampled.clear()
+        # The tape and its report write into <root>/reports (see report.py), and
+        # EOD delivery takes its directory from the runner's STATE file. Both are
+        # redirected into the temp tree: a test must never leave a report in the
+        # checkout (the tape tests used to rebuild a committed PDF).
+        import m16_runner
         self.patches = [patch.object(movers_tape, "ROOT", self.root),
                         patch.object(movers_report, "ROOT", self.root),
+                        patch.object(m16_runner, "STATE", self.root / "state16.json"),
                         patch.dict(os.environ, {"M16_MOVERS_TAPE": "1"})]
         for patcher in self.patches:
             patcher.start()
@@ -174,7 +180,9 @@ class StorageTests(TapeTestCase):
                                       "losers": {"14:25": [row(1, "MCX", -3.13)]}},
                               "ALL": {"gainers": {"14:25": [row(1, "MTARTECH", 20.0)]},
                                       "losers": {"14:25": [row(1, "SMLMAH-RE", -20.17)]}}})
-        (self.root / "telemetry_M16_2026-12-01_movers.json").write_text(json.dumps(payload))
+        # The telemetry EOD report it imports from is a reports/ document.
+        (self.root / "reports" / "M16").mkdir(parents=True, exist_ok=True)
+        (self.root / "reports" / "M16" / "telemetry_M16_2026-12-01_movers.json").write_text(json.dumps(payload))
         self.assertEqual(movers_tape.from_telemetry("2026-12-01"), 1)
         record = movers_tape.load("2026-12-01")[0]
         self.assertEqual(record["t"], "14:25")

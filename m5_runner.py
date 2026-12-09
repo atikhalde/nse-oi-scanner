@@ -310,7 +310,7 @@ def mode_live():
             for it in st.get("skipped", []):
                 sk.setdefault(it["why"], []).append([it["symbol"], it["side"], it["signal"], it["time"], it["entry"]])
             gh = L.run_ghosts(st, today, bars_map)
-            out = report.build(done, dlbl, st["gate"], str(L.ROOT / f"paper_test_M5_{today}.xlsx"),
+            out = report.build(done, dlbl, st["gate"], str(L.ROOT / "reports" / f"paper_test_M5_{today}.xlsx"),
                                skipped=sk or None, ghosts=gh or None)
             reg_line, lbl = regime_label(bars_map, pc)
             st["regime"] = lbl

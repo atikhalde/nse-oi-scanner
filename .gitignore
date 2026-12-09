@@ -21,3 +21,15 @@ movers_tape_*.jsonl
 
 # Raw session archives for the offline edge review (activity text, telemetry, PDFs).
 analysis/data/
+
+# The per-candle telemetry trail the live loop appends to. Its EOD reports are
+# the committed `telemetry_M16_*_stocks.json.gz`, `_movers.json.gz` and
+# `_sectors.json` documents (see the rules above); the running trail itself is
+# a working file. Registered per month so a closed month is never picked up:
+# add `<year>-<month>-` here on the first trading day of the month.
+reports/M16/telemetry_M16_2026-12-*.jsonl
+reports/M16/telemetry_M16_2027-01-*.jsonl
+
+# Report folders ship as tracked directories (one `.gitkeep` each) so a fresh
+# CI checkout can build the 15:25 workbook without a packaging step. Keep them.
+!reports/*/.gitkeep
