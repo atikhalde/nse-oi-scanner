@@ -3084,25 +3084,38 @@ class LateDiscoveryTests(unittest.TestCase):
             R.apply(st, 'AXISBANK', [(rows[-1], 111, 'BUY-EX11', pd.DataFrame(rows))], at(observed))
         return st
 
-    def test_two_minute_late_bos_alerts_at_the_discovery_price(self):
+    def test_under_two_minute_late_bos_alert_is_timely(self):
+        # Option B: a 2-min delay is within the 120s freshness tolerance, so
+        # the alert is timely (live=True), not delayed.
         st = self.run_late(110.5, "09:57:00")
         self.assertEqual(len(st['outbox']), 1)
         event = next(iter(st['outbox'].values()))['event']
-        # No intrabar crossing was polled for this bar, so the close-only kind applies.
+        self.assertEqual(event['kind'], 'CLOSE_ONLY')
+        self.assertTrue(event['live'])
+        self.assertNotIn('late', event)
+        text = R.alert_text(event)
+        self.assertNotIn('DELAYED', text)
+
+    def test_five_minute_late_bos_alert_is_delayed(self):
+        # Beyond the 120s freshness tolerance, the alert goes through the
+        # delayed path with the DELAYED label.
+        st = self.run_late(110.5, "10:00:00")
+        self.assertEqual(len(st['outbox']), 1)
+        event = next(iter(st['outbox'].values()))['event']
         self.assertEqual(event['kind'], 'CLOSE_ONLY')
         self.assertFalse(event['live'])
-        self.assertAlmostEqual(event['late']['delay_minutes'], 2.0)
+        self.assertAlmostEqual(event['late']['delay_minutes'], 5.0)
         self.assertAlmostEqual(event['late']['extension_pct'], 0.455, places=3)
         self.assertAlmostEqual(event['price'], 110.5)
         self.assertAlmostEqual(event['late']['original_price'], 110.5)
         text = R.alert_text(event)
         self.assertIn('DELAYED', text)
-        self.assertIn('2.0 min late', text)
+        self.assertIn('5.0 min late', text)
         self.assertIn('Entry level is the discovery price', text)
 
     def test_price_already_away_from_the_level_is_not_a_late_entry(self):
         for px in (112.0, 109.5):  # +1.8% (chased) and -0.45% (failed through BOS)
-            st = self.run_late(px, "09:57:00")
+            st = self.run_late(px, "10:00:00")
             self.assertEqual(st['outbox'], {}, px)
             self.assertFalse(any(e.get('late') for e in st['events']))
 
@@ -3118,11 +3131,11 @@ class LateDiscoveryTests(unittest.TestCase):
     def test_late_entry_requires_a_validating_sector_board(self):
         with gate_mode():
             for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
-                self.assertEqual(self.run_late(110.5, "09:57:00", gate=gate)['outbox'], {}, gate['status'])
+                self.assertEqual(self.run_late(110.5, "10:00:00", gate=gate)['outbox'], {}, gate['status'])
 
     def test_late_entry_is_delivered_in_advisory_mode(self):
         for gate in (self.GATE_BLOCK, self.GATE_UNKNOWN):
-            st = self.run_late(110.5, "09:57:00", gate=gate)
+            st = self.run_late(110.5, "10:00:00", gate=gate)
             self.assertEqual(len(st['outbox']), 1, gate['status'])
             item = next(iter(st['outbox'].values()))
             self.assertEqual(item['status'], 'pending')

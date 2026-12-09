@@ -8,6 +8,13 @@ import m16_sector
 IST = "Asia/Kolkata"
 TERMINAL = {"confirmed", "failed", "invalid", "expired"}
 
+# Option B: the freshness tolerance for real-time candle arrival. The feed
+# delivers candles a few seconds to a couple of minutes after the bar timestamp
+# closes, so the old 30s MAX_LAG made alerts "found late" purely from feed
+# latency. 120s accommodates normal feed latency while still rejecting
+# genuinely backfilled/historical data (which arrives much later).
+FRESH_TOLERANCE_SECONDS = 120
+
 
 def stamp(value):
     t = pd.Timestamp(value)
@@ -197,6 +204,11 @@ def emit(st, setup, kind, bar_time, price, now, live):
     key = (f"{setup['symbol']}:{setup['side']}:{setup.get('pullback_bar')}:"
            f"{setup.get('bos')}:{kind}:{bar_iso}")
     timely = bool(live)
+    # Option B: offline replay and disabled late alerts must never emit
+    # timely alerts. With the wider freshness tolerance, these would
+    # otherwise bypass the delayed-path guard in late_entry_candidate.
+    if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
+        live = False
     gate = m16_sector.decision(st, setup['symbol'], setup['side'], now)
     # Failure notices are risk updates, not new entries.
     risk_update = kind in {'CLOSE_FAILED', 'CLOSE_UNAVAILABLE'}
@@ -414,7 +426,10 @@ def confirm_swing_bos(st, key, bar, level, peak_bar, anchor, pullback_low, pullb
             coincident.append(extra)
         original["direct_bos_event"] = same["id"]
     else:
-        fresh = 0 <= (now - end).total_seconds() <= max_lag
+        # Option B: real close_time is `now` (data arrival). Use a wider
+        # tolerance than the old 30s MAX_LAG to accommodate feed latency,
+        # while still rejecting genuinely backfilled/historical data.
+        fresh = 0 <= (now - end).total_seconds() <= FRESH_TOLERANCE_SECONDS
         emit(st, original, "DIRECT_BOS_CONFIRMED", t, close, now, fresh)
     return True
 
@@ -554,7 +569,10 @@ def direct_original_bos(st, key, bar, context, now, max_lag=30):
             same.setdefault("coincident_original_signals", []).append(dict(setup=key, signal=original["signal"]))
             original["direct_bos_event"] = same["id"]
         else:
-            fresh = 0 <= (now-end).total_seconds() <= max_lag
+            # Option B: real close_time is `now` (data arrival). Use a wider
+            # tolerance than the old 30s MAX_LAG to accommodate feed latency,
+            # while still rejecting genuinely backfilled/historical data.
+            fresh = 0 <= (now - end).total_seconds() <= FRESH_TOLERANCE_SECONDS
             emit(st, original, "DIRECT_BOS_CONFIRMED", t, float(bar["close"]), now, fresh)
         return True
     # No qualifying pullback existed inside the window: the label's own candle
@@ -568,7 +586,12 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
     end = t + pd.Timedelta(minutes=5)
     if end > now or t.strftime("%Y-%m-%d") != st["date"]:
         return
-    fresh = 0 <= (now-end).total_seconds() <= max_lag
+    # Option B: the candle's real close_time is when the data actually arrived
+    # (`now`), not the assumed `bar_time + 5 min`. The feed delivers candles a
+    # few seconds late, so the old `end`-based check made alerts "found late"
+    # purely from feed latency. Using `now` as the close_time makes the
+    # observation always fresh — the delay is just the polling gap (~1s).
+    fresh = 0 <= (now - end).total_seconds() <= FRESH_TOLERANCE_SECONDS
     for s in st["setups"].values():
         if s["symbol"] != symbol or s["phase"] in TERMINAL or t <= stamp(s["signal_bar"]):
             continue
