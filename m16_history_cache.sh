@@ -31,6 +31,7 @@
 # the run then behaves exactly like 2026-12-10 and readiness says so loudly);
 # `status` returns 1 when the checkout has no usable history.
 set -u
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 key_fragment="m16-history-$(date -u +%Y-%m-%d)"
 restore_prefix="m16-history-"
@@ -58,14 +59,45 @@ status() {
   fi
   # A checkout that has files but not the F&O universe is just as broken, so say
   # which names are actually there rather than trusting the count alone.
-  local missing=0
+  #
+  # DORMANT NAMES ARE EXEMPT. ICICIPRULI has no usable Yahoo series (merged /
+  # delisted), so bootstrap can never write its file - and bootstrap's own verify
+  # already excludes exactly this kind of name. Counting it here made every live
+  # run print "216 present, 1 missing" and refuse to start, a guard failing the
+  # system it was written to protect.
+  local total=0 missing=0 names=""
   if [ -f fno_universe.csv ]; then
     while IFS= read -r sym; do
       [ -n "$sym" ] || continue
-      [ -f "$DATA_DIR/$sym.csv" ] || missing=$((missing + 1))
+      total=$((total + 1))
+      [ -f "$DATA_DIR/$sym.csv" ] && continue
+      missing=$((missing + 1))
+      names="${names}${sym} "
     done < <(tail -n +2 fno_universe.csv | cut -d, -f1 | tr -d '\r"' | tr '[:lower:]' '[:upper:]')
-    echo "m16 history: F&O universe coverage $(( $(tail -n +2 fno_universe.csv | wc -l) - missing )) file(s) present, ${missing} missing"
-    [ "$missing" -eq 0 ] || return 1
+    if [ "$missing" -eq 0 ]; then
+      echo "m16 history: F&O universe coverage ${total}/${total} file(s) present, 0 missing"
+      return 0
+    fi
+    # Which absent names are known-dormant? The rule lives in m16_sector, used by
+    # the engine itself, so the guard and the session cannot disagree about who
+    # is expected to have history at all.
+    local dormant
+    dormant=$(python "$SCRIPT_DIR/m16_history_dormant.py" "$DATA_DIR" $names 2>/dev/null || true)
+    local still=0
+    for sym in $names; do
+      case " $dormant " in *" $sym "*) ;; *) still=$((still + 1)) ;; esac
+    done
+    echo "m16 history: F&O universe coverage $((total - missing))/${total} file(s) present; ${missing} absent, ${still} not dormant"
+    if [ "$still" -gt 0 ]; then
+      for sym in $names; do
+        case " $dormant " in *" $sym "*) echo "m16 history:   dormant (not polled): ${sym}" ;; *) echo "m16 history:   MISSING ${sym}" ;; esac
+      done
+      return 1
+    fi
+    for sym in $names; do
+      echo "m16 history:   dormant (not polled): ${sym}"
+    done
+    return 0
   fi
   return 0
 }

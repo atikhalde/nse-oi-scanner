@@ -109,6 +109,37 @@ M16_HISTORY_STRICT=1 M16_HISTORY_DIR="$WORK/data/history" \
   echo "PASS: the guard accepts a fully staged checkout" ||
   { echo "FAIL: the guard rejects a fully staged checkout"; fail=1; }
 
+# ------------------------------------------- phase 2b: the shape of a real morning
+# A real bootstrap can NEVER write ICICIPRULI (its Yahoo series ended years ago),
+# so the checkout every morning is missing it. On 2026-12-10 the guard counted it
+# as a gap and refused to start every live workflow - the guard itself was the
+# outage. This phase reproduces that exact checkout, and then proves the guard
+# still catches a live name going missing.
+say "phase 2b - the shape a real morning actually has (a retired name absent)"
+cp -a "$WORK/data/history" "$WORK/data/history_full"
+rm -f "$WORK/data/history/ICICIPRULI.csv"
+M16_HISTORY_STRICT=1 M16_HISTORY_DIR="$WORK/data/history" \
+  "$ROOT/m16_history_cache.sh" verify > /tmp/m16_p2b.log 2>&1 &&
+  echo "PASS: a retired name does not block the session" ||
+  { echo "FAIL: a retired name still blocks the session"; sed 's/^/  /' /tmp/m16_p2b.log; fail=1; }
+grep -q "dormant (not polled): ICICIPRULI" /tmp/m16_p2b.log &&
+  echo "PASS: the guard says which name it skipped" ||
+  { echo "FAIL: the guard skipped a name without saying so"; fail=1; }
+
+# The dangerous direction: a live name missing must still stop the run.
+rm -f "$WORK/data/history/RELIANCE.csv"
+if M16_HISTORY_STRICT=1 M16_HISTORY_DIR="$WORK/data/history" \
+     "$ROOT/m16_history_cache.sh" verify > /tmp/m16_p2c.log 2>&1; then
+  echo "FAIL: a missing live name (RELIANCE) was excused - the guard is decorative"
+  fail=1
+else
+  grep -q "MISSING RELIANCE" /tmp/m16_p2c.log &&
+    echo "PASS: a missing live name still stops the session" ||
+    { echo "FAIL: refused, but did not name RELIANCE"; fail=1; }
+fi
+rm -rf "$WORK/data/history"
+mv "$WORK/data/history_full" "$WORK/data/history"
+
 say "phase 3 - what readiness still says with history present"
 cd "$WORK" || exit 2
 M16_READINESS_PROBE_MOVERS=0 "$PY" -u m16_runner.py --readiness-check "$TARGET" > readiness_staged.json 2> readiness_staged.err || true

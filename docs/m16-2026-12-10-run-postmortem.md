@@ -146,6 +146,30 @@ Proof in production on 2026-12-10: bootstrap 186 published
 and passed the strict guard; M6 run 2638 flipped its guard from `failure` to
 `success` on the same cache.
 
+## 4c. Follow-up: the guard itself was the next outage
+
+`m16_history_cache.sh status` counted all 217 rows of `fno_universe.csv` and
+failed on any absent one. But `ICICIPRULI` can never be written — its Yahoo
+series ended years ago — so every morning reported **"216 present, 1 missing"**
+and every live workflow refused to start. The second guard bug in two days, and
+the same shape as the first: a check that fails the system it protects.
+
+The exemption needed care, and the first attempt was wrong:
+
+| Attempt | Result |
+|---|---|
+| absent ⇒ dormant | excused a deleted **RELIANCE** — would have run blind on a live bank |
+| reuse `m16_sector.dormant_members()` | always empty here: that rule compares series that *have* bars, and every file shares one last session |
+| **curated list + cache evidence** | correct in both directions |
+
+`ICICIPRULI` is now listed in `m16_dormant_symbols.txt` with a date and a reason.
+A name is excused only when (a) that list names it, or (b) its CSV exists but
+trails the freshest series by more than a week — the same premise
+`inactive_symbols()` uses to stop polling it. If *every* series is stale, nothing
+is excused. `m16_tomorrow_readiness.sh` gained **phase 2b**, which reproduces the
+real morning (retired name absent) and asserts a deleted live name still stops
+the run.
+
 ## 5. What remains manual
 
 1. **Rotate or unset the mirror secrets** (`M16_BOT_TOKEN_2`, `M16_CHAT_ID_2`).
