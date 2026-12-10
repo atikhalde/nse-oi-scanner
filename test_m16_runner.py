@@ -3530,7 +3530,8 @@ class HistoryTransportTests(unittest.TestCase):
             proc = subprocess.run([str(self.helper), "status"], cwd=tmp, env=env,
                                   capture_output=True, text=True)
             self.assertEqual(proc.returncode, 1)
-            self.assertIn("1 missing", proc.stdout)
+            self.assertIn("MISSING RELIANCE", proc.stdout)
+            self.assertIn("1/2 file(s) present", proc.stdout)
             (hist / "RELIANCE.csv").write_text("dt,open,high,low,close,volume\n")
             proc = subprocess.run([str(self.helper), "status"], cwd=tmp, env=env,
                                   capture_output=True, text=True)
@@ -3629,6 +3630,74 @@ class HistoryTransportTests(unittest.TestCase):
             # No workflow may call live_runner --bootstrap directly any more.
             self.assertNotIn("live_runner.py --bootstrap", text,
                              f"{name} reimplements the seed instead of using the helper")
+
+    # ---------------------------------------------------------- dormant exemption
+    # 2026-12-10: ICICIPRULI (Yahoo series ended years ago) made the guard report
+    # "216 present, 1 missing" for ever, so every live workflow refused to start.
+    # The fix must excuse ONLY names with evidence, never merely-absent ones.
+
+    def _staged_history(self, tmp, days_old=0, skip=(), extra_stale=()):
+        import datetime
+        hist = Path(tmp) / "history"
+        hist.mkdir()
+        day = (datetime.date.today() - datetime.timedelta(days=days_old)).isoformat()
+        for sym in ("AXISBANK", "RELIANCE", "SBIN"):
+            if sym in skip:
+                continue
+            stamp = day
+            if sym in extra_stale:
+                stamp = (datetime.date.today() - datetime.timedelta(days=30)).isoformat()
+            (hist / f"{sym}.csv").write_text(
+                f"dt,open,high,low,close,volume\n{stamp} 15:25:00+05:30,1,1,1,1,0\n")
+        (Path(tmp) / "fno_universe.csv").write_text(
+            "symbol,name\n" + "".join(f"{s},x\n" for s in
+                                       ("AXISBANK", "RELIANCE", "SBIN", "ICICIPRULI")))
+        return hist
+
+    def test_a_retired_name_does_not_block_a_healthy_checkout(self):
+        """ICICIPRULI absent, everything else fresh -> ready, exit 0."""
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = self._staged_history(tmp)
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp,
+                                  env=dict(os.environ, M16_HISTORY_DIR=str(hist)),
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout)
+            self.assertIn("dormant (not polled): ICICIPRULI", proc.stdout)
+
+    def test_a_deleted_live_name_still_fails(self):
+        """The trap that nearly shipped: absence alone must never be excused.
+
+        A blanket "absent therefore dormant" rule excused a deleted RELIANCE in
+        testing, which would have let the session run blind on a live name.
+        """
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = self._staged_history(tmp, skip=("RELIANCE",))
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp,
+                                  env=dict(os.environ, M16_HISTORY_DIR=str(hist)),
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stdout)
+            self.assertIn("MISSING RELIANCE", proc.stdout)
+            self.assertNotIn("MISSING ICICIPRULI", proc.stdout)
+
+    def test_the_exemption_is_a_curated_list_not_a_rule(self):
+        import m16_history_dormant as D
+        self.assertIn("ICICIPRULI", D.curated())
+        # Never a live index/frontline name, or the guard would be decorative.
+        for live in ("RELIANCE", "SBIN", "AXISBANK", "HDFCBANK"):
+            self.assertNotIn(live, D.curated())
+
+    def test_every_series_stale_excuses_nothing(self):
+        """A restored-from-old-cache checkout must not excuse a live name."""
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = self._staged_history(tmp, days_old=30, skip=("RELIANCE",))
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp,
+                                  env=dict(os.environ, M16_HISTORY_DIR=str(hist)),
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stdout)
+            self.assertIn("MISSING RELIANCE", proc.stdout)
 
     def test_no_workflow_has_a_duplicate_yaml_key(self):
         """GitHub rejects a file with a repeated key; PyYAML silently keeps the

@@ -1,0 +1,24 @@
+# F&O names whose history can never be fetched, so the coverage guard must not
+# refuse a checkout for their absence.
+#
+# WHY THIS FILE EXISTS
+# On 2026-12-10 the history guard (m16_history_cache.sh status) counted all 217
+# rows of fno_universe.csv and reported "216 present, 1 missing" because of
+# ICICIPRULI, whose Yahoo series ended when the scrip merged. That failed every
+# live workflow - the guard becoming the outage it was written to prevent.
+#
+# WHY IT IS A CURATED LIST AND NOT A RULE
+# The obvious rule, "absent therefore dormant", is dangerous: it excused a
+# deleted RELIANCE in testing. A name may only be skipped when something says the
+# exchange no longer serves it. Bootstrap's own verify already takes this
+# position - it excludes names whose last bar is more than a week old rather than
+# failing the refresh.
+#
+# HOW TO ADD A NAME
+# Only after confirming the series is genuinely gone (merged, delisted, renamed -
+# e.g. a symbol change means it now lives under the new ticker). Add the OLD
+# symbol, one per line, with the date and the reason. Never add a live name to
+# make a red morning green: that is how a guard stops guarding.
+#
+# FORMAT: SYMBOL   # YYYY-MM-DD reason
+ICICIPRULI        # 2026-12-10 Yahoo series ended; scrip merged/renamed, no 5m bars since 2019
