@@ -1,5 +1,35 @@
 # Workflow checkout/race fix
 
+## 2026-12-10 (later) — every model now recovers a cold cache itself
+
+The transport fixed above was wired but **untimed and unrecoverable**. Real
+evidence from the morning of 2026-12-10:
+
+* bootstrap 08:45 IST measures **10–11 minutes** (runs 182–185), but M16 starts
+  08:55 — the runner restored ten minutes before the cache was written.
+* `history_health` 0/217 made **M6 fail four consecutive ticks** (runs
+  2634–2637) on the strict guard; it only recovered when a bootstrap published
+  the key (run 2638: guard `failure → success`).
+
+Three changes, all on `main` now:
+
+1. **Bootstrap publishes the cache immediately after the download**, no longer
+   behind `label_learn`, the data commit, the universe check and the readiness
+   probe. It also **fails the run** when it publishes no key at all (last step,
+   so the commit and verification still get their turn), and it starts at
+   **08:15 IST** instead of 08:45 — ~30 minutes of slack before the first shift.
+2. **`./m16_history_cache.sh seed-if-cold`** is the recovery half of the guard:
+   when a live workflow finds no history it fetches the 217 F&O names directly
+   (~9 min) instead of starting blind. **M16, M6, M15, M3, M2 and M5 all use it**,
+   so the six workflows cannot drift — the behaviour lives in one script.
+3. Each live workflow now **warns, seeds, then fails**: the soft `status` check
+   and the bounded seed run first, and only the strict `verify` immediately
+   before the session can end the day.
+
+Bootstrap run 186 (11:04 IST) published `m16-history-2026-12-10-48479061156`
+(24 MB), M16 run 621 seeded 217 names and passed the strict guard, and M6 run
+2638 cleared its guard — the transport proven in production, not just in tests.
+
 ## 2026-12-10 — nothing could seed: `data/history` had no transport
 
 Symptom: every M16 run started, found all 217 active symbols unhealthy within

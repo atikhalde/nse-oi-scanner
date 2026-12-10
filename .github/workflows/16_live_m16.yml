@@ -215,30 +215,15 @@ jobs:
       - run: pip install -r requirements.txt
         if: steps.market.outputs.should_run == 'true'
       - name: Seed history directly when the cache was cold
-        # The last line of defence. data/history is git-ignored, so a cache miss
-        # means this checkout genuinely has nothing - the 2026-12-10 condition.
-        # Rather than starting blind, fetch the prior-day series directly for the
-        # F&O universe. Costs ~8-9 minutes once, which lands well before the
-        # first actionable 09:20 candle; entries are not possible before it.
-        #
-        # Bounded and idempotent: it does nothing when the cache was warm, and a
-        # failure here falls through to the strict guard below, which is where a
-        # genuinely unavailable history must fail.
+        # The last line of defence, shared with M2/M5/M6/M15 so the six workflows
+        # cannot drift: a cold cache costs ~9 minutes, not the whole day
+        # (2026-12-10). Bounded and non-fatal; a failure falls through to the
+        # strict guard below, which is where an unavailable history must fail.
         if: steps.market.outputs.should_run == 'true'
         timeout-minutes: 15
         continue-on-error: true
         run: |
-          count=$(find data/history -maxdepth 1 -name '*.csv' 2>/dev/null | wc -l | tr -d ' ')
-          if [ "$count" -gt 0 ]; then
-            echo "history already present ($count files); no direct seed needed"
-            exit 0
-          fi
-          echo "::warning title=M16 history cold::cache restore produced no CSVs; seeding history directly"
-          # 217 F&O names, not 352: the F&O universe is what the sector baskets
-          # and every validated seed need, and ~2.5s/name means the full scan
-          # universe would not finish before the session mattered. The extras are
-          # scan-only and arrive with the next full bootstrap.
-          M16_BOOTSTRAP_ONLY_FNO=1 python -u live_runner.py --bootstrap refresh-60d 2>&1 | tail -30
+          ./m16_history_cache.sh seed-if-cold
 
       - name: M16 offline regressions
         id: regressions

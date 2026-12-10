@@ -39,18 +39,33 @@ jobs:
           key: m16-history-${{ github.run_id }}
           restore-keys: |
             m16-history-
-      - name: History must be present before the session can seed
-        # Fail here, in seconds, instead of seven minutes into a session. This is
-        # the guard that would have turned today's silent blind start into an
-        # obvious red step on the first run.
+      - name: History cache check (warn here, fail after the self-heal below)
+        # Report the state in seconds so the log says what happened, but do not
+        # fail yet: a cold cache is recoverable (next step), and dying here is
+        # what turned "bootstrap was a minute late" into a lost day on 2026-12-10.
         run: |
-          # Strict inside the IST session window, a warning on an off-hours
-          # dispatch: an idle tick must not go red, a live one must not start blind.
-          ./m16_history_cache.sh verify
+          ./m16_history_cache.sh status || echo "::warning title=M16 history cold::no history from the cache; attempting a direct seed"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: Seed history directly when the cache was cold
+        # The last line of defence. data/history is git-ignored, so a cache miss
+        # means this checkout genuinely has nothing - the 2026-12-10 condition.
+        # Instead of starting blind, fetch the F&O history directly (~9 min for
+        # 217 names). Bounded and idempotent: it does nothing when the cache was
+        # warm, and a failure falls through to the strict guard below, which is
+        # where a genuinely unavailable history must fail.
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          ./m16_history_cache.sh seed-if-cold
+      - name: History must be present before the session can seed
+        # Reached only after the cache restore AND the direct seed both failed.
+        # Strict inside the IST session window, a warning on an off-hours
+        # dispatch: an idle tick must not go red, a live one must not start blind.
+        run: |
+          ./m16_history_cache.sh verify
       - run: python -u m5_runner.py --loop 1
       - name: commit state + reports
         if: always()

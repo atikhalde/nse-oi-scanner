@@ -126,6 +126,26 @@ Details worth remembering:
 * Every workflow YAML parses; every live workflow loads the cache **before**
   `setup-python`, i.e. before any module that reads `HIST` is imported.
 
+## 4b. Follow-up: the transport was wired but untimed (same day)
+
+Testing the fix against the live system, not just the mocks, exposed three
+defects that would have repeated the loss on the next morning:
+
+| Defect | Evidence | Fix |
+|---|---|---|
+| Save sat at the end of bootstrap | 08:45 start + 11 min = 08:56; M16 restores at 08:55 | publish immediately after the download |
+| Bootstrap fired too late | 4 runs measured 10–11 min | cron 08:45 → **08:15 IST** (~30 min slack) |
+| A cold cache was fatal | M6 failed runs 2634–2637 on the guard | `m16_history_cache.sh seed-if-cold` in all six live workflows |
+
+The guard now reads **warn → seed → fail**: a cold cache costs ~9 minutes, and
+a genuinely unavailable history still ends the day loudly. The seed is one
+subcommand used by six workflows, not six copies.
+
+Proof in production on 2026-12-10: bootstrap 186 published
+`m16-history-2026-12-10-48479061156` (24 MB); M16 run 621 self-healed 217 names
+and passed the strict guard; M6 run 2638 flipped its guard from `failure` to
+`success` on the same cache.
+
 ## 5. What remains manual
 
 1. **Rotate or unset the mirror secrets** (`M16_BOT_TOKEN_2`, `M16_CHAT_ID_2`).

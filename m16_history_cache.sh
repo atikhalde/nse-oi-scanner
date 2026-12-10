@@ -25,6 +25,7 @@
 #   ./m16_history_cache.sh save        # after refresh-60d, in bootstrap
 #   ./m16_history_cache.sh restore     # inside every live runner, before the session
 #   ./m16_history_cache.sh status      # what this checkout actually has
+#   ./m16_history_cache.sh seed-if-cold  # recover a cold cache, then verify
 #
 # Exit status: 0 always for save/restore (a cache miss must never stop a shift -
 # the run then behaves exactly like 2026-12-10 and readiness says so loudly);
@@ -96,6 +97,31 @@ restore() {
   return 0
 }
 
+# `seed-if-cold` is the recovery half of the guard. A cold cache must cost a
+# model minutes, not its whole day: 2026-12-10 every model started blind, hit
+# the strict guard and lost the session. On a cold cache each live workflow calls
+# this, gets the F&O history directly, and only then meets `verify`.
+#
+# The F&O universe (217 names, ~2.5s each) and not the full 352-name scan
+# universe: the baskets and every validated seed need the F&O names before the
+# first close, and 352 would not finish in time.
+#
+# Never fatal. A failure here leaves the checkout empty and `verify` fails it
+# loudly, which is the correct outcome for a genuinely unavailable history.
+seed_if_cold() {
+  local n
+  n=$(count)
+  if [ "$n" -gt 0 ]; then
+    echo "m16 history: ${n} file(s) already present; no direct seed needed"
+    return 0
+  fi
+  echo "::warning title=M16 history cold::cache restore produced no CSVs; seeding the F&O universe directly"
+  M16_BOOTSTRAP_ONLY_FNO=1 python -u live_runner.py --bootstrap refresh-60d 2>&1 | tail -30 || true
+  n=$(count)
+  echo "m16 history: ${n} file(s) after the direct seed"
+  [ "$n" -gt 0 ]
+}
+
 # `verify` is the pre-session guard. Inside the IST session window an empty
 # history is a hard failure (the run cannot produce a single alert, so failing in
 # seconds beats burning a session start and an outage exit); outside the window a
@@ -120,9 +146,10 @@ verify() {
 }
 
 case "${1:-status}" in
-  save)    save ;;
+  save)         save ;;
+  seed-if-cold) seed_if_cold ;;
   restore) restore ;;
   status)  status ;;
   verify)  verify ;;
-  *) echo "usage: $0 {save|restore|status|verify}" >&2; exit 2 ;;
+  *) echo "usage: $0 {save|restore|status|seed-if-cold|verify}" >&2; exit 2 ;;
 esac
