@@ -3569,7 +3569,7 @@ class HistoryTransportTests(unittest.TestCase):
         """A cache miss must cost minutes, not the whole day."""
         text = (self.root / ".github/workflows/16_live_m16.yml").read_text()
         self.assertIn("Seed history directly when the cache was cold", text)
-        self.assertIn("live_runner.py --bootstrap refresh-60d", text)
+        self.assertIn("./m16_history_cache.sh seed-if-cold", text)
         # The self-heal must be bounded and non-fatal, and the strict guard must
         # still come last so a genuinely empty history still fails loudly.
         heal = text.index("Seed history directly when the cache was cold")
@@ -3590,6 +3590,57 @@ class HistoryTransportTests(unittest.TestCase):
                        "import live_runner as L; print(len(L.bootstrap_symbols()))"],
                       cwd=self.root, env=env, capture_output=True, text=True)
         self.assertGreater(int(full.stdout.strip()), 217, "the scheduled bootstrap keeps the full universe")
+
+    def test_every_live_workflow_self_heals_before_it_fails(self):
+        """Six models share one cache; a cold one must cost minutes, not a day.
+
+        2026-12-10: M6 died on the history guard on four consecutive ticks
+        (runs 2634-2637) and only recovered when a bootstrap finally published
+        the cache. Each workflow must therefore recover on its own.
+        """
+        import yaml
+        live = ("16_live_m16.yml", "6_live_m6.yml", "15_live_m15.yml",
+                "3_live.yml", "4_live_m2.yml", "5_live_m5.yml")
+        for name in live:
+            path = self.root / ".github/workflows" / name
+            doc = yaml.safe_load(path.read_text())
+            steps = [st for job in doc["jobs"].values() for st in (job.get("steps") or [])]
+            names = [st.get("name") or st.get("uses") or st.get("run", "") for st in steps]
+            self.assertIn("Seed history directly when the cache was cold", names,
+                          f"{name} cannot recover from a cold cache")
+            heal = names.index("Seed history directly when the cache was cold")
+            guard = names.index("History must be present before the session can seed")
+            self.assertLess(heal, guard, f"{name} fails before it tries to heal")
+            # The seed runs python: it cannot precede setup-python/pip install.
+            pip = next(i for i, n in enumerate(names) if "pip install -r requirements" in str(n))
+            self.assertLess(pip, heal, f"{name} seeds before its dependencies exist")
+            # And it must never be fatal: the strict guard is the judge.
+            self.assertTrue(steps[heal].get("continue-on-error"), f"{name} seed is fatal")
+
+    def test_all_live_workflows_share_one_seed_implementation(self):
+        """The behaviour lives in the script, not copied into six workflows."""
+        script = (self.root / "m16_history_cache.sh").read_text()
+        self.assertIn("seed-if-cold)", script)
+        self.assertIn("M16_BOOTSTRAP_ONLY_FNO=1", script)
+        for name in ("16_live_m16.yml", "6_live_m6.yml", "15_live_m15.yml",
+                     "3_live.yml", "4_live_m2.yml", "5_live_m5.yml"):
+            text = (self.root / ".github/workflows" / name).read_text()
+            self.assertIn("./m16_history_cache.sh seed-if-cold", text, name)
+            # No workflow may call live_runner --bootstrap directly any more.
+            self.assertNotIn("live_runner.py --bootstrap", text,
+                             f"{name} reimplements the seed instead of using the helper")
+
+    def test_seed_if_cold_is_a_no_op_when_history_exists(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = Path(tmp) / "history"
+            hist.mkdir()
+            (hist / "AXISBANK.csv").write_text("dt,open\n")
+            proc = subprocess.run([str(self.helper), "seed-if-cold"], cwd=tmp,
+                                  env=dict(os.environ, M16_HISTORY_DIR=str(hist)),
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0)
+            self.assertIn("no direct seed needed", proc.stdout)
 
     def test_bootstrap_fails_when_it_publishes_no_cache(self):
         text = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
