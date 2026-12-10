@@ -3630,6 +3630,37 @@ class HistoryTransportTests(unittest.TestCase):
             self.assertNotIn("live_runner.py --bootstrap", text,
                              f"{name} reimplements the seed instead of using the helper")
 
+    def test_no_workflow_has_a_duplicate_yaml_key(self):
+        """GitHub rejects a file with a repeated key; PyYAML silently keeps the
+        last one, so a normal parse() cannot catch it.
+
+        2026-12-10: an edit that added `if:` to the M6 seed step left the old
+        `if:` line above it. The file still parsed locally, tests stayed green,
+        and main went red on every M6 tick with the workflow named by its PATH -
+        the signature of an invalid workflow file.
+        """
+        import yaml, glob
+
+        def strict(loader, node, deep=False):
+            seen = {}
+            for key_node, value_node in node.value:
+                key = loader.construct_object(key_node, deep=deep)
+                if key in seen:
+                    raise AssertionError(
+                        f"duplicate key {key!r} at line {key_node.start_mark.line + 1}")
+                seen[key] = loader.construct_object(value_node, deep=deep)
+            return seen
+
+        loader_cls = type("StrictLoader", (yaml.SafeLoader,), {})
+        loader_cls.add_constructor(
+            yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, strict)
+        for path in sorted(glob.glob(str(self.root / ".github/workflows/*.yml"))):
+            with open(path, encoding="utf-8") as fh:
+                try:
+                    yaml.load(fh, Loader=loader_cls)
+                except AssertionError as exc:
+                    self.fail(f"{path}: {exc}")
+
     def test_seed_if_cold_is_a_no_op_when_history_exists(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as tmp:
