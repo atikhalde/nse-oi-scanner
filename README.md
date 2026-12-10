@@ -1,5 +1,48 @@
 # Workflow checkout/race fix
 
+## 2026-12-10 — nothing could seed: `data/history` had no transport
+
+Symptom: every M16 run started, found all 217 active symbols unhealthy within
+minutes, and exited with *"sustained widespread outage; requesting supervised
+restart"*. Five session starts burned, zero alerts, zero setups, zero cursors.
+
+Cause: commit `4027bef` (2026-12-09) purged `data/history/*.csv` from git and
+added it to `.gitignore` to shrink the workspace snapshot. The only thing that
+had ever delivered that history to a runner was `git add data/` inside
+`2_bootstrap.yml`, and `git add` **silently skips ignored files** — so bootstrap
+reported success while saving nothing (`3c54479` touched only `data/oi_prev.csv`).
+Every live checkout therefore began empty:
+
+```
+0/217 histories -> 0 seeds -> no sector basket input
+                -> "sector board does not match validated current inputs"
+                -> entry gate blocks everything -> 217 unhealthy -> outage exit
+```
+
+Fix — history now travels out of band, and nothing can silently lose it again:
+
+1. **`m16_history_cache.sh`** is the single definition of the cache keys
+   (`save` in bootstrap, `restore` + `verify` in every live workflow, `status`
+   for a human). Keys can no longer drift between the two halves.
+2. **`2_bootstrap.yml`** saves `data/history` with `actions/cache/save` under
+   `m16-history-<date>-<run id>`, and its readiness report now fails the step
+   when the CSV count is zero instead of passing quietly.
+3. **Every live workflow** (`16`, `6`, `15`, `3`, `4`, `5`) and `1_test.yml`
+   restores that cache before anything imports a runner, then runs
+   `verify`: **fatal inside the IST session window, a warning off-hours**, so an
+   idle tick stays green while a live run refuses to start blind.
+4. **`readiness_check`** grew four structural assertions (live workflow guards
+   history, live workflow restores the cache, bootstrap saves it, the key carries
+   a run id) — the 08:45 bootstrap run now catches a removed transport before the
+   market instead of at 09:20.
+5. **`test_m16_runner.HistoryTransportTests`** (7 tests) fails if any of that
+   wiring is removed, including one that reproduces today's blind checkout.
+6. **`m16_tomorrow_readiness.sh`** replays the whole thing offline: phase 1
+   proves an empty checkout is refused, phase 2 stages history the way the cache
+   delivers it, phase 3 asserts readiness is no longer history-blocked
+   (`ready: true`, 352/352 histories, 0 missing baskets).
+
+
 ## Reports and activity files live in `reports/<MODEL>/`
 
 Every end-of-day document is written into its own model's folder, so a model's

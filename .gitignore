@@ -35,10 +35,18 @@ reports/M16/telemetry_M16_2027-01-*.jsonl
 !reports/*/.gitkeep
 
 # Snapshot size: the workspace is what agents snapshot, and the committed
-# history/labels were most of it. Both are produced by the scheduled jobs, so
-# they are no longer tracked:
+# history/labels were most of it. Both are produced by the scheduled jobs:
 #   * data/history/*.csv  - "2. Bootstrap" re-downloads the 60-day series for
-#     every scan name each weekday at 08:45 IST and commits it to main itself.
+#     every scan name each weekday at 08:45 IST. It stays OUT of git (406 files,
+#     ~160 MB is what kept blowing the snapshot limit) but it MUST reach the
+#     live runners, which start from a fresh checkout every time. That path is
+#     the actions/cache ladder in .github/workflows/2_bootstrap.yml (save) and
+#     every *_live_*.yml (restore) - see m16_history_cache.sh.
+#     2026-12-10: the purge that added this ignore line also killed the only
+#     transport, `git add data/` skipped the files silently, and every run began
+#     with 0 of 217 histories - no seeds, no sector board, 5 restarts, no alerts.
+#     If you ever remove the cache steps, put history back in git or the live
+#     models cannot start.
 #   * learn/labeled_*.csv - label_learn.py rebuilds a day's labels from the raw
 #     logs whenever they are missing.
 #   * learn/m1[234]_candidates_*.csv - snapshots of retired models, read by

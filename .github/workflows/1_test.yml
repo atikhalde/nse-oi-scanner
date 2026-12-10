@@ -14,6 +14,16 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v5
+      - name: Restore prior-day history (cache written by workflow 2)
+        # This suite replays whole sessions; most of its history checks skip
+        # without data/history, which made a green run say nothing about the
+        # thing that broke on 2026-12-10. Restore it so the checks mean something.
+        uses: actions/cache/restore@v4
+        with:
+          path: data/history
+          key: m16-history-${{ github.run_id }}
+          restore-keys: |
+            m16-history-
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
