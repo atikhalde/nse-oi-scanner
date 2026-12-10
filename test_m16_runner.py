@@ -3536,6 +3536,66 @@ class HistoryTransportTests(unittest.TestCase):
                                   capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0)
 
+    def test_bootstrap_publishes_history_before_it_can_be_slow(self):
+        """The save must not sit behind label_learn/commit/verify/readiness.
+
+        2026-12-10: bootstrap starts 08:45 IST and takes ~11 min; the M16 shift
+        starts 08:55. With the save at the END of the job, the live restore ran
+        ten minutes before the key existed, the strict guard fired, and the day
+        was lost. The CSVs are whole when the download returns.
+        """
+        text = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
+        save_at = text.index("id: hist_save")
+        download_at = text.index("download history for the whole scan universe")
+        self.assertLess(download_at, save_at, "save must follow the download")
+        for later in ("label_learn.py", "commit data safely against moving main",
+                      "verify the F&O universe has yesterday's history"):
+            self.assertLess(save_at, text.index(later),
+                            f"the history save must run before {later!r}")
+
+    def test_bootstrap_starts_well_before_the_earliest_live_shift(self):
+        """08:45 + 11 min finished AFTER the 08:55 runner had already restored."""
+        import re as _re
+        boot = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
+        live = (self.root / ".github/workflows/16_live_m16.yml").read_text()
+        boot_h, boot_m = map(int, _re.search(r'cron: "(\d+) (\d+)', boot).groups()[:2][::-1])
+        live_h, live_m = map(int, _re.search(r'cron: "(\d+) (\d+)', live).groups()[:2][::-1])
+        boot_min, live_min = boot_h * 60 + boot_m, live_h * 60 + live_m
+        # A measured refresh is 10-11 minutes; demand at least 25 minutes of slack.
+        self.assertGreaterEqual(live_min - boot_min, 25,
+                                "bootstrap needs >=25 min of slack before the first live shift")
+
+    def test_a_cold_cache_self_heals_instead_of_killing_the_session(self):
+        """A cache miss must cost minutes, not the whole day."""
+        text = (self.root / ".github/workflows/16_live_m16.yml").read_text()
+        self.assertIn("Seed history directly when the cache was cold", text)
+        self.assertIn("live_runner.py --bootstrap refresh-60d", text)
+        # The self-heal must be bounded and non-fatal, and the strict guard must
+        # still come last so a genuinely empty history still fails loudly.
+        heal = text.index("Seed history directly when the cache was cold")
+        guard = text.index("History must be present before the session can seed")
+        self.assertLess(heal, guard)
+        self.assertIn("continue-on-error: true", text[heal:guard])
+
+    def test_emergency_seed_is_scoped_to_the_fno_universe(self):
+        """217 names seed in minutes; 352 would not finish before the session."""
+        import subprocess as sp, os as _os
+        env = dict(_os.environ, M16_BOOTSTRAP_ONLY_FNO="1", M16_EXTRA_UNIVERSE="1")
+        out = sp.run([_os.sys.executable, "-c",
+                      "import live_runner as L; print(len(L.bootstrap_symbols()))"],
+                     cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), "217", out.stderr[-400:])
+        env.pop("M16_BOOTSTRAP_ONLY_FNO")
+        full = sp.run([_os.sys.executable, "-c",
+                       "import live_runner as L; print(len(L.bootstrap_symbols()))"],
+                      cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertGreater(int(full.stdout.strip()), 217, "the scheduled bootstrap keeps the full universe")
+
+    def test_bootstrap_fails_when_it_publishes_no_cache(self):
+        text = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
+        self.assertIn("The published cache must actually exist", text)
+        self.assertIn("no history cache was published by this run", text)
+
     def test_readiness_flags_a_live_workflow_without_the_history_transport(self):
         """The 08:45 bootstrap readiness run must catch a removed restore step."""
         import tempfile

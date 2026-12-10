@@ -3,7 +3,11 @@ name: "2. Bootstrap — daily history download"
 on:
   workflow_dispatch:          # run once manually after pushing, then it self-schedules
   schedule:
-    - cron: "15 3 * * 1-5"    # 08:45 IST weekdays, before market open
+    # 08:15 IST, not 08:45. The refresh measures 10-11 minutes, and the earliest
+    # live shift (M16) starts at 08:55 IST: at 08:45 the cache was still being
+    # written when the runner tried to restore it, so a slow morning became a
+    # blind morning. 08:15 leaves ~30 minutes of slack for a retry.
+    - cron: "45 2 * * 1-5"    # 08:15 IST weekdays, well before market open
 
 permissions:
   contents: write
@@ -78,6 +82,33 @@ jobs:
             "") echo "::warning::bootstrap produced no result line" ;;
             *) echo "::warning::$line" ;;
           esac
+      - name: Save the history cache before anything else can be slow or fail
+        # TIMING, learned the hard way: bootstrap starts 08:45 IST and measures
+        # ~11 min, while the M16 live shift starts 08:55 IST - ten minutes
+        # BEFORE the refresh finishes. With the save sitting at the end of this
+        # job (behind commits, verification and a readiness probe), the live
+        # 08:55 restore found no cache at all, the strict guard fired, and a
+        # slow refresh became a dead day. The CSVs are complete the moment the
+        # download step returns, so publish them right here.
+        #
+        # Runs even when readiness says "not ready": the CSVs are what make the
+        # next run ready, and a cache miss here is what 2026-12-10 looked like.
+        # The key builder is m16_history_cache.sh so save/restore cannot drift.
+        id: hist_save
+        if: always()
+        run: |
+          # Never let this abort the rest of the job: the commit of data/learn/
+          # and the universe verification still have to happen. An empty save is
+          # reported at the end of the job, where it can be red without skipping
+          # those steps.
+          ./m16_history_cache.sh save || echo "::error title=M16 history::bootstrap produced no CSVs to publish"
+          ./m16_history_cache.sh status || true
+      - uses: actions/cache/save@v4
+        if: always() && steps.hist_save.outputs.key != ''
+        with:
+          path: ${{ steps.hist_save.outputs.path }}
+          key: ${{ steps.hist_save.outputs.key }}
+
       - run: python -u label_learn.py   # Phase-0 Learning Log labeler (ML dataset build-up)
       - name: commit data safely against moving main
         run: |
@@ -184,16 +215,15 @@ jobs:
             echo "::warning title=M16 movers::NSE refused the runner - alerts will rank our own bars and label them"
           fi
 
-      - name: Save the history cache for every live runner today
-        # Runs even when readiness says "not ready": the CSVs are what make the
-        # next run ready, and a cache miss here is what 2026-12-10 looked like.
-        # The key builder is m16_history_cache.sh so save/restore cannot drift.
-        id: hist_save
+      - name: The published cache must actually exist
+        # The single assertion that would have caught 2026-12-09..10: bootstrap
+        # reported success every morning while publishing nothing. Now a missing
+        # key fails the run at the end, after the commit and verification had
+        # their turn.
+        if: always()
         run: |
-          ./m16_history_cache.sh save
-          ./m16_history_cache.sh status || true
-      - uses: actions/cache/save@v4
-        if: steps.hist_save.outputs.key != ''
-        with:
-          path: ${{ steps.hist_save.outputs.path }}
-          key: ${{ steps.hist_save.outputs.key }}
+          if [ -z "${{ steps.hist_save.outputs.key }}" ]; then
+            echo "::error title=M16 history::no history cache was published by this run - every live workflow today will start blind. Check 'download history' above."
+            exit 1
+          fi
+          echo "history cache published as ${{ steps.hist_save.outputs.key }}"

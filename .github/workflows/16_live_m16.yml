@@ -201,14 +201,12 @@ jobs:
           key: m16-history-${{ github.run_id }}
           restore-keys: |
             m16-history-
-      - name: History must be present before the session can seed
-        # Fail here, in seconds, instead of seven minutes into a session. This is
-        # the guard that would have turned today's silent blind start into an
-        # obvious red step on the first run.
+      - name: History cache check (warn here, fail after the self-heal below)
+        # Report the state in seconds so the log says what happened, but do not
+        # fail yet: a cold cache is recoverable (next step), and dying here is
+        # what turned "bootstrap was 60s late" into a lost day.
         run: |
-          # Strict inside the IST session window, a warning on an off-hours
-          # dispatch: an idle tick must not go red, a live one must not start blind.
-          ./m16_history_cache.sh verify
+          ./m16_history_cache.sh status || echo "::warning title=M16 history cold::no history from the cache; attempting a direct seed"
       - uses: actions/setup-python@v6
         if: steps.market.outputs.should_run == 'true'
         with:
@@ -216,6 +214,32 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
         if: steps.market.outputs.should_run == 'true'
+      - name: Seed history directly when the cache was cold
+        # The last line of defence. data/history is git-ignored, so a cache miss
+        # means this checkout genuinely has nothing - the 2026-12-10 condition.
+        # Rather than starting blind, fetch the prior-day series directly for the
+        # F&O universe. Costs ~8-9 minutes once, which lands well before the
+        # first actionable 09:20 candle; entries are not possible before it.
+        #
+        # Bounded and idempotent: it does nothing when the cache was warm, and a
+        # failure here falls through to the strict guard below, which is where a
+        # genuinely unavailable history must fail.
+        if: steps.market.outputs.should_run == 'true'
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          count=$(find data/history -maxdepth 1 -name '*.csv' 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$count" -gt 0 ]; then
+            echo "history already present ($count files); no direct seed needed"
+            exit 0
+          fi
+          echo "::warning title=M16 history cold::cache restore produced no CSVs; seeding history directly"
+          # 217 F&O names, not 352: the F&O universe is what the sector baskets
+          # and every validated seed need, and ~2.5s/name means the full scan
+          # universe would not finish before the session mattered. The extras are
+          # scan-only and arrive with the next full bootstrap.
+          M16_BOOTSTRAP_ONLY_FNO=1 python -u live_runner.py --bootstrap refresh-60d 2>&1 | tail -30
+
       - name: M16 offline regressions
         id: regressions
         if: steps.market.outputs.should_run == 'true'
@@ -276,6 +300,13 @@ jobs:
           # this workflow's structure. Printed on every start so the run log itself
           # says whether the session began clean.
           python -u m16_runner.py --readiness-check 2>&1 | tee m16_readiness.log || true
+      - name: History must be present before the session can seed
+        # Strict inside the IST session window, a warning on an off-hours
+        # dispatch: an idle tick must not go red, a live one must not start blind.
+        # Reached only after the cache restore AND the direct seed both failed.
+        run: |
+          ./m16_history_cache.sh verify
+
       - name: M16 dedicated session
         if: steps.market.outputs.should_run == 'true'
         env:
