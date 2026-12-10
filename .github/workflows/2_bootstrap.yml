@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write          # actions/cache save of data/history (see the last step)
 
 concurrency:
   group: bootstrap
@@ -31,6 +32,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Restore last night's history cache (best effort)
+        id: hist_restore
+        uses: actions/cache/restore@v4
+        with:
+          path: data/history
+          key: m16-history-${{ github.run_id }}
+          restore-keys: |
+            m16-history-
       - run: pip install -r requirements.txt
       - name: check the Dhan token secret
         run: |
@@ -76,6 +85,9 @@ jobs:
           git config user.name "paper-bot"
           git config user.email "paper-bot@users.noreply.github.com"
           git add data/ learn/
+          # data/history/*.csv is git-ignored by design (see .gitignore): it travels
+          # through the cache steps below, not through this commit. Do not "fix"
+          # that with `git add -f` - 160 MB in git is what broke the snapshot.
           if [ -f dhan_security_ids.csv ]; then git add dhan_security_ids.csv; fi
           if git diff --cached --quiet; then
             echo "nothing to commit"
@@ -171,3 +183,17 @@ jobs:
           else
             echo "::warning title=M16 movers::NSE refused the runner - alerts will rank our own bars and label them"
           fi
+
+      - name: Save the history cache for every live runner today
+        # Runs even when readiness says "not ready": the CSVs are what make the
+        # next run ready, and a cache miss here is what 2026-12-10 looked like.
+        # The key builder is m16_history_cache.sh so save/restore cannot drift.
+        id: hist_save
+        run: |
+          ./m16_history_cache.sh save
+          ./m16_history_cache.sh status || true
+      - uses: actions/cache/save@v4
+        if: steps.hist_save.outputs.key != ''
+        with:
+          path: ${{ steps.hist_save.outputs.path }}
+          key: ${{ steps.hist_save.outputs.key }}

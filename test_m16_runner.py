@@ -3454,5 +3454,174 @@ class OperationalHygieneTests(unittest.TestCase):
             self.assertIn("m16_regressions.sh", issues)
 
 
+class HistoryTransportTests(unittest.TestCase):
+    """data/history is git-ignored, so it can only arrive by the cache ladder.
+
+    2026-12-10: `data/history/*.csv` was purged from git, `git add data/` in
+    workflow 2 silently skipped it, and every live run started with 0 of 217
+    histories - no seeds, no sector board, five restarts, zero alerts. These
+    tests fail if that transport is removed again.
+    """
+
+    def setUp(self):
+        self.root = Path(__file__).parent
+        self.helper = self.root / "m16_history_cache.sh"
+
+    def test_helper_exists_and_is_executable(self):
+        self.assertTrue(self.helper.exists(), "m16_history_cache.sh is the only save/restore key source")
+        self.assertTrue(os.access(self.helper, os.X_OK), "m16_history_cache.sh must be executable")
+
+    def test_bootstrap_saves_and_live_workflows_restore(self):
+        boot = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
+        self.assertIn("actions/cache/save@", boot)
+        self.assertIn("m16_history_cache.sh save", boot)
+        # A static key can only ever be written once; the run id keeps it re-savable.
+        self.assertIn("${{ github.run_id }}", boot)
+        for name in ("16_live_m16.yml", "6_live_m6.yml", "15_live_m15.yml",
+                     "3_live.yml", "4_live_m2.yml", "5_live_m5.yml"):
+            text = (self.root / ".github/workflows" / name).read_text()
+            self.assertIn("actions/cache/restore@", text, f"{name} does not restore data/history")
+            self.assertIn("m16-history-", text, f"{name} restores the wrong key prefix")
+            self.assertIn("m16_history_cache.sh verify", text,
+                          f"{name} would start blind instead of failing fast")
+
+    def test_history_stays_out_of_git_but_the_transport_is_documented(self):
+        ignore = (self.root / ".gitignore").read_text()
+        self.assertIn("data/history/*.csv", ignore)
+        # The purge's own comment has to say where the history goes instead, or the
+        # next person re-adds `git add -f` and re-inflates the snapshot.
+        self.assertIn("actions/cache", ignore)
+        self.assertIn("2_bootstrap.yml", ignore)
+
+    def test_status_reports_an_empty_checkout_as_not_ready(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, M16_HISTORY_DIR=os.path.join(tmp, "history"),
+                       M16_HISTORY_STRICT="0")
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp, env=env,
+                                  capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("EMPTY", proc.stdout)
+
+    def test_verify_is_fatal_inside_the_session_and_soft_outside_it(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base = dict(os.environ, M16_HISTORY_DIR=os.path.join(tmp, "history"))
+            hard = subprocess.run([str(self.helper), "verify"], cwd=tmp,
+                                  env=dict(base, M16_HISTORY_STRICT="1"),
+                                  capture_output=True, text=True)
+            soft = subprocess.run([str(self.helper), "verify"], cwd=tmp,
+                                  env=dict(base, M16_HISTORY_STRICT="0"),
+                                  capture_output=True, text=True)
+        self.assertEqual(hard.returncode, 1)
+        self.assertIn("::error title=M16 history missing", hard.stdout)
+        self.assertEqual(soft.returncode, 0)
+        self.assertIn("::warning title=M16 history missing", soft.stdout)
+
+    def test_status_rejects_a_checkout_missing_fno_names(self):
+        """Files present is not enough: a partial history is just as blind."""
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = Path(tmp) / "history"
+            hist.mkdir()
+            (Path(tmp) / "fno_universe.csv").write_text("symbol,name\nAXISBANK,x\nRELIANCE,y\n")
+            (hist / "AXISBANK.csv").write_text("dt,open,high,low,close,volume\n")
+            env = dict(os.environ, M16_HISTORY_DIR=str(hist))
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp, env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("1 missing", proc.stdout)
+            (hist / "RELIANCE.csv").write_text("dt,open,high,low,close,volume\n")
+            proc = subprocess.run([str(self.helper), "status"], cwd=tmp, env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0)
+
+    def test_readiness_flags_a_live_workflow_without_the_history_transport(self):
+        """The 08:45 bootstrap readiness run must catch a removed restore step."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            live = (self.root / ".github/workflows/16_live_m16.yml").read_text()
+            boot = (self.root / ".github/workflows/2_bootstrap.yml").read_text()
+            (root / ".github/workflows/16_live_m16.yml").write_text(
+                live.replace("uses: actions/cache/restore@v4", "uses: actions/upload-artifact@v7")
+                    .replace("m16_history_cache.sh verify", "true"))
+            (root / ".github/workflows/2_bootstrap.yml").write_text(
+                boot.replace("actions/cache/save@v4", "actions/upload-artifact@v7"))
+            (root / ".github/workflows/16_m16_checks.yml").write_text(
+                (self.root / ".github/workflows/16_m16_checks.yml").read_text())
+            real_script = (self.root / "m16_regressions.sh").read_text()
+            (root / "m16_regressions.sh").write_text(real_script)
+            for module in ("test_m16_transport", "test_m16_sector", "test_m16_rally",
+                           "test_m16_calendar", "test_m16_feed", "test_m16_runner",
+                           "test_m16_audit", "test_m16_telemetry", "test_m16_movers",
+                           "test_m16_movers_tape"):
+                (root / f"{module}.py").write_text("")
+            state = root / "state16.json"
+            state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
+            captured = {}
+            with patch.object(R, "ROOT", root), patch.object(R, "STATE", state), patch.object(
+                    R.shared.L, "SYMS", ["AXISBANK"]), patch.object(
+                    R.shared, "MEMBERS", {"BANK": ["AXISBANK"]}), patch.object(
+                    R.shared, "symbol_history", return_value={"ok": True, "last_day": "2026-11-26"}), patch(
+                    "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
+                self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
+            issues = " ".join(json.loads(captured["out"])["workflow"]["issues"])
+            self.assertIn("m16_history_cache.sh verify", issues)
+            self.assertIn("restore data/history", issues)
+            self.assertIn("bootstrap does not save", issues)
+
+
+class DeliveryHealthNoticeTests(unittest.TestCase):
+    """A configured-but-404 mirror must announce itself, not just log a TG_FAIL.
+
+    2026-12-10: the second destination answered 404 on every send while the
+    primary worked. Nine EOD files recorded the mirror as `failed`, nothing was
+    surfaced, and the first anyone heard of it was an uploaded log.
+    """
+
+    def _notice(self, ledger, targets):
+        out = []
+        with patch.object(R, "telegram_targets", return_value=targets), patch(
+                "builtins.print", side_effect=lambda *a, **k: out.append(str(a[0]) if a else "")):
+            R.announce_delivery_health({"eod_deliveries": ledger})
+        return " ".join(out)
+
+    def test_failed_mirror_is_annotated(self):
+        targets = [("tok-a", "chat-a"), ("tok-b", "chat-b")]
+        mirror = R.target_id(*targets[1])
+        text = self._notice({R.target_id(*targets[0]): "sent", mirror: "failed"}, targets)
+        self.assertIn("::warning title=M16 mirror Telegram unreachable::", text)
+        self.assertIn(mirror, text)
+
+    def test_healthy_or_single_destination_stays_quiet(self):
+        targets = [("tok-a", "chat-a"), ("tok-b", "chat-b")]
+        healthy = {R.target_id(*t): "sent" for t in targets}
+        self.assertNotIn("::warning", self._notice(healthy, targets))
+        self.assertNotIn("::warning", self._notice({}, targets[:1]))
+
+    def test_notice_never_sends_and_never_touches_the_ledger(self):
+        targets = [("tok-a", "chat-a"), ("tok-b", "chat-b")]
+        st = {"eod_deliveries": {R.target_id(*targets[1]): "failed"}}
+        with patch.object(R, "telegram_targets", return_value=targets), patch(
+                "builtins.print"), patch.object(R, "save") as save:
+            R.announce_delivery_health(st)
+        save.assert_not_called()
+        self.assertEqual(list(st["eod_deliveries"].values()), ["failed"])
+
+    def test_annotation_is_emitted_once_per_state(self):
+        """A five-minute loop runs 75 times a day; the warning must not spam."""
+        targets = [("tok-a", "chat-a"), ("tok-b", "chat-b")]
+        st = {"eod_deliveries": {R.target_id(*targets[1]): "failed"}}
+        out = []
+        with patch.object(R, "telegram_targets", return_value=targets), patch(
+                "builtins.print", side_effect=lambda *a, **k: out.append(str(a[0]))):
+            for _ in range(5):
+                R.announce_delivery_health(st)
+        self.assertEqual(sum("::warning title=M16 mirror" in line for line in out), 1)
+        self.assertEqual(st["delivery_alerts"], [R.target_id(*targets[1])])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -387,6 +387,69 @@ def deliver_targets(st, ledger, sender, can_send=lambda: True):
     return all(ledger.get(target_id(*target)) == "sent" for target in targets)
 
 
+def _delivery_ledgers(st):
+    """Every per-destination acknowledgement map in the state, wherever it lives."""
+    found = []
+
+    def walk(node, depth=0):
+        if depth > 3 or not isinstance(node, dict):
+            return
+        for key, value in node.items():
+            if isinstance(value, dict):
+                if "deliveries" in str(key):
+                    found.append(value)
+                walk(value, depth + 1)
+
+    walk(st)
+    return found
+
+
+def broken_destinations(st):
+    """Configured Telegram destinations whose last recorded delivery failed."""
+    try:
+        configured = telegram_targets()
+    except Exception:
+        return []
+    if len(configured) < 2:
+        return []
+    failed = set()
+    for ledger in _delivery_ledgers(st):
+        for key, status in ledger.items():
+            if status == "failed":
+                failed.add(key)
+    return [target_id(tok, chat) for tok, chat in configured
+            if target_id(tok, chat) in failed]
+
+
+def announce_delivery_health(st):
+    """Say out loud, once per run, which Telegram destination is unreachable.
+
+    2026-12-10: the mirror destination answered HTTP 404 on every message while
+    the primary worked, so every EOD document recorded `failed` for the mirror
+    and nobody found out - the only trace was a greppable `TG_FAIL` line buried
+    in a several-thousand-line run log. A delivery path that is configured but
+    broken is worse than one that is absent: it looks like a mirror and delivers
+    nothing.
+
+    Prints a workflow annotation (visible on the run summary), never sends
+    anything, never touches the delivery ledgers. The only state it writes is the
+    `delivery_alerts` list, so a five-minute loop warns once instead of 75 times.
+    """
+    broken = broken_destinations(st)
+    if not broken:
+        return []
+    already = set(st.get("delivery_alerts") or [])
+    if set(broken) - already:
+        configured = len(telegram_targets())
+        print(f"::warning title=M16 mirror Telegram unreachable::{len(broken)} of "
+              f"{configured} destination(s) recorded as failed "
+              f"({', '.join(broken)}); documents and alerts reached the primary only. "
+              f"Check M16_BOT_TOKEN_2 / M16_CHAT_ID_2 - a wrong chat id answers "
+              f"HTTP 404 'chat not found'.")
+        st["delivery_alerts"] = sorted(already | set(broken))
+    return broken
+
+
 def sample_alert_event(symbol="AXISBANK", price=1259.70):
     """A labelled fake event: its alert text exercises the real symbol/chart markup."""
     now = pd.Timestamp.now(tz="Asia/Kolkata")
@@ -1284,6 +1347,7 @@ def cycle(st, now, bars_map, cache, pool=None, dry_run=False):
                 observe_running(st, sym, bars, observed)
             save(st, dry_run)
             flush(st, observed, dry_run)
+            announce_delivery_health(st)
         except Exception as exc:
             st["diagnostics"].append(dict(at=model.stamp(observed).isoformat(), symbol=sym,
                                           reason=f"{type(exc).__name__}: {exc}"))
@@ -2536,6 +2600,21 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("no pull-request workflow runs m16_regressions.sh")
         if "movers_tape.py --pack" not in wf_text:
             workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
+        # The prior-day history is the one input every seed and every sector score
+        # depends on, and it is git-ignored (see .gitignore): it reaches this runner
+        # only through the cache ladder. On 2026-12-10 the transport was missing and
+        # the run started with 0 of 217 histories. Assert the wiring here, where a
+        # 08:45 bootstrap run can catch it before the market, not at 09:20.
+        if "m16_history_cache.sh verify" not in wf_text:
+            workflow_issues.append("the live workflow does not guard data/history with m16_history_cache.sh verify")
+        if not re.search(r"actions/cache/(restore|checkout)@", wf_text):
+            workflow_issues.append("the live workflow does not restore data/history from the bootstrap cache")
+        boot_path = ROOT / ".github/workflows/2_bootstrap.yml"
+        boot_text = boot_path.read_text(encoding="utf-8") if boot_path.exists() else ""
+        if "actions/cache/save@" not in boot_text:
+            workflow_issues.append("bootstrap does not save the data/history cache the live workflows restore")
+        if "github.run_id" not in boot_text and "${{ github.run_id }}" not in boot_text:
+            workflow_issues.append("the bootstrap history cache key has no run id, so it can never re-save")
         if "reports/M16/movers_report_*.pdf" not in wf_text:
             workflow_issues.append("the movers tape PDF is not kept with the run artifacts")
         if "reports/M16/activity_M16_*.txt" not in wf_text:
@@ -2716,6 +2795,7 @@ def main():
     st = load(now.strftime("%Y-%m-%d"))
     if st.get("eod_done"):
         return
+    announce_delivery_health(st)
     if not args.dry_run:
         try:
             import movers_tape
