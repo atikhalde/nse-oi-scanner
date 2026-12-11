@@ -92,6 +92,7 @@ def main():
     dist = res.loc[res["scan_code"] != 0, "scan_name"].value_counts()
     print("\nscanner code distribution:\n", dist.to_string() if len(dist) else "(none)")
     assert dist.index.isin(SCAN_CODE_NAME.values()).all()
+    assert_signal_name_maps_agree()
     assert_labels_match_pine(res)
     print("\nALL CHECKS PASSED")
 
@@ -118,6 +119,23 @@ PINE_LABEL_BY_CONDITION = {
     "sell_exception18": "SELL-EX18", "sell_exception19": "SELL-EX19",
     "sell_normalEntry": "NORMAL SELL", "buy_normalEntry": "NORMAL BUY",
 }
+
+
+def assert_signal_name_maps_agree():
+    """nse_scanner.stock.SIGNAL_NAME (M15) mirrors master_scanner's table.
+
+    Two independent code->label maps exist; the SWIGGY investigation found the
+    M15 copy still saying BUY-EX4/5/7/9 after the scanner copy was fixed.
+    """
+    from nse_scanner.stock import SIGNAL_NAME
+    for code, label in SCAN_CODE_NAME.items():
+        if code not in SIGNAL_NAME:
+            raise AssertionError(f"SIGNAL_NAME is missing code {code} ({label})")
+        if SIGNAL_NAME[code] != label:
+            raise AssertionError(
+                f"code {code}: SIGNAL_NAME={SIGNAL_NAME[code]!r} "
+                f"!= SCAN_CODE_NAME={label!r}")
+    print("SIGNAL_NAME / SCAN_CODE_NAME parity: OK")
 
 
 def assert_labels_match_pine(res):

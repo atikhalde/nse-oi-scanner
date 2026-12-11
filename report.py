@@ -242,7 +242,7 @@ def build(trades, date_lbl, gate_meta, out_path, skipped=None, rules_note=None, 
             r += 1
         ws.cell(row=r, column=1, value="Ghost rows are shadows only — blocked weak-EX chart signals replayed after "
                                        "the close; nothing was traded from this table. Grp R = release candidate "
-                                       "(user spec, prev-candle SL) · EX9 = BUY-EX9, blocked either way.").font = GREY
+                                       "(user spec, prev-candle SL) · EX9 = BUY-REVERSAL9, blocked either way.").font = GREY
     wb.save(out_path)
     return out_path
 

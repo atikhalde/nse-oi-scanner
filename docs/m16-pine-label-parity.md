@@ -38,6 +38,21 @@ Codes 101 (BUY-EX), 102 (BUY-EX17), 105 (BUY-EX6), 107 (BUY-EX8) and
 (`label.new` ternary chain, 201–220) were already correct, including
 206 = SELL-EX5S.
 
+### There were two copies of the map
+
+The same code→label table exists **twice**:
+
+| module | map | used by |
+|---|---|---|
+| `master_scanner.py` | `SCAN_CODE_NAME` | M16 (live) |
+| `nse_scanner/stock.py` | `SIGNAL_NAME` | M15 `run_once` → `nse_scanner/pipeline.py` (live workflow `15_live_m15.yml`) |
+
+Only the first was fixed in the initial commit; `nse_scanner/stock.py` still
+said `BUY-EX4/5/7/9` and would have kept sending the old names from M15. Both
+now carry the Pine text, and `assert_signal_name_maps_agree()` fails the scanner
+test if they ever drift apart again. `report.py`'s ghost-table footnote said
+"EX9 = BUY-EX9" and now says "EX9 = BUY-REVERSAL9".
+
 ## 2. Multi-label — the bigger defect
 
 Pine paints **every** exception that fires on a bar. `scan_code` is a single
@@ -82,11 +97,15 @@ intentional. Comments in `live_runner.py` and `EXIT_ENGINE_V2.md` were updated
 to the new names. `trader.evaluate(signal=...)` stores the name for display
 only; `classify_setup` derives the setup class from price action, not the name.
 
-## 6. Regression test
+## 6. Regression tests
 
-`test_master_scanner.py` gains `assert_labels_match_pine()`: it holds the
-Pine text for all 33 conditions, asserts each firing bar's `scan_labels`
-contains that exact text, and rejects duplicate labels on a bar.
+`test_master_scanner.py` gains two guards:
+
+* `assert_labels_match_pine()` — holds the Pine text for all 33 conditions,
+  asserts each firing bar's `scan_labels` contains that exact text, and rejects
+  duplicate labels on a bar.
+* `assert_signal_name_maps_agree()` — fails if `nse_scanner.stock.SIGNAL_NAME`
+  and `master_scanner.SCAN_CODE_NAME` disagree on any code.
 
 ## 7. Tests
 
