@@ -49,7 +49,9 @@ Tests: `python3 test_trader.py` (18 checks) + engine self-test stays green.
 - Trade only chart signals: NORMAL (80/280) + name-number EX1..EX8 + bare BUY-EX (base exception).
 - Blocked all day: weak variants name >= EX9 (buy codes 102,108-112 | sell codes 210-220).
 - Blocked before 09:45: strictest class (101 BUY-EX, 201 SELL-EX1, 202 SELL-EX2) - razor-edge open class.
-- Buy codes are name-offset: 101=BUY-EX, 102=BUY-EX17, 103..112=BUY-EX4..13; sell 201..220=SELL-EX1..19.
+- Buy codes are name-offset from the Pine text: 101=BUY-EX, 102=BUY-EX17,
+  103=BUY-REVERSAL1, 104=BUY-REVERSAL2, 105=BUY-EX6, 106=BUY-REVERSAL3,
+  107=BUY-EX8, 108=BUY-REVERSAL9, 109..112=BUY-EX10..13; sell 201..220=SELL-EX1..19.
 
 ## 24-Jul: exits v3 — pure runner (user-approved)
 

@@ -92,7 +92,58 @@ def main():
     dist = res.loc[res["scan_code"] != 0, "scan_name"].value_counts()
     print("\nscanner code distribution:\n", dist.to_string() if len(dist) else "(none)")
     assert dist.index.isin(SCAN_CODE_NAME.values()).all()
+    assert_labels_match_pine(res)
     print("\nALL CHECKS PASSED")
+
+
+# Label text each exception paints in the Pine script. The port must use the
+# Pine TEXT, not the code variable name: Pine calls ex4/ex5/ex7/ex9
+# REVERSAL1/REVERSAL2/REVERSAL3/REVERSAL9.
+PINE_LABEL_BY_CONDITION = {
+    "buy_exceptionEntry": "BUY-EX", "buy_newExceptionEntry": "BUY-EX17",
+    "buy_exception4": "BUY-REVERSAL1", "buy_exception5": "BUY-REVERSAL2",
+    "buy_exception6": "BUY-EX6", "buy_exception7": "BUY-REVERSAL3",
+    "buy_exception8": "BUY-EX8", "buy_exception9": "BUY-REVERSAL9",
+    "buy_exception10": "BUY-EX10", "buy_exception11": "BUY-EX11",
+    "buy_exception12": "BUY-EX12", "buy_exception13": "BUY-EX13",
+    "sell_exception1": "SELL-EX1", "sell_exception2": "SELL-EX2",
+    "sell_exception3": "SELL-EX3", "sell_exception4": "SELL-EX4",
+    "sell_exception5": "SELL-EX5", "sell_exception5s": "SELL-EX5S",
+    "sell_exception6": "SELL-EX6", "sell_exception7": "SELL-EX7",
+    "sell_exception8": "SELL-EX8", "sell_exception9": "SELL-EX9",
+    "sell_exception10": "SELL-EX10", "sell_exception11": "SELL-EX11",
+    "sell_exception12": "SELL-EX12", "sell_exception13": "SELL-EX13",
+    "sell_exception14": "SELL-EX14", "sell_exception15": "SELL-EX15",
+    "sell_exception16": "SELL-EX16", "sell_exception17": "SELL-EX17",
+    "sell_exception18": "SELL-EX18", "sell_exception19": "SELL-EX19",
+    "sell_normalEntry": "NORMAL SELL", "buy_normalEntry": "NORMAL BUY",
+}
+
+
+def assert_labels_match_pine(res):
+    """Every fired exception must be named with the Pine plotshape text."""
+    for cond, label in PINE_LABEL_BY_CONDITION.items():
+        if cond not in res.columns:
+            raise AssertionError(f"missing boolean column {cond}")
+        fired = res[cond].fillna(False).astype(bool)
+        if not fired.any():
+            continue
+        # The label must be reachable at all.
+        if label not in SCAN_CODE_NAME.values():
+            raise AssertionError(f"{label} ({cond}) is never a scan_name")
+        # scan_labels must name the exact Pine text on every firing bar.
+        for idx in res.index[fired]:
+            got = str(res.at[idx, "scan_labels"] or "").split(",")
+            if label not in got:
+                raise AssertionError(
+                    f"{idx}: {cond} fired but scan_labels={got!r} lacks {label}")
+    # A bar can report several simultaneous labels, never a duplicate.
+    for value in res["scan_labels"].dropna().unique():
+        if value:
+            parts = str(value).split(",")
+            if len(parts) != len(set(parts)):
+                raise AssertionError(f"duplicate labels on one bar: {value}")
+    print("Pine label parity: OK")
 
 
 if __name__ == "__main__":

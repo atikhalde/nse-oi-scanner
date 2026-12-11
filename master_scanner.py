@@ -583,10 +583,24 @@ def _bsafe(arr):
 # 4. PER-BAR STATE MACHINE  (faithful transcription of the Pine script order)
 # ==============================================================================
 
+# Label text is copied verbatim from the Pine script's `plotshape(..., text=...)`
+# calls and its SELL `label.new(...)` ternary chain. The Pine author names the
+# three BUY exhaustion/reversal exceptions REVERSAL1/2/3 and EX9 REVERSAL9, even
+# though the code variables are named ex4/ex5/ex7/ex9. Use the Pine text, not the
+# variable name, so the port and the chart report the same label.
+#
+#   80  NORMAL BUY   -> plotshape(normalEntry, text="BUY")
+#   90  ENTRY BUY    -> no Pine text (line 369 commented out); measurement-only
+#                       code kept so M16 can see the 09:45 breakout window.
+#   290 ENTRY SELL   -> same: no Pine text, measurement-only.
 SCAN_CODE_NAME = {
     80: "NORMAL BUY", 90: "ENTRY BUY",
-    101: "BUY-EX", 102: "BUY-EX17", 103: "BUY-EX4", 104: "BUY-EX5",
-    105: "BUY-EX6", 106: "BUY-EX7", 107: "BUY-EX8", 108: "BUY-EX9",
+    101: "BUY-EX", 102: "BUY-EX17",
+    103: "BUY-REVERSAL1",      # Pine exception4BuyEntry
+    104: "BUY-REVERSAL2",      # Pine exception5BuyEntry
+    105: "BUY-EX6", 106: "BUY-REVERSAL3",   # Pine exception7BuyEntry
+    107: "BUY-EX8",
+    108: "BUY-REVERSAL9",      # Pine exception9BuyEntry
     109: "BUY-EX10", 110: "BUY-EX11", 111: "BUY-EX12", 112: "BUY-EX13",
     201: "SELL-EX1", 202: "SELL-EX2", 203: "SELL-EX3", 204: "SELL-EX4",
     205: "SELL-EX5", 206: "SELL-EX5S", 207: "SELL-EX6", 208: "SELL-EX7",
@@ -595,6 +609,13 @@ SCAN_CODE_NAME = {
     217: "SELL-EX16", 218: "SELL-EX17", 219: "SELL-EX18", 220: "SELL-EX19",
     280: "NORMAL SELL", 290: "ENTRY SELL",
 }
+
+# Every label the Pine script actually paints. `scan_code` can only carry one
+# code per bar, so these are the labels a bar is *allowed* to report; the full
+# simultaneous set is in `scan_labels`.
+PINE_LABELS = tuple(
+    dict.fromkeys(SCAN_CODE_NAME[c] for c in range(101, 113))
+) + tuple(SCAN_CODE_NAME[c] for c in range(201, 221))
 
 
 def run_symbol(df: pd.DataFrame, params: Optional[Params] = None,
@@ -679,6 +700,11 @@ def run_symbol(df: pd.DataFrame, params: Optional[Params] = None,
     r_firstgw = col("firstGreenAfterWeak", bool)
     r_firstwk = col("firstWeakSignal", bool)
     r_scan = col("scan_code", int)
+    # All labels Pine would paint on this bar (comma separated, "" when none).
+    # `scan_code` keeps the single highest-priority code for backwards
+    # compatibility; this column restores the chart's simultaneous labels.
+    R["scan_labels"] = np.full(n, "", dtype=object)
+    r_labels = R["scan_labels"]
     r_failed_b = col("buy_fail_count", int)
     r_failed_s = col("sell_fail_count", int)
     r_orb_hi = col("finalOrbHigh")
@@ -1820,6 +1846,34 @@ def run_symbol(df: pd.DataFrame, params: Optional[Params] = None,
         elif entry_sell_today and scannerBefore0945:
             code = 290
         r_scan[i] = code
+
+        # Pine paints every simultaneous exception on the same bar, e.g. 09:50
+        # SWIGGY 2026-12-11 was BUY-EX + BUY-EX17 + BUY-REVERSAL2 +
+        # BUY-REVERSAL3 + BUY-EX11 at once. `scan_code` can only carry the
+        # highest-priority one, so record the full set as well. Order matches
+        # the Pine plotshape/label.new order so it is stable across runs.
+        fired = [name for flag, name in (
+            (exceptionBuyEntry, "BUY-EX"), (newExceptionBuyEntry, "BUY-EX17"),
+            (exception4BuyEntry, "BUY-REVERSAL1"), (exception5BuyEntry, "BUY-REVERSAL2"),
+            (exception6BuyEntry, "BUY-EX6"), (exception7BuyEntry, "BUY-REVERSAL3"),
+            (exception8BuyEntry, "BUY-EX8"), (exception9BuyEntry, "BUY-REVERSAL9"),
+            (exception10BuyEntry, "BUY-EX10"), (exception11BuyEntry, "BUY-EX11"),
+            (exception12BuyEntry, "BUY-EX12"), (exception13BuyEntry, "BUY-EX13"),
+            (snormalEntry, "NORMAL SELL"), (sexceptionSellEntry, "SELL-EX1"),
+            (sellException2, "SELL-EX2"), (sellException3, "SELL-EX3"),
+            (sellException4, "SELL-EX4"), (sellException5, "SELL-EX5"),
+            (sellException5s, "SELL-EX5S"), (sellException6, "SELL-EX6"),
+            (sellException7, "SELL-EX7"), (sellException8, "SELL-EX8"),
+            (sellException9, "SELL-EX9"), (sellException10, "SELL-EX10"),
+            (sellException11, "SELL-EX11"), (sellException12, "SELL-EX12"),
+            (sellException13, "SELL-EX13"), (sellException14, "SELL-EX14"),
+            (sellException15, "SELL-EX15"), (sellException16, "SELL-EX16"),
+            (sellException17, "SELL-EX17"), (sellException18, "SELL-EX18"),
+            (sellException19, "SELL-EX19"),
+        ) if flag]
+        if normalEntry:
+            fired.insert(0, "NORMAL BUY")
+        r_labels[i] = ",".join(fired)
 
     out = pd.DataFrame(R, index=I.df.index)
     out["scan_name"] = out["scan_code"].map(lambda x: SCAN_CODE_NAME.get(int(x), ""))

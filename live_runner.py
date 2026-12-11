@@ -57,9 +57,14 @@ MASTER_CODES = set(range(101, 113)) | set(range(201, 221)) | {80, 90, 280, 290}
 # signals EX1-EX8 + NORMAL; EX9+ weak variants blocked all day; fresh EX1/EX2
 # at the open (razor-edge class, EICHERMOT-type Dhan/TV tick flips, net loser
 # group) blocked until EX_OPEN_FROM.
-# Buy codes are offset vs names: 101=BUY-EX(base) 102=BUY-EX17 103..112=BUY-EX4..EX13
+# Buy codes are offset vs Pine text: 101=BUY-EX(base) 102=BUY-EX17
+# 103=BUY-REVERSAL1(ex4) 104=BUY-REVERSAL2(ex5) 105=BUY-EX6
+# 106=BUY-REVERSAL3(ex7) 107=BUY-EX8 108=BUY-REVERSAL9(ex9) 109..112=BUY-EX10..EX13
 # Sell codes match names: 201=SELL-EX1 ... 220=SELL-EX19 (206=SELL-EX5S)
-EX_WEAK_CODES = {102} | set(range(108, 113)) | set(range(210, 221))  # name>=EX9: buy EX17/EX9-EX13, sell EX9-EX19
+# NOTE: this set is keyed on CODE, so the 103/104/106/108 label rename does not
+# move any routing. 108 stays weak (BUY-REVERSAL9 == the old BUY-EX9) exactly as
+# before; that is deliberate, not an oversight.
+EX_WEAK_CODES = {102} | set(range(108, 113)) | set(range(210, 221))  # buy EX17/REVERSAL9/EX10-EX13, sell EX9-EX19
 EX_RAZOR_CODES = {101, 201, 202}                               # strictest class: BUY-EX base / SELL-EX1 / SELL-EX2
 EX_OPEN_FROM = "09:45"
 # GHOST SHADOW (user, 24-Jul: "Choose A"): the weak family STAYS BLOCKED live —
