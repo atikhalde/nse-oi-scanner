@@ -32,17 +32,20 @@ from .session import (
     to_ist,
 )
 
+# Label text follows the Pine script's plotshape(..., text=...), not the code
+# variable name: Pine calls exception4/5/7/9BuyEntry BUY-REVERSAL1/2/3/9.
+# Kept in step with master_scanner.SCAN_CODE_NAME code for code.
 SIGNAL_NAME = {
     80: "NORMAL BUY",
     90: "ENTRY BUY",
     101: "BUY-EX",
     102: "BUY-EX17",
-    103: "BUY-EX4",
-    104: "BUY-EX5",
+    103: "BUY-REVERSAL1",
+    104: "BUY-REVERSAL2",
     105: "BUY-EX6",
-    106: "BUY-EX7",
+    106: "BUY-REVERSAL3",
     107: "BUY-EX8",
-    108: "BUY-EX9",
+    108: "BUY-REVERSAL9",
     109: "BUY-EX10",
     110: "BUY-EX11",
     111: "BUY-EX12",
