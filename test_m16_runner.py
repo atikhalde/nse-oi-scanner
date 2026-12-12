@@ -3435,10 +3435,10 @@ class OperationalHygieneTests(unittest.TestCase):
             # One module short, everything else intact.
             (root / "m16_regressions.sh").write_text(
                 real_script.replace("test_m16_audit ", "", 1))
-            for module in ("test_m16_transport", "test_m16_sector", "test_m16_rally",
-                           "test_m16_calendar", "test_m16_feed", "test_m16_runner",
-                           "test_m16_audit", "test_m16_telemetry", "test_m16_movers",
-                           "test_m16_movers_tape"):
+            # Every module the script names, so the only complaint is the count:
+            # the point of this test is the shrink, not a missing file.
+            for module in real_script.split('MODULES="', 1)[1].split('"', 1)[0].replace(
+                    "\\\n", " ").split():
                 (root / f"{module}.py").write_text("")
             state = root / "state16.json"
             state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
@@ -3450,7 +3450,11 @@ class OperationalHygieneTests(unittest.TestCase):
                     "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
                 self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
             issues = " ".join(json.loads(captured["out"])["workflow"]["issues"])
-            self.assertIn("runs only 9 modules", issues)
+            # One module short of the suite on disk, whatever that number is:
+            # the guard derives it rather than pinning it, so this test names
+            # the count instead of a literal that goes stale on every addition.
+            expected = len(list(Path(__file__).parent.glob("test_m16_*.py")))
+            self.assertIn(f"runs only {expected - 1} modules", issues)
             self.assertIn("m16_regressions.sh", issues)
 
 
@@ -3764,10 +3768,10 @@ class HistoryTransportTests(unittest.TestCase):
                 (self.root / ".github/workflows/16_m16_checks.yml").read_text())
             real_script = (self.root / "m16_regressions.sh").read_text()
             (root / "m16_regressions.sh").write_text(real_script)
-            for module in ("test_m16_transport", "test_m16_sector", "test_m16_rally",
-                           "test_m16_calendar", "test_m16_feed", "test_m16_runner",
-                           "test_m16_audit", "test_m16_telemetry", "test_m16_movers",
-                           "test_m16_movers_tape"):
+            # Every module the script names, so the only complaint is the count:
+            # the point of this test is the shrink, not a missing file.
+            for module in real_script.split('MODULES="', 1)[1].split('"', 1)[0].replace(
+                    "\\\n", " ").split():
                 (root / f"{module}.py").write_text("")
             state = root / "state16.json"
             state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
