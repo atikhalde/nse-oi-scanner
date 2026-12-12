@@ -480,9 +480,42 @@ def summary(rows):
     """The one-line count block at the top of the sheet."""
     entries = [r for r in rows if r["msg"] == "ENTRY"]
     positions = {(r["symbol"], r["side"], r["time"]) for r in entries}
-    return (f"{len(rows)} alerts delivered · {len(entries)} entries · "
+    line = (f"{len(rows)} alerts delivered · {len(entries)} entries · "
             f"{len(positions)} distinct entry positions · "
             f"{len(rows) - len(entries)} follow-up/risk updates.")
+    oi = oi_line(rows)
+    return line + (f"\n\n{oi}" if oi else "")
+
+
+def oi_line(rows):
+    """What the OI column says across the day, so a reader does not have to tally it.
+
+    Only rows that carry a reading count. An entry with no OI feed is absent from
+    the denominator, not a zero: 'no feed' and 'OI did not move' are different
+    facts and the sheet must not blur them.
+    """
+    values = []
+    for row in rows:
+        try:
+            if row.get("oi_pct") not in (None, ""):
+                values.append(float(row["oi_pct"]))
+        except (TypeError, ValueError):
+            continue
+    if not values:
+        return "OI: no reading on any alert today."
+    rises = sum(1 for v in values if v > 0)
+    falls = sum(1 for v in values if v < 0)
+    flat = len(values) - rises - falls
+    biggest = max(values, key=abs)
+    symbol = next(r["symbol"] for r in rows
+                  if r.get("oi_pct") not in (None, "")
+                  and abs(float(r["oi_pct"])) == abs(biggest))
+    capped = sum(1 for v in values if abs(abs(v) - 15.0) < 0.005)
+    return (f"OI: {len(values)} of {len(rows)} alerts carried a reading · "
+            f"{rises} rising / {falls} falling" + (f" / {flat} flat" if flat else "")
+            + f" · widest {symbol} {biggest:+.2f}%"
+            + (f" · {capped} at the 15% cap (a rebuilt figure means '15% or more')"
+               if capped else ""))
 
 
 def render(rows, day):
@@ -516,6 +549,16 @@ def render(rows, day):
                "HOLD means no close broke the EMA before the recorded bars ended. The "
                "exit is a close, not a fill, so treat it as the rule's verdict and not "
                "as a tradable P&L.")
+    doc.append("- **OI% / OIscore** — `OI%` is the signed change in open interest "
+               "since the previous close, the number NSE publishes, so it can be "
+               "checked against the exchange's own table. It is a **point-in-time** "
+               "reading at the alert's candle, not the close: PIIND read 2.06% at its "
+               "10:40 alert and finished the session at +62.62%. Both are correct and "
+               "they are not comparable. `OIscore` is the internal 0-100 sub-score "
+               "(min(|OI%|,15)/15*100, cut to 30% when opposed) kept because it is an "
+               "input to conviction — it is not a quantity to read. Days before "
+               "2026-12-12 carry no raw figure, so `OI%` is rebuilt from the score "
+               "under the rule that produced it; a rebuilt ±15.00 means '15% or more'.")
     doc.append("- **SectorPersist** — the board's persistence score for this direction "
                "(persist_bull for BUY, persist_bear for SELL) as recorded at alert time.")
     doc.append("- **Coverage** — recorded 5-minute bars for that symbol that day, so you "

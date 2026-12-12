@@ -84,11 +84,17 @@ def oi_pct_from_score(score, direction, side):
     from the same score on a BUY (opposed, 15%-capped).
 
     Returns None when the score cannot be read. A saturated result means
-    "15% or more", never a precise figure.
+    "15% or more", never a precise figure. A ``flat`` direction rebuilds to
+    exactly 0.0 - that is a reading, not a missing value.
     """
     score, direction = _num(score), direction
-    if score is None or direction not in ("rise", "fall"):
+    if score is None or direction not in ("rise", "fall", "flat"):
         return None
+    if direction == "flat":
+        # A flat reading is a real reading: 0.00%. It is not "unknown", and
+        # returning None here made the alert line print "OI n/a" for a day
+        # where the feed had plainly said nothing moved.
+        return 0.0
     step = 1.0 if direction == "rise" else -1.0
     if score >= 99.99:
         return OI_PCT_CAP * step
@@ -411,17 +417,23 @@ def alert_edge_line(event):
         # A day recorded before 2026-12-12 has no raw OI%. Show the % change
         # rebuilt from the score under the rule that produced it, so the line
         # still says what the OI actually did (the old "OI 14 ↑" on a SELL was
-        # a penalised 42% rise read as a small one). Only a score that cannot
-        # be rebuilt falls back to the bare number.
+        # a penalised 42% rise read as a small one).
         rebuilt = oi_pct_from_score(oi_score, oi_dir, event.get("side"))
-        if rebuilt is not None:
+        if rebuilt is not None and abs(rebuilt) < 0.005:
+            parts.insert(0, "OI flat")
+        elif rebuilt is not None:
             parts.insert(0, f"OI {rebuilt:+.1f}%")
-        elif oi_dir:
-            arrow = "↑" if oi_dir == "rise" else ("↓" if oi_dir == "fall" else "→")
-            parts.insert(0, f"OI {float(oi_score):.0f} {arrow}" if oi_score is not None
-                         else f"OI {arrow}")
+        elif oi_dir in ("rise", "fall"):
+            # Direction known, size not. Say the direction and nothing else:
+            # an arrow is a reading, a 0-100 number is not.
+            parts.insert(0, "OI rising" if oi_dir == "rise" else "OI falling")
         elif oi_score is not None:
-            parts.insert(0, f"OI {float(oi_score):.0f}")
+            # The score exists but cannot be rebuilt into a percentage (no
+            # direction, or a direction outside rise/fall). The score is an
+            # internal input to conviction and must never be printed as if it
+            # were a quantity a reader could interpret - "OI 30" told nobody
+            # whether open interest rose or fell, or by how much.
+            parts.insert(0, "OI n/a")
     line = "Edge · " + " · ".join(parts)
     # Print the RVOL next to the score when it is the reason the score is low:
     # "Vol 4" reads as broken, "Vol 4 (rvol 0.25x)" reads as a quiet bar.

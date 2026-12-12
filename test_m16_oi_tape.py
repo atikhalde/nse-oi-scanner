@@ -370,3 +370,238 @@ class RunnerWiringTests(OiTapeTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EverywhereTests(OiTapeTestCase):
+    """OI% must read the same on every surface a person looks at.
+
+    These are assembly-level checks: the alert text, the audit section, the
+    compare sheet's column and summary, and the tape. Each was verified by hand
+    once and had no test, which is how a surface drifts back to the 0-100 score
+    without anything failing.
+    """
+
+    def _event(self, **over):
+        event = dict(id="e1", symbol="PIIND", side="SELL", kind="DIRECT_BOS_CONFIRMED",
+                     observed="2026-12-11T10:40:08+05:30", bar="2026-12-11T10:40:00+05:30",
+                     price=1548.4, bos=1552.0,
+                     edge_signals=dict(oi=100.0, volume=40.0),
+                     edge_detail=dict(oi_direction="rise", oi_pct=62.62))
+        event.update(over)
+        return event
+
+    # ------------------------------------------------------------- the alert
+    def test_the_alert_shows_the_percentage_not_the_score(self):
+        import m16_edge
+        line, _risk = m16_edge.alert_edge_line(self._event())
+        self.assertIn("OI +62.6%", line)
+        self.assertNotIn("OI 100", line)
+
+    def test_the_live_path_carries_oi_pct_into_the_alert_text(self):
+        """`augment_stocks` -> edge_detail -> alert line, the real route."""
+        import numpy as np
+        import pandas as pd
+        import m16_edge
+        index = pd.date_range("2026-12-11 09:15", periods=20, freq="5min", tz="Asia/Kolkata")
+        rng = np.random.default_rng(7)
+        close = np.linspace(105, 100, 20) + rng.normal(0, .05, 20)
+        bars = pd.DataFrame(dict(dt=index, open=close + .1, high=close + .25,
+                                 low=close - .25, close=close,
+                                 volume=rng.integers(900, 1100, 20)))
+        stocks = {"PIIND": {}}
+        m16_edge.augment_stocks(
+            stocks, {"PIIND": bars}, {},
+            {"PIIND": dict(change_oi=50317, prev_oi=80358, pct_oi=62.62, direction="rise")},
+            index[-1] + pd.Timedelta(minutes=5))
+        row = stocks["PIIND"]
+        self.assertEqual(row["edge_detail"]["oi_pct"], 62.62)
+        line, _ = m16_edge.alert_edge_line(dict(side="SELL", **row))
+        self.assertIn("OI +62.6%", line)
+
+    # ------------------------------------------------------------- the audit
+    def test_the_audit_has_an_oi_section_stating_the_percentage(self):
+        import m16_audit
+        state = dict(date=self.day, events=[self._event()], setups={}, outbox={},
+                     diagnostics=[], transitions=[], audit_bars={},
+                     sector_snapshots=[])
+        lines = "\n".join(m16_audit.section(state, "Change in open interest"))
+        self.assertIn("OI +62.62%", lines)
+        self.assertIn("Five-minute OI tape", lines)
+        self.assertNotIn("OI 100", lines)
+
+    def test_the_audit_says_so_when_no_event_carried_oI(self):
+        import m16_audit
+        state = dict(date=self.day, events=[], setups={}, outbox={}, diagnostics=[],
+                     transitions=[], audit_bars={}, sector_snapshots=[])
+        lines = "\n".join(m16_audit.section(state, "Change in open interest"))
+        self.assertIn("No OI readings", lines)
+
+    def test_the_audit_rebuilds_a_legacy_reading_instead_of_showing_the_score(self):
+        import m16_audit
+        legacy = dict(id="e2", symbol="KARURVYSYA", side="SELL", kind="RUNNING_BREAK",
+                      observed="2026-12-11T09:46:09+05:30",
+                      edge_signals=dict(oi=14.4),
+                      edge_detail=dict(oi_direction="rise"))
+        state = dict(date=self.day, events=[legacy], setups={}, outbox={}, diagnostics=[],
+                     transitions=[], audit_bars={}, sector_snapshots=[])
+        lines = "\n".join(m16_audit.section(state, "Change in open interest"))
+        self.assertIn("KARURVYSYA", lines)
+        self.assertIn("rebuilt", lines)
+        self.assertNotIn("OI 14", lines)
+
+    def test_audit_section_numbers_stay_one_ascending_sequence(self):
+        import m16_audit
+        state = dict(date=self.day, events=[], setups={}, outbox={}, diagnostics=[],
+                     transitions=[], audit_bars={}, sector_snapshots=[])
+        numbers = [int(t.split(".", 1)[0]) for t, _ in m16_audit.sections(state)
+                   if t.split(".", 1)[0].isdigit()]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+
+    # ----------------------------------------------------------- the compare
+    def test_the_compare_sheet_documents_the_oi_columns(self):
+        import m16_eod_compare as C
+        text = C.render([dict(msg="ENTRY", symbol="PIIND", side="SELL",
+                              time="10:40", oi_pct="2.06")], self.day)
+        self.assertIn("OI%", text)
+        self.assertIn("point-in-time", text)
+        self.assertIn("OIscore", text)
+
+    def test_the_compare_summary_tallies_the_oi_column(self):
+        import m16_eod_compare as C
+        rows = [dict(msg="ENTRY", symbol="PIIND", side="SELL", time="10:40", oi_pct="2.06"),
+                dict(msg="ENTRY", symbol="KARUR", side="SELL", time="09:46", oi_pct="6.80"),
+                dict(msg="ENTRY", symbol="GODREJCP", side="BUY", time="09:50", oi_pct="-3.34"),
+                dict(msg="RISK-UPDATE", symbol="NTPC", side="BUY", time="10:10", oi_pct="")]
+        text = C.summary(rows)
+        self.assertIn("3 of 4 alerts carried a reading", text)
+        self.assertIn("2 rising / 1 falling", text)
+        self.assertIn("widest KARUR +6.80%", text)
+
+    def test_the_compare_summary_does_not_invent_a_reading(self):
+        import m16_eod_compare as C
+        rows = [dict(msg="ENTRY", symbol="X", side="BUY", time="10:00", oi_pct="")]
+        self.assertIn("no reading on any alert", C.summary(rows))
+
+    # ------------------------------------------------------- the delivery
+    def test_the_report_goes_out_with_both_tape_coverage_lines(self):
+        import json
+        import m16_runner
+        from unittest.mock import patch
+        self.record("15:15")
+        state = dict(date=self.day)
+        with patch.object(m16_runner, "credentials", return_value=("t", "c")), \
+                patch.object(m16_runner.tg, "send_document_to", return_value=True) as sent:
+            ok = m16_runner.deliver_movers_report(state)
+        self.assertTrue(ok)
+        self.assertEqual(sent.call_count, 1)
+        health = state["telemetry_health"]["movers_report"]
+        self.assertEqual(health["oi_snapshots"], 1)
+        self.assertIn("PIIND +62.62%", health["oi_coverage"])
+        self.assertTrue(sent.call_args.args[2].endswith(".pdf"))
+
+    def test_an_empty_gainers_tape_still_sends_a_captured_oi_day(self):
+        import m16_runner
+        from unittest.mock import patch
+        self.record("15:15")
+        state = dict(date=self.day)
+        with patch.object(m16_runner, "credentials", return_value=("t", "c")), \
+                patch.object(m16_runner.tg, "send_document_to", return_value=True) as sent:
+            ok = m16_runner.deliver_movers_report(state)
+        self.assertTrue(ok)
+        self.assertEqual(sent.call_count, 1)
+
+    def test_nothing_captured_sends_nothing(self):
+        import m16_runner
+        from unittest.mock import patch
+        state = dict(date=self.day)
+        with patch.object(m16_runner, "credentials", return_value=("t", "c")), \
+                patch.object(m16_runner.tg, "send_document_to", return_value=True) as sent:
+            ok = m16_runner.deliver_movers_report(state)
+        self.assertTrue(ok)                       # an empty day is not a failure
+        self.assertEqual(sent.call_count, 0)
+
+    # ---------------------------------------------------------- the plumbing
+    def test_both_tapes_resolve_to_the_same_folder(self):
+        """A reader comparing the two coverage lines must be reading one day."""
+        import m16_runner
+        self.assertEqual(oi_tape.reports_dir(), movers_tape.reports_dir())
+        self.assertEqual(oi_tape.reports_dir(), m16_runner.reports_dir())
+
+    def test_the_session_samples_the_oi_tape_on_every_poll(self):
+        import inspect
+        import m16_runner
+        source = inspect.getsource(m16_runner.live_session)
+        self.assertIn("sample_oi_tape(st, now)", source)
+
+    def test_the_tape_can_be_off_but_defaults_on(self):
+        import os
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("M16_OI_TAPE", None)
+            self.assertTrue(oi_tape.enabled())
+        with patch.dict(os.environ, {"M16_OI_TAPE": "0"}):
+            self.assertFalse(oi_tape.enabled())
+
+
+class FallbackTests(unittest.TestCase):
+    """The score must never reach a reader, in any branch.
+
+    A bare 0-100 number told nobody whether open interest rose or fell, or by
+    how much - so every path that could print one now says a percentage, a
+    direction word, "flat", or "n/a". The alert and the audit must agree word
+    for word, or a reader comparing them sees two different readings.
+    """
+
+    def _pair(self, event):
+        import m16_audit
+        import m16_edge
+        line, _ = m16_edge.alert_edge_line(dict(event))
+        return line, m16_audit.oi_text(dict(event))
+
+    def test_a_flat_reading_is_a_reading(self):
+        event = dict(edge_signals=dict(oi=0.0), edge_detail=dict(oi_direction="flat"))
+        line, audit = self._pair(event)
+        self.assertIn("OI flat", line)
+        self.assertEqual(audit, "OI flat")
+        self.assertNotIn("n/a", line)
+
+    def test_a_score_without_a_direction_says_n_a_not_a_number(self):
+        event = dict(edge_signals=dict(oi=30.0), edge_detail=dict())
+        line, audit = self._pair(event)
+        self.assertIn("OI n/a", line)
+        self.assertNotIn("OI 30", line)
+        self.assertEqual(audit, "OI n/a")
+
+    def test_an_unknown_direction_says_n_a(self):
+        event = dict(edge_signals=dict(oi=30.0), edge_detail=dict(oi_direction="sideways"))
+        line, audit = self._pair(event)
+        self.assertNotIn("OI 30", line)
+        self.assertEqual(audit, "OI n/a")
+
+    def test_a_saturated_legacy_score_rebuilds_to_the_cap(self):
+        event = dict(side="SELL", edge_signals=dict(oi=100.0),
+                     edge_detail=dict(oi_direction="rise"))
+        line, audit = self._pair(event)
+        self.assertIn("OI +15.0%", line)
+        self.assertEqual(audit, "OI +15.00% (capped)")
+
+    def test_every_branch_renders_the_same_reading(self):
+        """The two surfaces must not drift: same input, same words."""
+        cases = [dict(side="SELL", edge_signals=dict(oi=100.0),
+                      edge_detail=dict(oi_pct=62.62, oi_direction="rise")),
+                 dict(side="SELL", edge_signals=dict(oi=14.4),
+                      edge_detail=dict(oi_direction="rise")),
+                 dict(edge_signals=dict(oi=0.0), edge_detail=dict(oi_direction="flat")),
+                 dict(edge_signals=dict(oi=30.0), edge_detail=dict()),
+                 dict(edge_signals=dict(oi=30.0), edge_detail=dict(oi_direction="sideways"))]
+        for event in cases:
+            line, audit = self._pair(event)
+            # Both name the same direction of statement: a %, flat, or n/a.
+            for word in ("%", "flat", "n/a"):
+                self.assertEqual(word in line, word in audit,
+                                 f"{event} -> alert {line!r} vs audit {audit!r}")
+
+    def test_a_flat_direction_rebuilds_to_zero_not_none(self):
+        import m16_edge
+        self.assertEqual(m16_edge.oi_pct_from_score(0.0, "flat", "BUY"), 0.0)
+        self.assertIsNone(m16_edge.oi_pct_from_score(30.0, "sideways", "BUY"))
+        self.assertIsNone(m16_edge.oi_pct_from_score(None, "rise", "BUY"))

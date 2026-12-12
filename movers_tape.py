@@ -61,12 +61,19 @@ def day_of(now=None):
 
 
 def reports_dir():
-    """Where this model's EOD documents live: `ROOT/reports/M16` (see report.py).
+    """Where the tape lives: `<state dir>/reports/M16`.
 
-    A function, not a constant, so a test that patches ROOT (the established
-    seam in test_m16_movers_tape / test_m16_runner) redirects the tape too.
+    Derived from the state file, like every other M16 document
+    (`m16_runner.reports_dir`), so a test or a replay that redirects STATE
+    redirects the tape with it. Falling back to ROOT keeps a `python
+    movers_tape.py --summary` run from a bare checkout working, and keeps the
+    long-standing patch seam in the tape tests.
     """
-    return ROOT / "reports" / "M16"
+    try:
+        import m16_runner
+        return m16_runner.reports_dir()
+    except Exception:                                # pragma: no cover - defensive
+        return ROOT / "reports" / "M16"
 
 
 def path(day):

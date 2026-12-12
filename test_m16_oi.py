@@ -119,10 +119,18 @@ class AlertLineTests(unittest.TestCase):
             edge_detail=dict(oi_direction="rise")))
         self.assertIn("OI +6.0%", line)          # aligned: no /0.3
 
-    def test_a_bare_arrow_survives_when_the_score_cannot_be_rebuilt(self):
+    def test_the_score_is_never_printed_when_it_cannot_be_rebuilt(self):
+        """`flat` rebuilds to 0.00%, so it reads "OI flat" - and an unreadable
+        direction reads "OI n/a". A bare 0-100 number told nobody whether open
+        interest rose or fell, so no branch may print one."""
         line, _ = E.alert_edge_line(dict(
             edge_signals=dict(oi=30.0), edge_detail=dict(oi_direction="flat")))
-        self.assertIn("OI 30", line)
+        self.assertIn("OI flat", line)
+        self.assertNotIn("OI 30", line)
+        line, _ = E.alert_edge_line(dict(
+            edge_signals=dict(oi=30.0), edge_detail=dict(oi_direction="sideways")))
+        self.assertIn("OI n/a", line)
+        self.assertNotIn("OI 30", line)
 
     def test_an_oi_only_event_renders(self):
         line, _ = E.alert_edge_line(dict(
@@ -164,7 +172,10 @@ class CompareAndTapeTests(unittest.TestCase):
         """Compare and the alert line must not each carry their own rebuild."""
         self.assertEqual(E.oi_pct_from_score(40.0, "rise", "BUY"), 6.0)
         self.assertIsNone(E.oi_pct_from_score(None, "rise", "BUY"))
-        self.assertIsNone(E.oi_pct_from_score(40.0, "flat", "BUY"))
+        # `flat` is a reading (0.00%), not an unknown: returning None made the
+        # alert print "OI n/a" for a day the feed had said nothing moved.
+        self.assertEqual(E.oi_pct_from_score(40.0, "flat", "BUY"), 0.0)
+        self.assertIsNone(E.oi_pct_from_score(40.0, "sideways", "BUY"))
 
     def test_a_legacy_event_is_rebuilt_under_the_rule_that_made_it(self):
         """Legacy scores predate the fix, so they are inverted under the OLD
@@ -207,7 +218,8 @@ class CompareAndTapeTests(unittest.TestCase):
                                         edge_detail=dict(oi_direction="rise"))), "OI +7.20%")
         self.assertEqual(A.oi_text(dict(edge_detail=dict(oi_pct=0.0))), "OI flat")
         self.assertEqual(A.oi_text(dict(edge_detail=dict(oi_pct=15.0))), "OI +15.00% (capped)")
-        self.assertEqual(A.oi_text(dict()), "")
+        # No reading at all: say so, so the ledger column never reads as a gap.
+        self.assertEqual(A.oi_text(dict()), "OI n/a")
 
     def test_the_tape_carries_oi_pct_per_stock(self):
         self.assertTrue(hasattr(T, "_oi_pct"))
