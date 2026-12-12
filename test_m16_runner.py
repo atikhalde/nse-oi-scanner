@@ -3834,5 +3834,73 @@ class DeliveryHealthNoticeTests(unittest.TestCase):
         self.assertEqual(st["delivery_alerts"], [R.target_id(*targets[1])])
 
 
+class HistoryProvenanceTests(unittest.TestCase):
+    """A history file that parses but ends on the wrong day must be visible.
+
+    2026-12-11 SWIGGY produced no chart label all session and the report carried
+    no `prev_close`, so the cause could not be proven after the fact. `ok` only
+    means "a CSV parsed"; a file that skips the last session is neither dormant
+    (7-day filter) nor unhealthy. These are the report-only instruments that make
+    it loud without touching the alert path.
+    """
+
+    def test_expected_prior_session_skips_the_weekend(self):
+        self.assertEqual(R.expected_prior_session("2026-12-14"), "2026-12-11")
+        self.assertEqual(R.expected_prior_session("2026-12-11"), "2026-12-10")
+
+    def test_stale_is_distinct_from_missing(self):
+        prov = {"FRESH": dict(last_day="2026-12-10", prev_close=1.0, eng_bars=75),
+                "STALE": dict(last_day="2026-12-08", prev_close=1.0, eng_bars=75)}
+        self.assertEqual(R.history_provenance_warnings(prov, "2026-12-11"), ["STALE"])
+        prov["NOHIST"] = dict(last_day=None, prev_close=None, eng_bars=0)
+        self.assertEqual(R.history_provenance_warnings(prov, "2026-12-11"), ["STALE"])
+
+    def test_fresh_history_is_silent(self):
+        prov = {s: dict(last_day="2026-12-10", prev_close=100.0, eng_bars=75)
+                for s in ("A", "B", "C")}
+        self.assertEqual(R.history_provenance_warnings(prov, "2026-12-11"), [])
+        rep = R.history_freshness_report(
+            {s: dict(ok=True, last_day="2026-12-10", prev_close=100.0, eng_hist=[]) for s in prov},
+            list(prov), set(), today="2026-12-11")
+        self.assertEqual(rep["stale_count"], 0)
+
+    def test_gap_sensitivity_uses_the_previous_close(self):
+        """cond19 is measured against prev_close, so a wrong close flips it.
+
+        Real SWIGGY 2026-12-11 numbers: a 192.00-197.25 first bar against the
+        correct 193.58 close is 2.71% (pass); against a stale 183.00 it is 7.79%
+        (fail), which suppresses every exception entry for the whole session.
+        """
+        bar = dict(high=197.25, low=192.00)
+        fresh = R.gap_sensitive_symbols({"S": dict(prev_close=193.58)}, {"S": bar})[0]
+        self.assertEqual(fresh["cond19"], "pass")
+        self.assertAlmostEqual(fresh["first5m_size_pct"], 2.712, places=3)
+        stale = R.gap_sensitive_symbols({"S": dict(prev_close=183.00)}, {"S": bar})[0]
+        self.assertEqual(stale["cond19"], "fail")
+        self.assertLess(stale["margin_pct"], 0)
+
+    def test_annotation_is_cached_and_never_touches_the_alert_state(self):
+        st = {"history_provenance": {"S": dict(prev_close=183.00)}}
+        bar = {"dt": "2026-12-11T09:15:00+05:30", "high": 197.25, "low": 192.00}
+        R.annotate_gap_sensitivity(st, "S", bar)
+        self.assertEqual(st["gap_sensitivity"]["S"]["cond19"], "fail")
+        # Idempotent: a repeat call must not overwrite the 09:15 measurement.
+        R.annotate_gap_sensitivity(st, "S", dict(bar, high=999.0))
+        self.assertEqual(st["gap_sensitivity"]["S"]["first5m_size_pct"], 7.787)
+        # Reporting only.
+        for key in ("setups", "events", "outbox", "cursors"):
+            self.assertNotIn(key, st)
+
+    def test_annotation_is_noop_without_provenance_or_on_later_bars(self):
+        st = {}
+        R.annotate_gap_sensitivity(st, "S", {"dt": "2026-12-11T09:15:00+05:30",
+                                             "high": 1.0, "low": 1.0})
+        self.assertEqual(st.get("gap_sensitivity", {}), {})
+        st2 = {"history_provenance": {"S": dict(prev_close=100.0)}}
+        R.annotate_gap_sensitivity(st2, "S", {"dt": "2026-12-11T10:00:00+05:30",
+                                              "high": 1.0, "low": 1.0})
+        self.assertEqual(st2.get("gap_sensitivity", {}), {})
+
+
 if __name__ == '__main__':
     unittest.main()

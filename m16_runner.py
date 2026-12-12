@@ -661,6 +661,36 @@ def trim_diagnostics(st):
         st["diagnostics"] = st["diagnostics"][-2000:]
 
 
+def annotate_gap_sensitivity(st, symbol, bar):
+    """Record whether the 09:15 gap put `cond19` on the knife edge.
+
+    Report-only and cached per symbol: it writes one small dict on the 09:15
+    close and never touches a phase, a cursor or the outbox. `cond19` compares
+    the first-5m range against the previous CLOSE, so a large overnight gap can
+    fail it for the whole session and make every exception entry unreachable —
+    with no other symptom in the report. This is the number that was missing
+    when SWIGGY produced no label on 2026-12-11.
+    """
+    try:
+        t = model.stamp(bar.get("dt"))
+        if t.strftime("%H:%M") not in {"09:15", "09:20"}:
+            return
+        if symbol in st.setdefault("gap_sensitivity", {}):
+            return
+        prov = (st.get("history_provenance") or {}).get(symbol) or {}
+        pc = prov.get("prev_close")
+        if not pc:
+            return
+        size = (max(float(bar["high"]), pc) - min(float(bar["low"]), pc)) / pc * 100.0
+        st["gap_sensitivity"][symbol] = dict(
+            prev_close=round(float(pc), 4), first5m_size_pct=round(size, 3),
+            cond19="fail" if size >= 4.0 else "pass", margin_pct=round(4.0 - size, 3),
+            at=t.isoformat())
+    except Exception:
+        # A diagnostic must never break a cycle.
+        return
+
+
 def apply(st, symbol, rows, now):
     for bar, code, name, context in rows:
         if st["cursors"].get(symbol) and model.stamp(bar["dt"]) <= model.stamp(st["cursors"][symbol]):
@@ -703,6 +733,7 @@ def apply(st, symbol, rows, now):
         model.watch_swing_bos(st, symbol, bar, frame, now, MAX_LAG + credit)
         record_transitions(st, previous, now, "closed candle "+bar["dt"])
         st["cursors"][symbol] = bar["dt"]
+        annotate_gap_sensitivity(st, symbol, bar)
     queue_late_entries(st, symbol, rows, now)
 
 
@@ -2478,6 +2509,87 @@ def previous_regular_session_day(target_day):
     return None
 
 
+def expected_prior_session(now=None):
+    """The previous open NSE session before `now`'s date — what history ends on.
+
+    Uses the calendar resolver rather than a weekday guess so a holiday does not
+    produce a false stale warning.
+    """
+    day = pd.Timestamp(now or shared.now_ist()).strftime("%Y-%m-%d")
+    try:
+        return previous_regular_session_day(day)
+    except Exception:
+        prior = pd.Timestamp(day) - pd.Timedelta(days=1)
+        while prior.weekday() >= 5:
+            prior = prior - pd.Timedelta(days=1)
+        return prior.strftime("%Y-%m-%d")
+
+
+def history_provenance_warnings(provenance, today):
+    """Symbols whose history does not end on the expected prior session.
+
+    Returns a sorted list of symbols. Empty means every recorded history ends
+    where it should, so every chart condition that reads `prev_close` is being
+    evaluated against yesterday rather than a stale print.
+    """
+    want = expected_prior_session(today)
+    bad = []
+    for sym, rec in (provenance or {}).items():
+        last = rec.get("last_day")
+        # No history at all is "missing", reported separately. This is strictly
+        # about a file that parsed fine but ends on the wrong day.
+        if last and str(last)[:10] < want:
+            bad.append(sym)
+    return sorted(bad)
+
+
+def gap_sensitive_symbols(provenance, first_bars, limit_pct=4.0):
+    """Symbols whose 09:15 gap made `cond19` (first-5m size) knife-edge.
+
+    `cond19` is `first5mSizePct_new < 4` where the size is measured against the
+    previous day's CLOSE, not the open. A symbol failing it can never reach
+    baseActive 21, so no exception entry can fire all session — the exact shape
+    of the 2026-12-11 SWIGGY miss. Reporting the number before the open makes
+    that visible instead of silent.
+
+    `first_bars` maps symbol -> dict(high=, low=) of the 09:15 candle.
+    """
+    out = []
+    for sym, bar in (first_bars or {}).items():
+        pc = (provenance.get(sym) or {}).get("prev_close")
+        if not pc or not bar or bar.get("high") is None or bar.get("low") is None:
+            continue
+        size = (max(bar["high"], pc) - min(bar["low"], pc)) / pc * 100.0
+        out.append(dict(symbol=sym, prev_close=pc, first5m_size_pct=round(size, 3),
+                        cond19="fail" if size >= limit_pct else "pass",
+                        margin_pct=round(limit_pct - size, 3)))
+    return sorted(out, key=lambda r: r["margin_pct"])
+
+
+def history_freshness_report(cache, active_syms, extras, today=None):
+    """Per-session summary of history freshness, safe to print before the open.
+
+    Read-only and report-only: it never changes `ready`, because a stale history
+    still lets the engine run — it just makes it unable to fire. Print it so the
+    run log says which symbols start the session blind.
+    """
+    provenance = {sym: dict(last_day=(str(rec.get("last_day"))[:10] if rec.get("last_day") else None),
+                            prev_close=(round(float(rec["prev_close"]), 4)
+                                        if rec.get("prev_close") is not None else None),
+                            eng_bars=(int(len(rec["eng_hist"])) if rec.get("eng_hist") is not None else 0))
+                  for sym, rec in cache.items() if sym in set(active_syms)}
+    stale = history_provenance_warnings(provenance, today)
+    return dict(expected_prior_session=expected_prior_session(today),
+                checked=len(provenance),
+                stale_count=len(stale),
+                stale_symbols=stale,
+                active_last_days=sorted({r["last_day"] for r in provenance.values() if r["last_day"]}),
+                note=("every recorded history ends on the expected prior session"
+                      if not stale else
+                      f"{len(stale)} symbol(s) will evaluate every previous-close "
+                      "condition against a stale print"))
+
+
 def readiness_check(target_day=None, probe_movers=None):
     """Read-only pre-session readiness verification; never mutates state or calls Telegram.
 
@@ -2694,6 +2806,7 @@ def readiness_check(target_day=None, probe_movers=None):
             automatic_starts_cap=cap,
         ),
         workflow=dict(ok=workflow_ok, issues=workflow_issues),
+        history_freshness=history_freshness_report(cache, active_syms, extras, today=day),
         nse_movers=movers_probe,
         movers_gate=movers_gate_report(),
         environment=dict(
@@ -2820,6 +2933,24 @@ def main():
             parts.append(f"{len(waiting)} extra-universe name(s) waiting for their first bootstrap history")
         print(f"M16 symbols excluded from live polling ({len(dormant)}): " + "; ".join(parts))
     st["history_health"] = {sym: bool(rec.get("ok")) for sym, rec in cache.items() if sym not in dormant}
+    # Provenance, not just a boolean. `ok` only says a CSV parsed, so a history
+    # file that skips the last session was invisible: SWIGGY 2026-12-11 had no
+    # label at all and the report carried no `prev_close` to explain why. Every
+    # chart condition that reads the previous close (cond19 first-5m gap size in
+    # particular) is only reproducible if these three numbers are on record.
+    st["history_provenance"] = {
+        sym: dict(last_day=(str(rec.get("last_day"))[:10] if rec.get("last_day") else None),
+                  prev_close=(round(float(rec["prev_close"]), 4) if rec.get("prev_close") is not None else None),
+                  eng_bars=(int(len(rec["eng_hist"])) if rec.get("eng_hist") is not None else 0))
+        for sym, rec in cache.items() if sym not in dormant
+    }
+    stale_hist = history_provenance_warnings(st["history_provenance"], now.strftime("%Y-%m-%d"))
+    if stale_hist:
+        st["history_stale_prior_day"] = stale_hist
+        st["diagnostics"].append(dict(at=now.isoformat(), reason="history stale prior day",
+                                      expected_prior_session=expected_prior_session(now), symbols=stale_hist))
+        print(f"M16 history stale prior day for {len(stale_hist)} symbol(s): "
+              f"{', '.join(stale_hist[:12])}{' …' if len(stale_hist) > 12 else ''}")
     missing_history = [sym for sym, rec in cache.items() if sym not in dormant and not rec.get("ok")]
     if missing_history:
         st["diagnostics"].append(dict(at=now.isoformat(), reason="history unavailable", symbols=missing_history))
