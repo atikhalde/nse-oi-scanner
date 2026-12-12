@@ -3867,6 +3867,59 @@ class HistoryProvenanceTests(unittest.TestCase):
             {s: dict(ok=True, last_day="2026-12-10", prev_close=100.0, eng_hist=[]) for s in prov},
             list(prov), set(), today="2026-12-11")
         self.assertEqual(rep["stale_count"], 0)
+        # A fully fresh set is the ONLY case where the note may claim freshness.
+        self.assertEqual(rep["state"], "fresh")
+        self.assertEqual(rep["fresh_count"], 3)
+
+    def test_cold_cache_is_never_reported_as_fresh(self):
+        """The 2026-12-10 outage shape must not read as a healthy history.
+
+        Every symbol had no history at all, so `history_provenance_warnings`
+        returned [] (it skips a null `last_day` by design, because a parsed file
+        ending on the wrong day is a different fault). The summary then counted
+        zero warnings and printed "every recorded history ends on the expected
+        prior session" - a freshness claim built on an empty sample, on exactly
+        the day that lost its session to a cold cache.
+        """
+        cold = {s: dict(ok=False, last_day=None, prev_close=None, eng_hist=None)
+                for s in ("A", "B", "C")}
+        rep = R.history_freshness_report(cold, list(cold), set(), today="2026-12-10")
+        self.assertEqual(rep["state"], "missing")
+        self.assertEqual(rep["fresh_count"], 0)
+        self.assertEqual(rep["missing_count"], 3)
+        self.assertEqual(rep["missing_symbols"], ["A", "B", "C"])
+        self.assertNotIn("ends on the expected prior session", rep["note"])
+        self.assertIn("no history is fresh", rep["note"])
+
+    def test_a_stale_print_is_not_counted_as_missing_or_fresh(self):
+        mixed = {"FRESH": dict(ok=True, last_day="2026-12-09", prev_close=100.0, eng_hist=[]),
+                 "STALE": dict(ok=True, last_day="2026-12-05", prev_close=100.0, eng_hist=[]),
+                 "NONE": dict(ok=False, last_day=None, prev_close=None, eng_hist=None)}
+        rep = R.history_freshness_report(mixed, list(mixed), set(), today="2026-12-10")
+        self.assertEqual(rep["state"], "partial")
+        self.assertEqual((rep["fresh_count"], rep["stale_count"], rep["missing_count"]), (1, 1, 1))
+        self.assertEqual(rep["stale_symbols"], ["STALE"])
+        self.assertEqual(rep["missing_symbols"], ["NONE"])
+        self.assertIn("1 of 3", rep["note"])
+
+    def test_an_empty_universe_makes_no_claim_either_way(self):
+        rep = R.history_freshness_report({}, [], set(), today="2026-12-10")
+        self.assertEqual(rep["state"], "no symbols")
+        self.assertEqual(rep["checked"], 0)
+        self.assertNotIn("ends on the expected prior session", rep["note"])
+
+    def test_history_freshness_never_changes_readiness(self):
+        """Report-only, as Task 19 promised: `ready` is computed from other fields.
+
+        The cold-cache case already fails readiness through `missing_history`;
+        this asserts the summary's own state cannot become a second, drifting
+        gate - it is not read by the `ready` expression at all.
+        """
+        import inspect
+        source = inspect.getsource(R.readiness_check)
+        self.assertIn("history_freshness=history_freshness_report(", source)
+        ready_expr = source[source.index("ready = bool("):source.index("report = dict(")]
+        self.assertNotIn("history_freshness", ready_expr)
 
     def test_gap_sensitivity_uses_the_previous_close(self):
         """cond19 is measured against prev_close, so a wrong close flips it.

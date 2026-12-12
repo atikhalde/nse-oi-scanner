@@ -2676,16 +2676,41 @@ def history_freshness_report(cache, active_syms, extras, today=None):
                                         if rec.get("prev_close") is not None else None),
                             eng_bars=(int(len(rec["eng_hist"])) if rec.get("eng_hist") is not None else 0))
                   for sym, rec in cache.items() if sym in set(active_syms)}
+    # Three states, not two. A symbol with no history at all is MISSING, not
+    # fresh: `history_provenance_warnings` skips a null `last_day` by design (a
+    # parsed file ending on the wrong day is a different fault), so counting
+    # only its warnings reported a cold cache - the 2026-12-10 outage shape -
+    # as "every recorded history ends on the expected prior session". The note
+    # must never assert freshness from an empty sample.
     stale = history_provenance_warnings(provenance, today)
+    stale_set = set(stale)
+    missing = sorted(sym for sym, rec in provenance.items()
+                     if not rec["last_day"] and sym not in stale_set)
+    missing_set = set(missing)
+    fresh = sorted(sym for sym in provenance if sym not in stale_set and sym not in missing_set)
+    if not provenance:
+        state, note = "no symbols", "no recorded history to check for this session"
+    elif len(fresh) == len(provenance):
+        state, note = "fresh", "every recorded history ends on the expected prior session"
+    elif not fresh:
+        state = "missing" if not stale else "stale"
+        note = f"no history is fresh: {len(missing)} symbol(s) have none at all, " \
+               f"{len(stale)} end on a stale print — every previous-close " \
+               "condition will be evaluated against the wrong or no data"
+    else:
+        state = "partial"
+        note = f"{len(fresh)} of {len(provenance)} symbol(s) are fresh; " \
+               f"the rest cannot fire"
     return dict(expected_prior_session=expected_prior_session(today),
+                state=state,
                 checked=len(provenance),
+                fresh_count=len(fresh),
                 stale_count=len(stale),
                 stale_symbols=stale,
+                missing_count=len(missing),
+                missing_symbols=missing,
                 active_last_days=sorted({r["last_day"] for r in provenance.values() if r["last_day"]}),
-                note=("every recorded history ends on the expected prior session"
-                      if not stale else
-                      f"{len(stale)} symbol(s) will evaluate every previous-close "
-                      "condition against a stale print"))
+                note=note)
 
 
 def readiness_check(target_day=None, probe_movers=None):
