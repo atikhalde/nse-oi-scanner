@@ -27,7 +27,7 @@ import m16_telemetry
 
 ROOT = Path(__file__).resolve().parent
 CAPTION = ("NSE OI / edge-signal tape {day} - every 5 min, 09:15-15:15, "
-           "OI / volume / flow / structure tracked separately (PDF)")
+           "OI % change / volume / flow / structure tracked separately (PDF)")
 
 COMPONENTS = ("oi", "volume", "flow", "structure")
 COMP_LABEL = {"oi": "OI", "volume": "Vol", "flow": "Flow", "structure": "Struct"}
@@ -85,6 +85,27 @@ def _oi_dir(row):
     return detail.get("oi_direction")
 
 
+def _oi_pct(row):
+    """The raw signed % change in OI since the previous close.
+
+    Reported next to the direction so the tape carries the number NSE
+    publishes, not only the 0-100 sub-score. Absent on days recorded before
+    2026-12-12, where only the score and direction survive.
+    """
+    detail = row.get("edge_detail") or {}
+    return _num(detail.get("oi_pct"))
+
+
+def _oi_pct_cell(value):
+    """Signed % change in OI, or '-' when the day recorded no raw OI%."""
+    if value is None:
+        return "-"
+    try:
+        return f"{float(value):+.2f}%"
+    except (TypeError, ValueError):
+        return "-"
+
+
 def _dir_cell(direction):
     if not direction:
         return "-"
@@ -135,6 +156,15 @@ def summarize(day, records=None, path=None):
             oi_dir = _oi_dir(row)
             if oi_dir:
                 entry["last_oi_dir"] = oi_dir
+            pct = _oi_pct(row)
+            if pct is not None:
+                entry.setdefault("oi_pct_sum", 0.0)
+                entry.setdefault("oi_pct_count", 0)
+                entry["oi_pct_sum"] += abs(pct)
+                entry["oi_pct_count"] += 1
+                if (entry.get("last_oi_pct") is None
+                        or abs(pct) >= abs(entry["last_oi_pct"])):
+                    entry["last_oi_pct"] = pct
             if signals.get("oi") is not None:
                 oi_candles += 1
     for entry in per_stock.values():
@@ -143,6 +173,8 @@ def summarize(day, records=None, path=None):
             entry["avg_" + key] = (round(entry["sum"][key] / c, 1) if c else None)
             entry["best_" + key] = (round(entry["best"][key], 1)
                                     if entry["best"][key] is not None else None)
+        pc = entry.get("oi_pct_count") or 0
+        entry["avg_oi_pct"] = (round(entry["oi_pct_sum"] / pc, 2) if pc else None)
     # No composite: order by coverage (most candles tracked first), then symbol.
     ordered = sorted(per_stock.values(), key=lambda e: (-e["candles"], e["symbol"]))
     return dict(
@@ -162,6 +194,8 @@ def _signal_header(small):
         cols.append(Paragraph(f"<b>{COMP_LABEL[key]} best</b>", small))
         cols.append(Paragraph(f"<b>{COMP_LABEL[key]} avg</b>", small))
     cols.append(Paragraph("<b>OI dir</b>", small))
+    cols.append(Paragraph("<b>OI% last</b>", small))
+    cols.append(Paragraph("<b>OI% avg</b>", small))
     cols.append(Paragraph("<b>candles</b>", small))
     return cols
 
@@ -175,6 +209,8 @@ def _signal_row(e, small):
         cells.append(Paragraph(_score(e.get("best_" + key)), small))
         cells.append(Paragraph(_score(e.get("avg_" + key)), small))
     cells.append(Paragraph(_dir_cell(e.get("last_oi_dir")), small))
+    cells.append(Paragraph(_oi_pct_cell(e.get("last_oi_pct")), small))
+    cells.append(Paragraph(_oi_pct_cell(e.get("avg_oi_pct")), small))
     cells.append(Paragraph(escape(str(e["candles"])), small))
     return cells
 
@@ -186,14 +222,23 @@ def _signal_table(data, col_widths, small):
     table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cbd5e1")),
                                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#164e63")),
                                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                               # 2pt a side, not the 6pt default: the default
+                               # cost 12pt of every column and broke "+62.62%"
+                               # mid-number in a 34pt column.
+                               ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                               ("RIGHTPADDING", (0, 0), (-1, -1), 2),
                                ("TOPPADDING", (0, 0), (-1, -1), 2),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
     return table
 
 
-# Column widths: symbol 62, sector 58, then 4 signals x (best 34 + avg 34),
-# OI dir 36, candles 36. Total ~ 62+58+4*68+36+36 = 466, fits A4 width.
-_COL_WIDTHS = [62, 58] + [34, 34] * 4 + [36, 36]
+# symbol, sector | OI/Vol/Flow/Struct best+avg | OI dir, OI% last, OI% avg, candles
+# Two extra OI% columns must not push the table past the 439pt page width.
+# A signed change like "+62.62%" measures 30.2pt at 6.5pt type. Table cells
+# carry 2pt of padding a side (see _signal_table), so the two OI% columns get
+# 36pt - 32pt of room - and the number stays on one line. Total 426pt against
+# 439pt usable.
+_COL_WIDTHS = [48, 36] + [27, 27] * 4 + [27, 36, 36, 27]
 
 
 def build(day, path=None, facts=None):
@@ -250,7 +295,10 @@ def build(day, path=None, facts=None):
         escape(f"Top {min(25, len(facts['stocks']))} stocks by candles tracked. Each signal is "
                "tracked separately: 'OI/Vol/Flow/Struct' shows that signal's best and average "
                "sub-score (0-100) for the day; '-' means the signal was unavailable. "
-               "'OI dir' is the last OI direction seen."),
+               "'OI dir' is the last OI direction seen, and 'OI% last' / 'OI% avg' are the "
+               "signed % change in open interest since the previous close - the number NSE "
+               "publishes - for the largest reading of the day and the average of them. "
+               "Days recorded before 2026-12-12 carry no raw OI% and read '-'."),
         small))
     story.append(Spacer(1, 4))
     data = [_signal_header(small)]
@@ -263,7 +311,9 @@ def build(day, path=None, facts=None):
     story.append(Paragraph(
         escape(f"All {facts['symbols']} stocks tracked at least once, by candles covered. "
                "The four signals are tracked separately - best and average for each; "
-               "'-' means the signal was unavailable for that stock."),
+               "'-' means the signal was unavailable for that stock. 'OI% last' is the "
+               "signed change in open interest at its largest point that day, 'OI% avg' "
+               "the average of the readings; both are '% since the previous close'."),
         small))
     story.append(Spacer(1, 4))
     data = [_signal_header(small)]
@@ -296,6 +346,7 @@ def build_json(day, path=None, facts=None):
         "stocks": [
             dict(symbol=e["symbol"], sector=e.get("sector"), group=e.get("group"),
                  candles=e["candles"], oi_direction=e.get("last_oi_dir"),
+                 oi_pct=e.get("last_oi_pct"), oi_pct_avg=e.get("avg_oi_pct"),
                  signals={
                      "oi": dict(best=e.get("best_oi"), avg=e.get("avg_oi")),
                      "volume": dict(best=e.get("best_volume"), avg=e.get("avg_volume")),

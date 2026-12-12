@@ -69,6 +69,34 @@ def _num(value, places=3):
 
 
 # ----------------------------------------------------------------- OI spurt
+OI_PCT_CAP = 15.0   # the |%| change at which the OI sub-score saturates
+
+
+def oi_pct_from_score(score, direction, side):
+    """Recover the % change in OI from a legacy 0-100 OI sub-score.
+
+    Events recorded before 2026-12-12 carry only the score and the direction.
+    The score was `min(|pct|, 15) / 15 * 100`, cut to 30% when the reading was
+    judged opposed, so the rebuild has to undo that cut *before* the cap. Which
+    reading counted as opposed depends on the rule in force at the time: the
+    pre-2026-12-12 rule called a rise opposed on a SELL (this was the bug), so
+    the side is required to tell a genuine `fall 60` on a SELL (aligned, 9%)
+    from the same score on a BUY (opposed, 15%-capped).
+
+    Returns None when the score cannot be read. A saturated result means
+    "15% or more", never a precise figure.
+    """
+    score, direction = _num(score), direction
+    if score is None or direction not in ("rise", "fall"):
+        return None
+    step = 1.0 if direction == "rise" else -1.0
+    if score >= 99.99:
+        return OI_PCT_CAP * step
+    opposed = (direction == "rise") if side == "SELL" else (direction == "fall")
+    magnitude = score / 0.3 if opposed else score
+    return min(magnitude, 100.0) / 100.0 * OI_PCT_CAP * step
+
+
 def oi_component(oi_row, side):
     """OI-spurt sub-score (0-100), direction-aligned with the trade side.
 
@@ -76,10 +104,24 @@ def oi_component(oi_row, side):
     ``pct_oi`` (percent OI change), ``direction`` ('rise'/'fall'/'flat'),
     ``change_oi`` and ``prev_oi`` (absolute values).
 
-    A rising OI on a BUY (or falling OI on a SELL) means fresh money is entering
-    in the trade direction — strong. A rising OI on a SELL (or falling on a BUY)
-    means the move is being fought — penalty. Magnitude scales the score; a
-    small OI move is a weaker signal than a large spurt.
+    A **rising** OI means positions were added since the previous close, on
+    either side. Which side depends on what price did: rising OI with a rising
+    price is a long build, rising OI with a falling price is a short build.
+    Both are fresh money committed in the direction the price is already
+    moving, so both are *aligned* with a trade that follows that price.
+
+    That is why the SELL branch is not the mirror of the BUY branch: for a
+    SELL, OI **rising** is aligned (shorts building into the fall) and OI
+    **falling** is opposed (shorts covering, the move losing its support).
+
+    Corrected 2026-12-12 against NSE's own Change-in-Open-Interest table for
+    2026-12-11, where every alerted symbol's OI rose against the prior close —
+    PIIND +62.62%, KARURVYSYA +28.85%, GVT&D +6.34% — so the old
+    ``pct < 0`` rule scored 24 of 25 SELL alerts as opposed when they were the
+    textbook short-buildup case. A falling OI on a SELL is marked *opposed*.
+
+    Magnitude scales the score either way; an opposed reading is cut to 30%
+    rather than zeroed, because it is weak evidence, not a contradiction.
     """
     if not oi_row:
         return None, None
@@ -88,9 +130,15 @@ def oi_component(oi_row, side):
     if pct is None:
         return None, None
     pct = float(pct)
-    # Direction alignment: for a BUY, OI rising (pct > 0) is aligned.
-    # For a SELL, OI falling (pct < 0) is aligned (shorts building).
-    aligned = (pct > 0) if side == "BUY" else (pct < 0)
+    # Undefined at zero change: there is no side being added or removed, and
+    # scoring it as aligned would credit a stock whose OI did not move at all.
+    if pct == 0:
+        return 0.0, direction
+    # Alignment: rising OI is fresh positioning in the direction price is
+    # already moving, and both BUY and SELL are aligned with that. Only a
+    # falling OI (positions being closed out) fights the trade on a SELL;
+    # on a BUY a fall is also a covering move against a long build.
+    aligned = (pct > 0)
     magnitude = _clamp(abs(pct) / 15.0 * 100.0)  # 15% OI move = full marks
     if aligned:
         score = magnitude
@@ -249,11 +297,20 @@ def edge_signals(oi_row, bars_frame, side):
     Returns ``dict(signals, detail, available)`` where ``signals`` maps each
     of the four signals to its own 0-100 sub-score (or ``None`` when that
     feed was unavailable), ``detail`` carries the supporting numbers
-    (oi_direction, rvol, imbalance, body), and ``available`` lists which
+    (oi_direction, oi_pct, rvol, imbalance, body), and ``available`` lists which
     signals produced a value. Each signal stands on its own — there is no
     weighted composite.
     """
     oi_s, oi_dir = oi_component(oi_row, side)
+    # The raw signed % change, kept next to the score so a delivered alert can
+    # show the real number instead of a compressed rank and so the column is
+    # auditable against NSE's own table. Signed: +2.5 was positions added.
+    oi_pct = None
+    if oi_row and oi_row.get("pct_oi") is not None:
+        try:
+            oi_pct = round(float(oi_row["pct_oi"]), 3)
+        except (TypeError, ValueError):
+            oi_pct = None
     vol_s, rvol = volume_component(bars_frame, side)
     flow_s, imbalance = flow_component(bars_frame, side)
     struct_s, body = structure_component(bars_frame, side)
@@ -264,8 +321,8 @@ def edge_signals(oi_row, bars_frame, side):
         "flow": flow_s,
         "structure": struct_s,
     }
-    detail = {"oi_direction": oi_dir, "rvol": rvol, "imbalance": imbalance,
-              "body": body}
+    detail = {"oi_direction": oi_dir, "oi_pct": oi_pct, "rvol": rvol,
+              "imbalance": imbalance, "body": body}
     available = [k for k, v in signals.items() if v is not None]
     return dict(signals=signals, detail=detail, available=available)
 
@@ -295,7 +352,7 @@ def augment_stocks(stocks_dict, bars_map, cache, oi_data, close_ts):
     The four signals are tracked **separately** — no composite score. Each row
     gains:
       edge_signals (dict of the four sub-scores, each 0-100 or None),
-      edge_detail (dict: oi_direction, rvol, imbalance, body),
+      edge_detail (dict: oi_direction, oi_pct, rvol, imbalance, body),
       edge_available (list of the signals that produced a value).
     """
     for sym, row in stocks_dict.items():
@@ -330,18 +387,41 @@ def alert_edge_line(event):
     if not signals:
         return "", ""
     detail = event.get("edge_detail") or {}
-    labels = {"oi": "OI", "volume": "Vol", "flow": "Flow", "structure": "Struct"}
+    labels = {"volume": "Vol", "flow": "Flow", "structure": "Struct"}
     parts = []
-    for key in ("oi", "volume", "flow", "structure"):
+    # OI is shown as the raw signed % change since the previous close, not as
+    # the 0-100 sub-score: "+62.6%" is the number NSE publishes and can be
+    # checked against its own table, while "OI 30" was a compressed rank that
+    # hid both the size and the sign. The score still feeds conviction.
+    oi_pct = detail.get("oi_pct")
+    if oi_pct is not None:
+        try:
+            parts.append(f"OI {float(oi_pct):+.1f}%")
+        except (TypeError, ValueError):
+            pass
+    for key in ("volume", "flow", "structure"):
         v = signals.get(key)
         if v is not None:
             parts.append(f"{labels[key]} {float(v):.0f}")
-    if not parts:
+    oi_score = signals.get("oi")
+    if not parts and oi_score is None and oi_pct is None:
         return "", ""
     oi_dir = detail.get("oi_direction")
-    if oi_dir:
-        arrow = "↑" if oi_dir == "rise" else ("↓" if oi_dir == "fall" else "→")
-        parts.append(f"OI {arrow}")
+    if oi_pct is None:
+        # A day recorded before 2026-12-12 has no raw OI%. Show the % change
+        # rebuilt from the score under the rule that produced it, so the line
+        # still says what the OI actually did (the old "OI 14 ↑" on a SELL was
+        # a penalised 42% rise read as a small one). Only a score that cannot
+        # be rebuilt falls back to the bare number.
+        rebuilt = oi_pct_from_score(oi_score, oi_dir, event.get("side"))
+        if rebuilt is not None:
+            parts.insert(0, f"OI {rebuilt:+.1f}%")
+        elif oi_dir:
+            arrow = "↑" if oi_dir == "rise" else ("↓" if oi_dir == "fall" else "→")
+            parts.insert(0, f"OI {float(oi_score):.0f} {arrow}" if oi_score is not None
+                         else f"OI {arrow}")
+        elif oi_score is not None:
+            parts.insert(0, f"OI {float(oi_score):.0f}")
     line = "Edge · " + " · ".join(parts)
     # Print the RVOL next to the score when it is the reason the score is low:
     # "Vol 4" reads as broken, "Vol 4 (rvol 0.25x)" reads as a quiet bar.

@@ -1299,8 +1299,8 @@ def deliver_edge_report(st):
     ok_json = deliver_targets(st, st.setdefault("eod_edge_json_deliveries", {}),
                               lambda token, chat: tg.send_document_to(
                                   token, chat, str(json_path),
-                                  caption=f"M16 edge tape {day} - OI / edge scores, "
-                                          "every 5 min (JSON)"))
+                                  caption=f"M16 edge tape {day} - OI % change / edge "
+                                          "scores, every 5 min (JSON)"))
     health["edge_report"] = dict(ok=ok and ok_json, snapshots=facts["recorded"],
                                  symbols=facts["symbols"], oi_candles=facts["oi_candles"],
                                  pdf=pdf_path.name, json=json_path.name)
