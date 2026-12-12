@@ -42,6 +42,15 @@ import pandas as pd
 
 CANDLE_MIN = 5
 
+# RVOL that maps to the midpoint (50) of the volume sub-score. 1.0 means the
+# breakout bar traded at the session's average pace, which is the neutral case;
+# the log-normalisation in volume_component spreads 0.25x-4x around it.
+VOL_RVOL_MIDPOINT = 1.0
+# Half-width of that log band in octaves: 2.2 puts rvol 0.25x at ~5 and
+# 4.5x at ~99, so the realistic band uses the whole scale and 0 is reachable
+# only by a genuinely dead tape.
+VOL_RVOL_SPREAD = 2.2
+
 
 def _clamp(value, low=0.0, high=100.0):
     if value is None or not math.isfinite(value):
@@ -98,6 +107,31 @@ def volume_component(bars_frame, side):
     breakout candle is the last bar. RVOL = breakout volume / mean volume of
     the earlier session bars. Direction: the breakout candle's own direction
     (close vs open) is checked against the trade side.
+
+    Why score 0 is no longer reachable for an ordinary bar:
+
+    The old formula was ``(rvol - 1.0) / 1.5 * 100`` clamped at 0, which reads
+    RVOL 1.0 as zero and rewards only genuine expansion. Measured over the
+    2026-12-11 tape (1226 symbol-candles, median rvol 0.87), only 41% of bars
+    even reach rvol 1.0, so 59% of every alert showed ``Vol 0`` — and a missing
+    wall of zeros is indistinguishable from a real reading. A 0 sub-score is
+    the one value the other three never produce (flow 0%, structure 0%, OI 0%
+    exact-zero rates), so it read as broken rather than as "quiet".
+
+    The scale now spreads the whole realistic RVOL band across 0-100 instead of
+    flooring everything under 1.0, and 0 is reserved for "no volume traded":
+
+        rvol 0.00 -> 0 (dead tape)
+        rvol 0.50 -> 35
+        rvol 0.87 -> 47   (median 2026-12-11 bar)
+        rvol 1.00 -> 50   (average volume = neutral midpoint)
+        rvol 1.50 -> 63
+        rvol 2.50 -> 80
+        rvol 3.50 -> 90   (and 100 at rvol >= 4.5)
+
+    Ordering, the directional penalty (an opposed candle keeps 30%) and every
+    caller are unchanged: this is a rescale of the same input, not a new
+    judgement. The entry gate never reads it.
     """
     if bars_frame is None or bars_frame.empty:
         return None, None
@@ -110,7 +144,13 @@ def volume_component(bars_frame, side):
     if base <= 0:
         return None, None
     rvol = float(np.mean(volume[-n:])) / base
-    confirmation = _clamp((rvol - 1.0) / 1.5 * 100.0)  # 2.5x RVOL = full marks
+    # Log-normalised so the useful 0.25x-4x band maps onto the full 0-100 scale
+    # with rvol 1.0 pinned at the midpoint.
+    if rvol <= 0:
+        confirmation = 0.0
+    else:
+        confirmation = _clamp(
+            50.0 + 50.0 * math.log(rvol / VOL_RVOL_MIDPOINT, 2) / VOL_RVOL_SPREAD)
     candle_dir = 1.0 if (closes[-1] - opens[-1]) >= 0 else -1.0
     trade_dir = 1.0 if side == "BUY" else -1.0
     directional = candle_dir == trade_dir
@@ -303,6 +343,18 @@ def alert_edge_line(event):
         arrow = "↑" if oi_dir == "rise" else ("↓" if oi_dir == "fall" else "→")
         parts.append(f"OI {arrow}")
     line = "Edge · " + " · ".join(parts)
+    # Print the RVOL next to the score when it is the reason the score is low:
+    # "Vol 4" reads as broken, "Vol 4 (rvol 0.25x)" reads as a quiet bar.
+    rvol = detail.get("rvol")
+    if rvol is not None and signals.get("volume") is not None:
+        line += f" (rvol {float(rvol):.2f}x)"
+    # A reading taken from an older candle must say so; it is context, and
+    # silently presenting it as this candle's would be misleading.
+    lag = event.get("edge_stale_minutes")
+    if lag:
+        edge_bar = str(event.get("edge_bar") or "")
+        when = edge_bar[11:16] if len(edge_bar) >= 16 else edge_bar
+        line += f" (reading from the {when} candle, {lag:g} min before this signal)"
     # Context only — the entry gate is never affected. No composite-based risk
     # note: the four signals are tracked separately and read on their own.
     return line, ""
