@@ -111,6 +111,36 @@ def sample_movers_tape(st, now=None):
     return record
 
 
+def sample_oi_tape(st, now=None):
+    """One line per five-minute bucket in the day's change-in-OI tape.
+
+    The twin of `sample_movers_tape`: `oi_tape.sample()` returns immediately
+    outside 09:15-15:15 or when this bucket is already written, so the poll loop
+    can call it every iteration for the cost of a dict lookup. `oi_tape.py`
+    turns the file into a section of the EOD movers PDF.
+
+    A failed fetch is recorded on the tape as a gap with its reason, not dropped:
+    a missing bucket that leaves no trace is the thing this tape exists to stop.
+    """
+    import oi_tape
+    try:
+        record = oi_tape.sample(st.get("date"), now)
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(at=(now or shared.now_ist()).isoformat(),
+                 reason=f"oi tape: {type(exc).__name__}: {exc}"[:160]))
+        return None
+    if record is not None:
+        health = st.setdefault("telemetry_health", {})
+        tape = health.get("oi_tape") if isinstance(health.get("oi_tape"), dict) else {}
+        tape.update(at=record.get("at"), last=record.get("t"),
+                    status=record.get("status"), source=record.get("source"),
+                    rows=len(record.get("rows") or []),
+                    captured=int(tape.get("captured") or 0) + 1)
+        health["oi_tape"] = tape
+    return record
+
+
 def movers_gate_notice(st, now):
     """One line per session if the gate is armed but has no list to judge by.
 
@@ -1228,28 +1258,38 @@ def deliver_movers_report(st):
     """
     import movers_report
     import movers_tape
+    import oi_tape
     day = st["date"]
     movers_tape.restore(day)
     movers_tape.pack(day)
+    oi_tape.restore(day)
+    oi_tape.pack(day)
     facts = movers_tape.summary(day)
+    oi_facts = oi_tape.summary(day)
     health = dict(st.get("telemetry_health") or {})
-    if not facts["recorded"]:
+    if not facts["recorded"] and not oi_facts["recorded"]:
         health["movers_report"] = dict(ok=True, reason="empty tape")
         st["telemetry_health"] = health
         print("M16 movers tape: nothing captured today, no PDF to send")
         return True
+    # Either tape alone is enough to send: the document states which parts were
+    # captured and which were not, and a missing OI feed is a fact worth
+    # receiving, not a reason to withhold the gainers/losers day.
     # Explicit path: the PDF belongs beside this state file (reports_dir()), so a
     # replay or a test that redirects STATE never writes into the checkout.
     path = movers_report.build(day, path=reports_dir() / f"movers_report_{day}.pdf",
-                               facts=facts)
+                               facts=facts, oi=oi_facts)
     ok = deliver_targets(st, st.setdefault("eod_movers_pdf_deliveries", {}),
                          lambda token, chat: tg.send_document_to(
                              token, chat, str(path),
                              caption=movers_report.CAPTION.format(day=day)))
     health["movers_report"] = dict(ok=ok, snapshots=facts["recorded"], file=path.name,
-                                   coverage=movers_tape.coverage_line(facts))
+                                   coverage=movers_tape.coverage_line(facts),
+                                   oi_snapshots=oi_facts["recorded"],
+                                   oi_coverage=oi_tape.coverage_line(oi_facts))
     st["telemetry_health"] = health
-    print(f"M16 movers tape PDF {day}: {movers_tape.coverage_line(facts)} -> {path.name} "
+    print(f"M16 movers tape PDF {day}: {movers_tape.coverage_line(facts)} | "
+          f"OI {oi_tape.coverage_line(oi_facts)} -> {path.name} "
           f"({'sent' if ok else 'NOT sent, retry pending'})")
     return ok
 
@@ -2221,6 +2261,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 time.sleep(.5)
                 continue
             sample_movers_tape(st, now)
+            sample_oi_tape(st, now)
             if open_wave_started is None and not model.before(now, "09:20:00"):
                 open_wave_started = time.monotonic()
             if sector_future is not None and sector_future.done():
@@ -2248,6 +2289,12 @@ def live_session(st, cache, max_minutes, dry_run=False):
                                             model.stamp(result["close"]), now)
                     except Exception:
                         pass
+                    # Candle-close OI snapshot for the day's tape. Same minute,
+                    # same endpoint the edge scorer just read, so this costs one
+                    # cache lookup - and it is the bucket the alert path sees,
+                    # which is what makes the tape's numbers checkable against
+                    # the alert text.
+                    sample_oi_tape(st, now)
                     snapshot = record_telemetry(st, result)
                     boards = st.setdefault("sector_snapshots", [])
                     if boards and model.stamp(boards[-1]["close"]) == model.stamp(snapshot["close"]):
@@ -2844,6 +2891,13 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("no pull-request workflow runs m16_regressions.sh")
         if "movers_tape.py --pack" not in wf_text:
             workflow_issues.append("the movers tape is not packed into the commit (it would die at the handoff)")
+        # The OI tape has the same handoff constraint and its own twin: a shift
+        # spans runs with a fresh checkout every time, so an unpacked tape starts
+        # the EOD report from whatever the last segment happened to see.
+        if "oi_tape.py --pack" not in wf_text:
+            workflow_issues.append("the OI tape is not packed into the commit (it would die at the handoff)")
+        if "reports/M16/oi_tape_*.jsonl.gz" not in wf_text:
+            workflow_issues.append("the OI tape twin is not committed by the live workflow")
         # The prior-day history is the one input every seed and every sector score
         # depends on, and it is git-ignored (see .gitignore): it reaches this runner
         # only through the cache ladder. On 2026-12-10 the transport was missing and
@@ -3048,6 +3102,12 @@ def main():
                 print("M16 movers tape: restored today's committed snapshot file")
         except Exception as exc:
             print(f"M16 movers tape restore skipped: {type(exc).__name__}: {exc}")
+        try:
+            import oi_tape
+            if oi_tape.restore(st["date"]):
+                print("M16 OI tape: restored today's committed snapshot file")
+        except Exception as exc:
+            print(f"M16 OI tape restore skipped: {type(exc).__name__}: {exc}")
     st["sector_gate_required"] = True
     cache = {sym: shared.symbol_history(sym, st["date"]) for sym in shared.L.SYMS}
     dormant = sorted(inactive_symbols(cache))

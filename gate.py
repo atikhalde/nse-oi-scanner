@@ -23,6 +23,7 @@ TRY_URLS = [
     "https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings?type=rise_in_oi",
 ]
 PRIME_URL = "https://www.nseindia.com/market-data/oi-spurts"
+HOSTS = ("https://www.nseindia.com", "https://www.nseindia.in")
 
 _CC = None  # lazy curl_cffi session
 
@@ -113,6 +114,114 @@ def nse_live(universe):
     return {}, {"status": "OFFLINE", "source": "nse-live", "count": 0}
 
 
+#: Native NSE OI-spurts page, for the tape's `Referer` and its own ladder.
+OI_PAGE = "https://www.nseindia.com/market-data/oi-spurts"
+
+#: Every row the page publishes, before filtering by our universe. One symbol's
+#: OI is one symbol's OI whatever we happen to scan this week, so the tape keeps
+#: the published set the way the movers tape keeps the published lists.
+OI_ALL = "*"
+
+#: Per-process trace of OI fetch attempts, newest last — the same idea as
+#: `m16_movers._trace`, so an EOD report can say *why* the feed was missing.
+_OI_TRACE = []
+
+
+def _oi_note(transport, host, url, **detail):
+    entry = dict(at=time.strftime("%H:%M:%S"), transport=transport, host=host, url=url)
+    entry.update({k: v for k, v in detail.items() if v is not None})
+    _OI_TRACE.append(entry)
+    del _OI_TRACE[:-40]
+
+
+def oi_trace(limit=6):
+    return list(_OI_TRACE)[-limit:]
+
+
+def oi_sample(universe=OI_ALL, timeout=12):
+    """Every published OI row, one five-minute snapshot. Never raises.
+
+    The same transport ladder the movers tape uses — browsers first (curl_cffi
+    keeps a real TLS fingerprint, the only thing some edges accept), then plain
+    requests, each against both hosts and every endpoint spelling — because the
+    two tapes must be able to say the same kind of thing about a failed bucket:
+    *which* host refused and why.
+
+    ``universe`` defaults to everything the page published. Pass a collection to
+    filter it, which is what the alert path wants; the tape wants the whole page.
+
+    Returns ``(rows, meta)``. ``rows`` is ``{symbol: {...}}`` in the shape
+    ``_oi_rows`` produces; ``meta`` carries status/source/count plus, on failure,
+    a reason a reader can act on. An empty ``rows`` means no usable feed, never
+    "no OI moved".
+    """
+    wanted = None if universe == OI_ALL else set(universe)
+    for transport in ("curl_cffi", "requests"):
+        if transport == "curl_cffi":
+            try:
+                import curl_cffi  # noqa: F401
+            except Exception:
+                continue
+        for host in HOSTS:
+            for url in TRY_URLS:
+                for _attempt in (1, 2):
+                    try:
+                        if transport == "curl_cffi":
+                            session = _curlcffi_session()
+                        else:
+                            session = requests.Session()
+                            session.headers.update(UA)
+                            try:
+                                session.get(host + "/api/allIndices", timeout=10)
+                            except Exception:
+                                pass
+                        response = session.get(
+                            url if url.startswith("http") else host + url,
+                            timeout=timeout, headers={"Referer": OI_PAGE, **UA})
+                    except Exception as exc:
+                        _oi_note(transport, host, url,
+                                 error=f"{type(exc).__name__}: {exc}"[:100])
+                        break
+                    if response.status_code != 200:
+                        _oi_note(transport, host, url, status=response.status_code)
+                        if response.status_code in (401, 403, 429) and transport == "curl_cffi":
+                            _drop_cc_session()          # stale cookies: re-prime once
+                            continue
+                        break
+                    try:
+                        items = _items(response.json())
+                    except ValueError:
+                        _oi_note(transport, host, url, note="not JSON")
+                        if transport == "curl_cffi":
+                            _drop_cc_session()
+                        break
+                    if not items:
+                        _oi_note(transport, host, url, note="unrecognised payload")
+                        break
+                    data = _oi_rows(items, wanted)
+                    if not data:
+                        _oi_note(transport, host, url, note="no usable OI rows")
+                        break
+                    _oi_note(transport, host, url, note="ok")
+                    return data, {"status": "OK", "source": f"{host} ({transport})",
+                                  "count": len(data), "url": url}
+                # every endpoint on this host failed; nothing more to try here
+            # next host
+    reason = "no OI-spurts endpoint answered"
+    if _OI_TRACE:
+        last = _OI_TRACE[-1]
+        reason = (f"{last.get('url', '?')}: "
+                  + str(last.get("status") or last.get("error") or last.get("note") or "?"))
+    return {}, {"status": "OFFLINE", "source": "nse-oi-spurts", "count": 0,
+                "reason": reason[:160], "trace": oi_trace(3)}
+
+
+def _drop_cc_session():
+    """Throw away the primed curl_cffi session so the next call re-primes it."""
+    global _CC
+    _CC = None
+
+
 def nse_oi_data(universe):
     """Full per-symbol OI data from NSE's live OI-spurts API (no Dhan).
 
@@ -177,6 +286,9 @@ def _oi_rows(items, allowed):
 
     Mirrors the field keys ``_rank_from_rows`` already tolerates, but keeps the
     absolute values so callers can compute direction alignment.
+
+    ``allowed`` is a set of symbols, or ``OI_ALL`` for the whole published page
+    (the tape records what NSE published, not what we happen to scan).
     """
     out = {}
     for it in items:
@@ -186,7 +298,7 @@ def _oi_rows(items, allowed):
         for k in ("symbol", "Symbol"):
             if k in it:
                 sym = str(it[k]).strip().upper()
-        if not sym or sym not in allowed:
+        if not sym or (allowed is not OI_ALL and sym not in allowed):
             continue
         change_oi = prev_oi = pct_oi = None
         for k in ("changeInOI", "change_in_oi", "changeOI"):
