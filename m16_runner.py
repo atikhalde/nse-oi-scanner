@@ -661,6 +661,20 @@ def trim_diagnostics(st):
         st["diagnostics"] = st["diagnostics"][-2000:]
 
 
+def _edge_lag_minutes(edge_bar, event_bar):
+    """Minutes between the candle the edge numbers describe and the signal's.
+
+    Returns None when either stamp is missing; 0.0 means the reading is the
+    signal's own candle. Purely informational — nothing gates on it.
+    """
+    if not edge_bar or not event_bar:
+        return None
+    try:
+        return round(abs((model.stamp(event_bar) - model.stamp(edge_bar)).total_seconds()) / 60.0, 1)
+    except Exception:
+        return None
+
+
 def annotate_gap_sensitivity(st, symbol, bar):
     """Record whether the 09:15 gap put `cond19` on the knife edge.
 
@@ -1045,6 +1059,11 @@ def flush(st, now, dry_run=False):
             e["edge_signals"] = edge_ctx.get("edge_signals")
             e["edge_detail"] = edge_ctx.get("edge_detail")
             e["edge_available"] = edge_ctx.get("edge_available")
+            # Say which candle the numbers came from. A reading from an older
+            # candle still beats no context, but the reader must be able to see
+            # it is not this one's.
+            e["edge_bar"] = edge_ctx.get("bar")
+            e["edge_stale_minutes"] = _edge_lag_minutes(edge_ctx.get("bar"), e.get("bar"))
         # While the gate for this very candle is still unpublished, waiting is
         # legitimate up to the board cap; the promotion below pins the real wait.
         grace = max(0., float(os.getenv("M16_BOARD_WAIT_SECONDS", "60"))) if (
@@ -1500,12 +1519,17 @@ def refresh_edge_scores(st, stocks, bars_map, cache, close_ts, at):
         # simply shows no edge line.
         return oi_data
     # Stash the latest per-symbol edge fields for the alert-text attach step.
+    # `bar` records which candle the numbers describe. Without it the attach
+    # step could not tell a same-candle reading from one several minutes old:
+    # GODREJCP's 09:45 alert carried `Vol 100` while the engine's own 09:45
+    # frame scores 0, because the alert took whatever the store last held.
     latest = st.setdefault("edge_latest", {})
     for sym, row in stocks.items():
         if row.get("edge_signals"):
             latest[sym] = dict(edge_signals=row.get("edge_signals"),
                                edge_detail=row.get("edge_detail"),
-                               edge_available=row.get("edge_available"))
+                               edge_available=row.get("edge_available"),
+                               bar=model.stamp(close_ts).isoformat())
     return oi_data
 
 

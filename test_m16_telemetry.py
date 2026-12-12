@@ -391,5 +391,73 @@ class RunnerTelemetryTests(unittest.TestCase):
         self.assertFalse(state["telemetry_health"]["ok"])
 
 
+class VolumeSubScoreTests(unittest.TestCase):
+    """Every alert showed `Vol 0` until 2026-12-12.
+
+    The old scale was `(rvol - 1) / 1.5 * 100` clamped at 0, so any bar at or
+    below the session's average volume scored exactly 0. Over the 2026-12-11
+    tape (1226 symbol-candles, median rvol 0.87) that was 59.6% of every alert,
+    while flow/structure/OI had a 0.0% exact-zero rate — so the zero read as a
+    broken field rather than as a quiet bar.
+    """
+
+    @staticmethod
+    def _frame(rvol, up=True):
+        # n = min(3, len-1) = 3, so base is the single first bar.
+        return pd.DataFrame(dict(
+            open=[10.0] * 4, high=[12.0] * 4, low=[9.0] * 4,
+            close=[11.0, 11.0, 11.0, 11.0 if up else 9.0],
+            volume=[100.0, 100.0 * rvol, 100.0 * rvol, 100.0 * rvol]))
+
+    def test_average_volume_is_the_midpoint_not_zero(self):
+        import m16_edge as E
+        score, rvol = E.volume_component(self._frame(1.0), "BUY")
+        self.assertAlmostEqual(rvol, 1.0, places=2)
+        self.assertAlmostEqual(score, 50.0, places=1)
+
+    def test_quiet_bars_still_score(self):
+        """rvol 0.87 was the median 2026-12-11 bar and used to score 0."""
+        import m16_edge as E
+        score, _ = E.volume_component(self._frame(0.87), "BUY")
+        self.assertGreater(score, 35.0)
+        self.assertLess(score, 50.0)
+
+    def test_zero_is_reserved_for_a_dead_tape(self):
+        import m16_edge as E
+        score, rvol = E.volume_component(self._frame(0.0), "BUY")
+        self.assertEqual(score, 0.0)
+        self.assertEqual(rvol, 0.0)
+        # Several tinier-than-dead scales must stay 0, not go negative.
+        for r in (0.02, 0.05, 0.10):
+            self.assertEqual(E.volume_component(self._frame(r), "BUY")[0], 0.0)
+
+    def test_scale_is_monotonic_and_bounded(self):
+        import m16_edge as E
+        scores = [E.volume_component(self._frame(r), "BUY")[0]
+                  for r in (0.25, 0.5, 0.87, 1.0, 1.5, 2.5, 4.5, 9.0)]
+        self.assertEqual(scores, sorted(scores))
+        self.assertTrue(all(0.0 <= s <= 100.0 for s in scores))
+        self.assertGreaterEqual(scores[-1], 99.0)
+
+    def test_opposed_candle_keeps_the_directional_penalty(self):
+        """The rescale must not change the 30% penalty for a wrong-way bar."""
+        import m16_edge as E
+        aligned, _ = E.volume_component(self._frame(1.5, up=True), "BUY")
+        opposed, _ = E.volume_component(self._frame(1.5, up=False), "BUY")
+        self.assertAlmostEqual(opposed, aligned * 0.3, places=1)
+
+    def test_alert_line_shows_rvol_and_stale_provenance(self):
+        import m16_edge as E
+        ev = dict(edge_signals=dict(oi=100.0, volume=48.55, flow=74.62, structure=55.48),
+                  edge_detail=dict(oi_direction="rise", rvol=0.87))
+        line = E.alert_edge_line(ev)[0]
+        self.assertIn("rvol 0.87x", line)
+        self.assertNotIn("reading from the", line)
+        stale = dict(ev, edge_stale_minutes=10.0,
+                     edge_bar="2026-12-11T09:35:00+05:30")
+        self.assertIn("09:35 candle", E.alert_edge_line(stale)[0])
+        self.assertIn("10 min before", E.alert_edge_line(stale)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
