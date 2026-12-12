@@ -2,6 +2,8 @@
 
 27 alerts delivered · 26 entries · 26 distinct entry positions · 1 follow-up/risk updates.
 
+OI: 27 of 27 alerts carried a reading · 24 rising / 3 falling · widest PIIND +13.84%
+
 Every factor the scheme records for each delivered alert, one row each, in delivery order. A row marked `RISK-UPDATE` is a follow-up on a position already alerted, not a new entry.
 
 | Time | Symbol | Side | MsgType | Rank | Entry | Coverage | Conv | Breakout | Combo | Gates | Sec | Srank | Slope15 | >70 | SectorPersist | SecGate | OI% | OIscore | Vol | Flow | Struct | Mover | Mv% | Own | MvSnap | MvSnapAll | MvChg% | R% | Ext% | Flags | Ema9Trail | Exit | W/L |
@@ -43,5 +45,6 @@ Every factor the scheme records for each delivered alert, one row each, in deliv
 - **Vol** — Vol is the log-normalised sub-score (0-100) in force from the 2026-12-12 session. Values recorded before that fix are on a different scale and must not be compared with these.
 - **Ext%** — the entry price beyond the BOS, signed for the trade direction. Above +0.20% the alert text itself warns EXTENDED, which is the `EXTENDED` flag here.
 - **Ema9Trail / Exit / W/L** — the first close through EMA9 after the entry bar. WIN or LOSS is the sign of that exit against the entry price; HOLD means no close broke the EMA before the recorded bars ended. The exit is a close, not a fill, so treat it as the rule's verdict and not as a tradable P&L.
+- **OI% / OIscore** — `OI%` is the signed change in open interest since the previous close, the number NSE publishes, so it can be checked against the exchange's own table. It is a **point-in-time** reading at the alert's candle, not the close: PIIND read 2.06% at its 10:40 alert and finished the session at +62.62%. Both are correct and they are not comparable. `OIscore` is the internal 0-100 sub-score (min(|OI%|,15)/15*100, cut to 30% when opposed) kept because it is an input to conviction — it is not a quantity to read. Days before 2026-12-12 carry no raw figure, so `OI%` is rebuilt from the score under the rule that produced it; a rebuilt ±15.00 means '15% or more'.
 - **SectorPersist** — the board's persistence score for this direction (persist_bull for BUY, persist_bear for SELL) as recorded at alert time.
 - **Coverage** — recorded 5-minute bars for that symbol that day, so you can see whether the trail verdict rests on a full session or a stub.

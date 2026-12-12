@@ -9,6 +9,23 @@ import textwrap
 import pandas as pd
 
 
+def section(st, title):
+    """One section's lines, looked up by title rather than by number.
+
+    Section numbers are display order, and they shift whenever a real section is
+    added - which is exactly what happened when the OI section landed between
+    movers and the delivery ledger. Callers that key on the number break for a
+    reason that has nothing to do with what they are testing, so the number is
+    stripped here and only the title is matched.
+    """
+    wanted = str(title).strip()
+    for name, lines in sections(st):
+        bare = str(name).split(". ", 1)[-1].strip()
+        if bare == wanted or str(name).strip() == wanted or bare.startswith(wanted):
+            return lines
+    return []
+
+
 def movers_text(event):
     """The movers verdict for one event, as the audit states it."""
     value = (event or {}).get('movers')
@@ -50,8 +67,11 @@ def oi_text(event):
         except Exception:
             return ''
     if pct is None:
+        # No reading and nothing that can be rebuilt from. Say so in the same
+        # words the alert uses - never the raw direction word, and never the
+        # 0-100 score dressed up as a quantity.
         direction = detail.get('oi_direction')
-        return f"OI {direction}" if direction else ''
+        return {'rise': 'OI rising', 'fall': 'OI falling'}.get(direction, 'OI n/a')
     if pct == 0:
         return 'OI flat'
     text = f"OI {pct:+.2f}%"
@@ -114,6 +134,60 @@ def movers_summary(st):
         lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol')} {e.get('side')} "
                      f"#{m.get('rank')} of {m.get('of')} ({m.get('category')} {m.get('list')}, "
                      f"{tag}) day {float(m.get('per_change') or 0):+.2f}%")
+    return lines
+
+
+def oi_summary(st, tape=None):
+    """The change in open interest, as the session saw it.
+
+    The audit already has a movers section; this is its OI twin, so a reader can
+    ask the same questions of both feeds: how often was the reading there, what
+    did it say at each alert, and what did the five-minute tape capture.
+
+    OI% is the signed % change since the previous close - the number NSE
+    publishes - so it is shown as a signed percentage. The 0-100 sub-score is
+    never shown here: it is an input to conviction, not a quantity to read.
+    """
+    events = list(st.get('events') or [])
+    with_oi = [e for e in events if ((e.get('edge_detail') or {}).get('oi_pct') is not None
+                                     or (e.get('edge_signals') or {}).get('oi') is not None)]
+    lines = []
+    if not with_oi:
+        lines.append("No OI readings were attached to any event this session.")
+    else:
+        raw = [e for e in events if (e.get('edge_detail') or {}).get('oi_pct') is not None]
+        rebuilt = [e for e in with_oi if e not in raw]
+        rises = sum(1 for e in raw if float(e['edge_detail']['oi_pct']) > 0)
+        falls = sum(1 for e in raw if float(e['edge_detail']['oi_pct']) < 0)
+        lines.append(f"Events carrying an OI reading: {len(with_oi)} of {len(events)} "
+                     f"| raw OI%: {len(raw)} ({rises} rising, {falls} falling) "
+                     f"| rebuilt from the sub-score: {len(rebuilt)}")
+        if rebuilt and not raw:
+            lines.append("Every reading this session predates 2026-12-12, so OI% is rebuilt "
+                         "from the sub-score under the rule that produced it. A rebuilt "
+                         "+/-15% means '15% or more', not a precise figure.")
+    for e in with_oi[:60]:
+        detail = e.get('edge_detail') or {}
+        pct = detail.get('oi_pct')
+        pct_s = (f"{float(pct):+.2f}%" if pct is not None else 'rebuilt')
+        lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol')} {e.get('side')} "
+                     f"{e.get('kind')} | OI {pct_s} ({detail.get('oi_direction') or '?'})"
+                     + (f" | from the {str(e.get('edge_bar'))[11:16]} candle"
+                        if e.get('edge_bar') else ""))
+    # The five-minute tape is a different record from the per-event reading and
+    # can fail independently, so it gets its own coverage line rather than being
+    # inferred from the events above.
+    try:
+        import oi_tape
+        facts = oi_tape.summary(st.get('date')) if tape is None else tape
+        lines.append("Five-minute OI tape: " + oi_tape.coverage_line(facts))
+        if facts.get('symbols'):
+            top = facts['symbols'][:5]
+            lines.append("Widest OI moves in the tape: " + ", ".join(
+                f"{entry['symbol']} {entry['extreme']:+.2f}% (at {entry['extreme_t']})"
+                for entry in top))
+    except Exception as exc:                       # pragma: no cover - defensive
+        lines.append(f"Five-minute OI tape unavailable: {type(exc).__name__}: {exc}"[:160])
     return lines
 
 
@@ -235,8 +309,9 @@ def sections(st):
     yield '8. Later price behavior - observations, NOT trade P&L', [
         'Exclude the event candle. No assumed entry execution, stop, target, fees or guaranteed tradable prices. Values can remain negative/positive throughout; they are raw extrema, not clipped MFE/MAE.'] + (paths or ['No events to evaluate.'])
     yield '9. Movers at each alert (exchange list, else our own bars)', movers_summary(st)
-    yield '10. Bot delivery and stale-send audit', alert_ledger(st)
-    yield '11. Feed, engine and retention diagnostics', [pformat(d, width=110) for d in st.get('diagnostics', [])] or ['No diagnostics recorded; this alone does not prove uninterrupted data coverage.']
+    yield '10. Change in open interest at each alert, and the five-minute tape', oi_summary(st)
+    yield '11. Bot delivery and stale-send audit', alert_ledger(st)
+    yield '12. Feed, engine and retention diagnostics', [pformat(d, width=110) for d in st.get('diagnostics', [])] or ['No diagnostics recorded; this alone does not prove uninterrupted data coverage.']
     coverage = []
     for symbol, values in sorted(bars.items()):
         keys = sorted(values)
@@ -248,8 +323,8 @@ def sections(st):
         actual = {pd.Timestamp(k) for k in keys}
         missing = [t.strftime('%H:%M') for t in expected if t not in actual]
         coverage.append(f"{symbol}: {len(keys)} candles | {keys[0]} through {keys[-1]} | {'seeded full-day' if seeded else 'discovery-only'} | absent expected bars: {', '.join(missing) or 'none'}")
-    yield '12. Per-symbol candle coverage', coverage or ['No candle journal available. Legacy states cannot supply missing history.']
-    yield '13. COMPLETE SAVED AUDIT - all recorded fields', pformat(st, width=110, sort_dicts=False).splitlines()
+    yield '13. Per-symbol candle coverage', coverage or ['No candle journal available. Legacy states cannot supply missing history.']
+    yield '14. COMPLETE SAVED AUDIT - all recorded fields', pformat(st, width=110, sort_dicts=False).splitlines()
 
 
 def alert_ledger(st):

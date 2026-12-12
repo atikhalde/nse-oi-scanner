@@ -331,7 +331,7 @@ class AlertAndAuditTests(unittest.TestCase):
                          dict(transport="curl_cffi", host="https://www.nseindia.com",
                               url="/api/live-analysis-variations?index=gainers",
                               error="SSLError: TLS reset")])))
-        summary = "\n".join(dict(A.sections(state))["9. Movers at each alert (exchange list, else our own bars)"])
+        summary = "\n".join(A.section(state, 'Movers at each alert (exchange list, else our own bars)'))
         self.assertIn("from the exchange: 0", summary)
         self.assertIn("from our own bars: 1 (1 on the list)", summary)
         self.assertIn("never reachable this session", summary)
@@ -347,15 +347,15 @@ class AlertAndAuditTests(unittest.TestCase):
                      outbox={event["id"]: dict(event=event, status="sent",
                                                deliveries={"chat": "sent"})})
         sections = dict(A.sections(state))
-        summary = "\n".join(sections["9. Movers at each alert (exchange list, else our own bars)"])
+        summary = "\n".join(A.section(state, 'Movers at each alert (exchange list, else our own bars)'))
         self.assertIn("would have passed 1 of 1 entries checked against the exchange", summary)
         self.assertIn("MOTHERSON BUY #2 of 3 (F&O gainers, exchange)", summary)
-        ledger = "\n".join(sections["10. Bot delivery and stale-send audit"])
+        ledger = "\n".join(A.section(state, 'Bot delivery and stale-send audit'))
         self.assertIn("NSE movers: #2 of 3 F&O gainers", ledger)
 
     def test_audit_says_so_when_nothing_was_recorded(self):
         state = dict(date="2026-11-30", events=[], setups={}, outbox={}, diagnostics=[])
-        summary = "\n".join(dict(A.sections(state))["9. Movers at each alert (exchange list, else our own bars)"])
+        summary = "\n".join(A.section(state, 'Movers at each alert (exchange list, else our own bars)'))
         self.assertIn("No movers verdicts recorded", summary)
 
     def test_telemetry_audit_block_carries_the_feed_health(self):

@@ -22,7 +22,17 @@ class AuditTests(unittest.TestCase):
         for token in ('EMA9', 'efficiency', 'test seed', 'provider unavailable <&>', 'COMPLETE SAVED AUDIT', key,
                       '12', 'Missing candles', 'delivery'):
             self.assertIn(token, text)
-        self.assertEqual(len(list(A.sections(st))), 13)
+        # Name the sections rather than pinning a count: a hardcoded 13 goes
+        # stale the moment a real section is added, and the failure says nothing
+        # about which one moved. These are the parts a reader relies on.
+        titles = [title for title, _lines in A.sections(st)]
+        for title in ('Movers at each alert', 'Change in open interest',
+                      'Bot delivery and stale-send audit', 'COMPLETE SAVED AUDIT'):
+            self.assertTrue(any(t.startswith(title) or title in t for t in titles), titles)
+        # Numbering must stay a single ascending sequence: two sections sharing a
+        # number is how the OI section first landed.
+        numbers = [int(t.split('.', 1)[0]) for t in titles if t.split('.', 1)[0].isdigit()]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
 
     def test_post_event_path_does_not_use_same_bar_wick(self):
         st = M.fresh_state(DAY)
@@ -30,14 +40,14 @@ class AuditTests(unittest.TestCase):
                               bar=at('09:50').isoformat(), price=100)]
         st['audit_bars'] = {'A': {at('09:50').isoformat(): bar('09:50', h=1000, l=1, c=100),
                                   at('09:55').isoformat(): bar('09:55', h=102, l=98, c=101)}}
-        path = dict(A.sections(st))['8. Later price behavior - observations, NOT trade P&L']
+        path = A.section(st, 'Later price behavior - observations, NOT trade P&L')
         text = '\n'.join(path)
         self.assertIn('best +2.000%', text)
         self.assertIn('worst -2.000%', text)
         self.assertIn('last +1.000%', text)
         self.assertNotIn('900.000', text)
         st['events'][0]['side'] = 'SELL'
-        text = '\n'.join(dict(A.sections(st))['8. Later price behavior - observations, NOT trade P&L'])
+        text = '\n'.join(A.section(st, 'Later price behavior - observations, NOT trade P&L'))
         self.assertIn('last -1.000%', text)
 
     def test_pdf_unicode_long_lines_and_empty_legacy_state(self):
@@ -103,7 +113,7 @@ class AuditTests(unittest.TestCase):
             'AXISBANK': dict(ok=True),
             'ICICIPRULI': dict(ok=False, reason='empty response'),
         }
-        sec1 = '\n'.join(dict(A.sections(st))['1. Executive summary and coverage'])
+        sec1 = '\n'.join(A.section(st, 'Executive summary and coverage'))
         self.assertIn("{'usable': 1}", sec1)
         self.assertNotIn("'unusable'", sec1)
         self.assertIn("dormant excluded: ['ICICIPRULI']", sec1)
@@ -121,13 +131,13 @@ class AuditTests(unittest.TestCase):
         st['events'] = [running, close]
         st['outbox'] = {'R1': dict(event=running, status='sent', deliveries={'a': 'sent', 'b': 'sent'}),
                         'C1': dict(event=close, status='duplicate_suppressed', suppresses='R1')}
-        lines = '\n'.join(dict(A.sections(st))['10. Bot delivery and stale-send audit'])
+        lines = '\n'.join(A.section(st, 'Bot delivery and stale-send audit'))
         self.assertIn('DELIVERED', lines)
         self.assertIn('AXISBANK BUY RUNNING_BREAK @ 111.0', lines)
         self.assertIn('BANK 90.0 (+1.5/15m) rank 1', lines)
         self.assertIn('DUPLICATE of 09:50 alert', lines)
         self.assertIn("{'delivered': 1, 'duplicate': 1}", lines)
-        sec1 = '\n'.join(dict(A.sections(st))['1. Executive summary and coverage'])
+        sec1 = '\n'.join(A.section(st, 'Executive summary and coverage'))
         self.assertIn('Alerts delivered: 1; duplicate-suppressed (same candle already delivered): 1', sec1)
         self.assertIn('Sector mode:', sec1)
 
@@ -135,9 +145,9 @@ class AuditTests(unittest.TestCase):
         st = M.fresh_state(DAY)
         st['events'] = [dict(id='E1', symbol='A', side='BUY', kind='RUNNING_BREAK', sector_mode='advisory',
                              sector_gate=dict(status='block', sector='BANK', score=40.0))]
-        sec1 = '\n'.join(dict(A.sections(st))['1. Executive summary and coverage'])
+        sec1 = '\n'.join(A.section(st, 'Executive summary and coverage'))
         self.assertIn('the board is CONTEXT on every alert, never a send filter', sec1)
-        rules = '\n'.join(dict(A.sections(st))['2. Rules and interpretation'])
+        rules = '\n'.join(A.section(st, 'Rules and interpretation'))
         self.assertIn('M16_SECTOR_MODE=gate', rules)
 
     def test_large_appendix_pdf_builds_fast_with_wide_unicode_lines(self):

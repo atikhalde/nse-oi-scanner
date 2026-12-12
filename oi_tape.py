@@ -82,12 +82,16 @@ def reports_dir():
         return ROOT / "reports" / "M16"
 
 
+#: Set by `--out`: a one-shot directory for a hand run, never for the session.
+_OVERRIDE_DIR = None
+
+
 def path(day):
-    return reports_dir() / f"oi_tape_{day}.jsonl"
+    return (_OVERRIDE_DIR or reports_dir()) / f"oi_tape_{day}.jsonl"
 
 
 def packed_path(day):
-    return reports_dir() / f"oi_tape_{day}.jsonl.gz"
+    return (_OVERRIDE_DIR or reports_dir()) / f"oi_tape_{day}.jsonl.gz"
 
 
 def _minutes(hhmm):
@@ -320,8 +324,13 @@ def main(argv):
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--pack", action="store_true", help="write the committed .gz twin")
     parser.add_argument("--restore", action="store_true", help="unpack the .gz twin into the plain file")
+    parser.add_argument("--out", default=None,
+                        help="directory for the tape (default: beside the state file)")
     args = parser.parse_args(argv)
     day = args.date or day_of()
+    if args.out:
+        global _OVERRIDE_DIR
+        _OVERRIDE_DIR = Path(args.out)
 
     if args.restore:
         print(f"oi tape {day}: restored {restore(day)} bucket(s)")
