@@ -1311,6 +1311,70 @@ def deliver_edge_report(st):
     return ok and ok_json
 
 
+def deliver_eod_compare(st):
+    """The day's delivered alerts as one comparable factor table, per destination.
+
+    Alerts-only companion to the audit documents and its own retry ledger, the
+    same shape as the movers tape and the edge tape. It reads the finished
+    state, so it must run after every alert has been sent; it never gates,
+    suppresses or reorders anything. An empty day is not a failure - there is
+    simply nothing to compare.
+    """
+    import m16_eod_compare
+    import m16_telemetry
+    day = st["date"]
+    health = dict(st.get("telemetry_health") or {})
+    # Built from the same candle trail the telemetry JSON is built from, so the
+    # previous closes and the mover counts are the ones the day actually
+    # recorded rather than a second, divergent read of the same file.
+    movers_payload = stocks_payload = None
+    try:
+        records = m16_telemetry.load(telemetry_path(day))
+        if records:
+            extras = {sym for sym, _ in extra_universe()}
+            groups = {sym: ("NON-F&O" if sym in extras else "F&O") for sym in shared.L.SYMS}
+            stocks_payload, _sectors = m16_telemetry.build(day, records, groups)
+            movers_payload = m16_telemetry.build_movers(day, records)
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"eod compare telemetry rebuild failed: "
+                        f"{type(exc).__name__}: {exc}"[:160]))
+    try:
+        rows, csv_path, md_path = m16_eod_compare.write(
+            st, reports_dir(), movers_payload=movers_payload,
+            stocks_payload=stocks_payload)
+    except Exception as exc:
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"eod compare failed: {type(exc).__name__}: {exc}"[:160]))
+        health["eod_compare"] = dict(ok=False, reason=f"{type(exc).__name__}: {exc}"[:120])
+        st["telemetry_health"] = health
+        print("M16 EOD comparison failed; the retry cron will try again")
+        return False
+    if not rows:
+        health["eod_compare"] = dict(ok=True, reason="no alerts delivered", rows=0)
+        st["telemetry_health"] = health
+        print("M16 EOD comparison: no alerts delivered today, nothing to compare")
+        return True
+    entries = sum(1 for row in rows if row.get("msg") == "ENTRY")
+    ok_text = deliver_targets(
+        st, st.setdefault("eod_compare_deliveries", {}),
+        lambda token, chat: tg.send_document_to(
+            token, chat, str(md_path),
+            caption=(f"M16 EOD factor comparison {day} (TXT) - {len(rows)} alerts "
+                     f"delivered, {entries} entries")))
+    ok_csv = deliver_targets(
+        st, st.setdefault("eod_compare_csv_deliveries", {}),
+        lambda token, chat: tg.send_document_to(
+            token, chat, str(csv_path),
+            caption=f"M16 EOD factor comparison {day} (CSV)"))
+    health["eod_compare"] = dict(ok=ok_text and ok_csv, rows=len(rows), entries=entries,
+                                 txt=md_path.name, csv=csv_path.name)
+    st["telemetry_health"] = health
+    print(f"M16 EOD comparison {day}: {len(rows)} alerts ({entries} entries) -> "
+          f"{md_path.name} ({'sent' if ok_text and ok_csv else 'NOT sent, retry pending'})")
+    return ok_text and ok_csv
+
+
 def finish(st, dry_run=False):
     """Full-day TXT + PDF; independent per-format and per-bot retry ledgers."""
     if st.get("eod_done"):
@@ -1367,7 +1431,17 @@ def finish(st, dry_run=False):
             dict(reason=f"edge tape report failed: {type(exc).__name__}: {exc}"[:160]))
         print("M16 edge tape PDF failed; the retry cron will try again")
         edge_ok = False
-    st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok and edge_ok
+    compare_ok = True
+    try:
+        compare_ok = deliver_eod_compare(st)
+    except Exception as exc:
+        # Its own document and its own ledger, like the tapes: a comparison
+        # failure never takes the audit TXT/PDF, the telemetry or the tapes down.
+        st.setdefault("diagnostics", []).append(
+            dict(reason=f"eod compare failed: {type(exc).__name__}: {exc}"[:160]))
+        print("M16 EOD comparison failed; the retry cron will try again")
+        compare_ok = False
+    st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok and edge_ok and compare_ok
     save(st)
 
 
@@ -2722,9 +2796,18 @@ def readiness_check(target_day=None, probe_movers=None):
             for module in modules:
                 if not (ROOT / f"{module}.py").exists():
                     workflow_issues.append(f"{module} is in m16_regressions.sh but does not exist")
-            if len(modules) < 10:
+            # The floor is the size of the suite, not a number that has to be
+            # remembered: adding a module to the script must not be an edit here
+            # too, or the check itself becomes the thing that goes stale.
+            # Read from the real suite beside this runner, not from ROOT: a
+            # readiness run against a copied tree still has to know how big the
+            # suite is, and ROOT there is the copy.
+            suite_root = Path(__file__).resolve().parent
+            expected = len(list(suite_root.glob("test_m16_*.py"))) or 10
+            if len(modules) < expected:
                 workflow_issues.append(
-                    f"m16_regressions.sh runs only {len(modules)} modules; the suite has 10")
+                    f"m16_regressions.sh runs only {len(modules)} modules; "
+                    f"the suite has {expected}")
             if "-u M16_MOVERS_FETCH" not in script:
                 workflow_issues.append(
                     "m16_regressions.sh no longer clears M16_MOVERS_FETCH; an inherited "

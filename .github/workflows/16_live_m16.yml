@@ -321,6 +321,7 @@ jobs:
             reports/M16/movers_tape_*
             reports/M16/movers_report_*.pdf
             reports/M16/edge_report_*
+            reports/M16/eod_compare_M16_*
             m16_readiness.log
           if-no-files-found: ignore
           retention-days: 7
@@ -343,7 +344,7 @@ jobs:
           for f in state16.json reports/M16/activity_M16_*.txt reports/M16/audit_M16_*.pdf \
                    reports/M16/telemetry_M16_*.json.gz reports/M16/telemetry_M16_*_sectors.json \
                    reports/M16/movers_tape_*.jsonl.gz reports/M16/movers_report_*.pdf \
-                   reports/M16/edge_report_*; do
+                   reports/M16/edge_report_* reports/M16/eod_compare_M16_*; do
             [ ! -e "$f" ] || git add -- "$f"
           done
           git diff --cached --quiet || git commit -m "m16cycle $(date -u +%F_%H%M)Z"
