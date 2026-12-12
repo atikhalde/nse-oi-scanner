@@ -65,7 +65,7 @@ mistaken for a fresh entry, and the header states both counts.
 | `Breakout` | event `kind` |
 | `Gates` | `sector_gate.status` + `movers_gate.action` |
 | `Sec`, `Slope15`, `>70`, `SectorPersist`, `SecGate` | `sector_gate.sector`, `.slope15`, `.boards_above70`, `.score`, `.status` |
-| `OI`, `Vol`, `Flow`, `Struct` | `edge_signals` |
+| `OI%`, `OIscore`, `Vol`, `Flow`, `Struct` | `edge_detail.oi_pct` (signed % change since the previous close); `edge_signals` for the score and the other three |
 | `Mover`, `Mv%`, `Own` | `movers.rank`/`.of`, `.per_change`, `.source` |
 | `MvSnap` | candles on the **recorded exchange tape** |
 | `MvSnapAll` | candles on a **full-session rebuild** from our own bars |
@@ -74,6 +74,22 @@ mistaken for a fresh entry, and the header states both counts.
 | `Ext%` | entry beyond BOS, signed for the direction |
 | `Flags` | `EXTENDED`, `EARLY`, `UNDERCUT`, `LATE` — the alert text's own warnings |
 | `Ema9Trail`, `Exit`, `W/L` | first close through EMA9 after the entry bar |
+
+### OI% is not OIscore
+
+`OI%` is the signed **% change in open interest since the previous close** — the
+number NSE publishes in its own Change-in-Open-Interest table, so a reader can
+check it against the exchange. `OIscore` is the internal 0-100 sub-score that
+still feeds conviction; it is `min(|OI%|, 15) / 15 * 100`, cut to 30% when the
+reading is judged opposed to the side. It is kept in the sheet, labelled
+separately, because it is an *input*, not a quantity worth reading.
+
+The two can never be compared across columns: on 12-11 PIIND showed 2.06% at its
+10:40 alert and finished the session at **+62.62%**. The alert reads a
+**point in time**; NSE's table reads the **close**. Both are correct, they answer
+different questions. Days recorded before 2026-12-12 carry no raw `oi_pct`, so
+`OI%` is rebuilt from the score under the rule that produced it — and a rebuilt
+±15.00 means "15% or more", not a precise figure.
 
 ### Rank is not Srank
 

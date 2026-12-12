@@ -25,6 +25,41 @@ def movers_text(event):
         return ''
 
 
+def oi_text(event):
+    """The change in open interest for one event, as the audit states it.
+
+    The audit answers "what did the bot know when it sent this?", so it carries
+    the same signed % change the alert showed - not the 0-100 sub-score, which
+    is a compressed rank that reads like a small move even when the raw change
+    was large. Events recorded before 2026-12-12 have no raw figure, so it is
+    rebuilt from the score under the rule that produced it; a saturated
+    rebuild means "15% or more" and is noted as such.
+    """
+    detail = (event or {}).get('edge_detail') or {}
+    pct = detail.get('oi_pct')
+    try:
+        pct = float(pct) if pct is not None else None
+    except (TypeError, ValueError):
+        pct = None
+    if pct is None:
+        try:
+            import m16_edge
+            pct = m16_edge.oi_pct_from_score(
+                ((event or {}).get('edge_signals') or {}).get('oi'),
+                detail.get('oi_direction'), (event or {}).get('side'))
+        except Exception:
+            return ''
+    if pct is None:
+        direction = detail.get('oi_direction')
+        return f"OI {direction}" if direction else ''
+    if pct == 0:
+        return 'OI flat'
+    text = f"OI {pct:+.2f}%"
+    if abs(abs(pct) - 15.0) < 0.005:
+        text += ' (capped)'
+    return text
+
+
 def movers_summary(st):
     """How the entries sat on the movers lists, and whether the exchange served us."""
     events = [e for e in st.get('events', []) if (e.get('movers') or {}).get('status')]
@@ -261,8 +296,9 @@ def alert_ledger(st):
         late_s = f" | late {e['late']['delay_minutes']:.1f} min" if e.get('late') else ''
         mirror = f"{sum(1 for v in (item.get('deliveries') or {}).values() if v == 'sent')} destination(s)"
         movers_s = f" | {movers_text(e)}" if movers_text(e) else ''
+        oi_s = f" | {oi_text(e)}" if oi_text(e) else ''
         lines.append(f"{str(e.get('observed', ''))[11:19]} {e.get('symbol', '?')} {e.get('side', '?')} "
-                     f"{e.get('kind', '?')} @ {e.get('price')} | {state}{ctx}{movers_s}{ext_s}{ema_s}{late_s}"
+                     f"{e.get('kind', '?')} @ {e.get('price')} | {state}{ctx}{movers_s}{oi_s}{ext_s}{ema_s}{late_s}"
                      + (f" | {mirror}" if delivered else ''))
     suppressed = [e for e in st.get('events', []) if e.get('duplicate_of') and e.get('id') not in outbox]
     for e in suppressed:

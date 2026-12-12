@@ -56,6 +56,8 @@ import csv
 import json
 from pathlib import Path
 
+import m16_edge
+
 COLUMNS = [
     # identity and timing
     ("time", "Time"), ("symbol", "Symbol"), ("side", "Side"), ("msg", "MsgType"),
@@ -67,7 +69,8 @@ COLUMNS = [
     ("sector", "Sec"), ("srank", "Srank"), ("slope15", "Slope15"),
     ("above70", ">70"), ("persist", "SectorPersist"), ("sec_gate", "SecGate"),
     # edge
-    ("oi", "OI"), ("vol", "Vol"), ("flow", "Flow"), ("struct", "Struct"),
+    ("oi_pct", "OI%"), ("oi", "OIscore"), ("vol", "Vol"), ("flow", "Flow"),
+    ("struct", "Struct"),
     # movers
     ("mover", "Mover"), ("mv_pct", "Mv%"), ("own", "Own"),
     ("mv_snap", "MvSnap"), ("mv_snap_all", "MvSnapAll"), ("mv_chg", "MvChg%"),
@@ -400,6 +403,16 @@ def rows_for_day(st, movers_payload=None, stocks_payload=None):
         movers = event.get("movers") or {}
         mgate = event.get("movers_gate") or {}
         signals = event.get("edge_signals") or {}
+        detail = event.get("edge_detail") or {}
+        # OI% is the number NSE publishes. New events carry it raw; a day
+        # recorded before 2026-12-12 does not, so it is rebuilt from the score
+        # and the alignment that produced it. The rebuild is exact only while
+        # the score is below the 15% cap; a saturated score means "15% or more"
+        # and is reported as such rather than as a precise figure.
+        oi_pct = _num(detail.get("oi_pct"))
+        if oi_pct is None:
+            oi_pct = m16_edge.oi_pct_from_score(signals.get("oi"),
+                                                detail.get("oi_direction"), side)
         rally = event.get("rally") or {}
         price = _num(event.get("price"))
         bars = bars_map.get(symbol) or {}
@@ -434,6 +447,7 @@ def rows_for_day(st, movers_payload=None, stocks_payload=None):
                         else str(gate.get("boards_above70"))),
             "persist": _fmt(gate.get("score")),
             "sec_gate": str(gate.get("status") or ""),
+            "oi_pct": _fmt(oi_pct, 2),
             "oi": _fmt(signals.get("oi"), 1), "vol": _fmt(signals.get("volume"), 1),
             "flow": _fmt(signals.get("flow"), 1), "struct": _fmt(signals.get("structure"), 1),
             "mover": ("" if movers.get("rank") is None
