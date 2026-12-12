@@ -319,6 +319,7 @@ jobs:
             reports/M16/audit_M16_*.pdf
             reports/M16/telemetry_M16_*
             reports/M16/movers_tape_*
+            reports/M16/oi_tape_*
             reports/M16/movers_report_*.pdf
             reports/M16/edge_report_*
             reports/M16/eod_compare_M16_*
@@ -335,6 +336,7 @@ jobs:
           # segment and unpacked at the start of the next one. The EOD PDF goes with
           # the audit documents.
           python -u movers_tape.py --pack || true
+          python -u oi_tape.py --pack || true
           # Every EOD document lives in this model's folder, reports/M16
           # (m16_runner.reports_dir()). `nullglob` matters: a pattern with no
           # match stays literal in bash, and `git add` on a literal path that
@@ -343,7 +345,8 @@ jobs:
           shopt -s nullglob
           for f in state16.json reports/M16/activity_M16_*.txt reports/M16/audit_M16_*.pdf \
                    reports/M16/telemetry_M16_*.json.gz reports/M16/telemetry_M16_*_sectors.json \
-                   reports/M16/movers_tape_*.jsonl.gz reports/M16/movers_report_*.pdf \
+                   reports/M16/movers_tape_*.jsonl.gz reports/M16/oi_tape_*.jsonl.gz \
+                   reports/M16/movers_report_*.pdf \
                    reports/M16/edge_report_* reports/M16/eod_compare_M16_*; do
             [ ! -e "$f" ] || git add -- "$f"
           done

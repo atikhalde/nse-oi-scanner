@@ -19,6 +19,7 @@ on:
       # The M16 modules and their tests.
       - "m16_*.py"
       - "movers_*.py"
+      - "oi_tape.py"
       - "test_m16_*.py"
       - "m16_regressions.sh"
       - "requirements.txt"
