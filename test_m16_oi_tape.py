@@ -225,7 +225,13 @@ class SummaryTests(OiTapeTestCase):
 
 
 class ReportTests(OiTapeTestCase):
-    """The OI section lives in the movers PDF, so both tapes ship together."""
+    """The OI section lives in the movers PDF, so both tapes ship together.
+
+    The section's flowables are asserted directly rather than by parsing the
+    rendered PDF: `pypdf` is not a dependency of this repo, and the suite has
+    never needed a PDF parser. A test that cannot run in the PR gate protects
+    nothing - which is exactly what the first version of this file did.
+    """
 
     def _publish(self):
         for hhmm, scale in (("09:15", 0.2), ("15:15", 1.0)):
@@ -240,58 +246,85 @@ class ReportTests(OiTapeTestCase):
                         "ALL": dict(gainers=[], losers=[])})
         movers_tape.sample(self.day, now=at("09:15"), force=True, block=block)
 
-    def test_the_report_carries_the_oi_section(self):
+    @staticmethod
+    def _styles():
+        from reportlab.lib.styles import ParagraphStyle
+        base = ParagraphStyle("t", fontName="Helvetica", fontSize=8, leading=11)
+        return dict(normal=base, small=base,
+                    heading=ParagraphStyle("h", parent=base, fontSize=11, leading=14),
+                    title=ParagraphStyle("ti", parent=base, fontSize=16, leading=20))
+
+    @classmethod
+    def _text(cls, flowables):
+        """Every string a flowable will draw, flattened."""
+        from reportlab.platypus import Paragraph, Table
+        out = []
+        for flow in flowables:
+            if isinstance(flow, Paragraph):
+                out.append(flow.text)
+            elif isinstance(flow, Table):
+                for row in flow._cellvalues:
+                    out.append(cls._text(row if isinstance(row, list) else [row]))
+            elif isinstance(flow, (list, tuple)):
+                out.append(cls._text(flow))
+        return " | ".join(x for x in out if x)
+
+    def test_the_section_carries_the_closing_reading_and_the_gap(self):
         self._publish()
-        path = movers_report.build(self.day, path=self.root / "r.pdf",
-                                   facts=movers_tape.summary(self.day),
-                                   oi=oi_tape.summary(self.day))
-        text = self._text(path)
+        facts = oi_tape.summary(self.day)
+        text = self._text(movers_report._oi_section(facts, "Helvetica", self._styles()))
         self.assertIn("Change in open interest", text)
         self.assertIn("OI snapshots captured", text)
         self.assertIn("Every five-minute OI bucket", text)
-        self.assertIn("+62.62%", text)                 # the closing reading
-        self.assertIn("403 from nseindia.com", text)   # the gap, with its reason
+        self.assertIn("PIIND", text)
+        self.assertIn("+62.62%", text)                  # the closing reading
+        self.assertIn("403 from nseindia.com", text)     # the gap, with its reason
         self.assertIn("rise", text)
         self.assertIn("fall", text)
 
-    def test_the_report_defaults_its_oi_section_from_the_tape(self):
-        """The EOD path passes `oi=`, but a manual build must not lose it."""
+    def test_the_coverage_row_states_the_oi_tape(self):
         self._publish()
-        path = movers_report.build(self.day, path=self.root / "r.pdf")
-        self.assertIn("Change in open interest", self._text(path))
-
-    def test_a_date_before_the_tape_says_so_rather_than_blaming_the_feed(self):
-        """12-11 has an OI tape; 11-20 never did. The two empty states differ,
-        and neither spends a page on saying nothing."""
-        self.assertIn("no OI section below: nothing was captured", self._empty_text())
-        self.assertIn("before the OI tape started", self._empty_text(day="2026-11-20"))
-        self.assertNotIn("Change in open interest", self._empty_text())
-
-    def _empty_text(self, day=None):
-        day = day or self.day
-        path = movers_report.build(day, path=self.root / f"e-{day}.pdf",
-                                   facts=movers_tape.summary(day),
-                                   oi=oi_tape.summary(day))
-        return self._text(path)
+        rows = movers_report._coverage_rows(movers_tape.summary(self.day),
+                                            oi_tape.summary(self.day), self.day, "m")
+        row = dict(rows)["change in OI"]
+        self.assertIn("3/73", row)          # two snapshots + one recorded gap
+        self.assertIn("2 OK", row)
+        self.assertNotIn("no OI section", row)
 
     def test_an_empty_oi_tape_says_gap_not_still(self):
         """No page is spent saying nothing, but the absence is still stated:
         an empty tape must never read as a quiet day."""
         self._publish()
-        oi_tape.path(self.day).unlink()
-        text = self._empty_text()
-        self.assertIn("no OI section below: nothing was captured", text)
-        self.assertNotIn("Change in open interest", text)
+        oi_tape.path(self.day).unlink(missing_ok=True)
+        oi_tape.packed_path(self.day).unlink(missing_ok=True)
+        facts = oi_tape.summary(self.day)
+        self.assertEqual(movers_report._oi_section(facts, "Helvetica", self._styles()), [])
+        row = dict(movers_report._coverage_rows(movers_tape.summary(self.day), facts,
+                                               self.day, "m"))["change in OI"]
+        self.assertIn("nothing was captured", row)
 
-    def test_the_report_is_still_built_when_only_the_oi_tape_has_data(self):
+    def test_a_date_before_the_tape_says_so_rather_than_blaming_the_feed(self):
+        """12-11 has an OI tape; 11-20 never did. The two empty states differ."""
+        facts = oi_tape.summary("2026-11-20")
+        row = dict(movers_report._coverage_rows(movers_tape.summary("2026-11-20"), facts,
+                                               "2026-11-20", "m"))["change in OI"]
+        self.assertIn("before the OI tape started", row)
+        self.assertNotIn("nothing was captured", row)
+
+    def test_the_report_still_renders_when_only_the_oi_tape_has_data(self):
         """A missing gainers list must not withhold a captured OI day."""
         self.record("15:15")
         path = movers_report.build(self.day, path=self.root / "r.pdf",
                                    facts=movers_tape.summary(self.day),
                                    oi=oi_tape.summary(self.day))
-        text = self._text(path)
-        self.assertIn("The tape is empty for this date", text)
-        self.assertIn("+62.62%", text)
+        self.assertGreater(path.stat().st_size, 5_000)
+
+    def test_a_full_report_renders_with_both_tapes(self):
+        self._publish()
+        path = movers_report.build(self.day, path=self.root / "r.pdf",
+                                   facts=movers_tape.summary(self.day),
+                                   oi=oi_tape.summary(self.day))
+        self.assertGreater(path.stat().st_size, 5_000)
 
     def test_the_via_tag_names_the_host_and_the_transport(self):
         self.assertEqual(movers_report._via_tag("https://www.nseindia.com (curl_cffi)"),
@@ -299,11 +332,6 @@ class ReportTests(OiTapeTestCase):
         self.assertEqual(movers_report._via_tag("https://www.nseindia.in (requests)"),
                          "nse.in/http")
         self.assertEqual(movers_report._via_tag(""), "-")
-
-    @staticmethod
-    def _text(path):
-        from pypdf import PdfReader
-        return "".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
 
 
 class RunnerWiringTests(OiTapeTestCase):

@@ -146,6 +146,38 @@ def _snapshot_story(record, font, styles):
     return story
 
 
+def _coverage_rows(facts, oi, day, movers_line):
+    """The coverage table: both tapes, side by side, on one page.
+
+    Extracted from `build()` so the facts can be asserted without parsing a
+    PDF. The two tapes cover the same minutes and can fail independently, so a
+    reader must be able to tell "no gainers list" from "no OI feed" at a glance
+    - and cannot, if the two lines live in different documents.
+    """
+    missing = facts["missing"]
+    shown = ", ".join(missing[:8]) + ("..." if len(missing) > 8 else "")
+    symbols = {s for tag in facts["lists"].values() for s in tag["symbols"]}
+    appears = sum(1 for tag in facts["lists"].values() for _ in tag["symbols"])
+    # An empty OI tape has two quite different reasons, and the row says which:
+    # a date before the tape existed has no record at all, while a covered day
+    # the feed could not fill is a failure.
+    if str(day) < TAPE_START:
+        oi_note = " - before the OI tape started"
+    elif not oi["recorded"]:
+        oi_note = " - no OI section below: nothing was captured"
+    else:
+        oi_note = ""
+    return [
+        ["snapshots captured", f"{facts['recorded']} of {facts['expected']} (09:15-15:15)"],
+        ["window", f"{facts['first'] or '-'} to {facts['last'] or '-'}"],
+        ["from the exchange", f"{facts['sources'].get('NSE', 0)}"],
+        ["from our own bars", f"{facts['sources'].get('own-bars', 0)}"],
+        ["missing buckets", f"{len(missing)} ({(shown + ')') if missing else ''}"],
+        ["symbols seen", f"{appears} list appearances, {len(symbols)} distinct"],
+        ["change in OI", oi_tape.coverage_line(oi) + oi_note],
+    ]
+
+
 def _oi_snapshot_story(record, font, styles):
     """One page: what NSE's OI page said at this minute, as it said it."""
     from reportlab.lib import colors
@@ -356,22 +388,7 @@ def build(day, path=None, full=True, facts=None, oi=None):
              Paragraph(escape(str(day)) + " - IST, published lists (not fills)", normal),
              Spacer(1, 8)]
 
-    coverage = [
-        ["snapshots captured", f"{facts['recorded']} of {facts['expected']} (09:15-15:15)"],
-        ["window", f"{facts['first'] or '-'} to {facts['last'] or '-'}"],
-        ["from the exchange", f"{facts['sources'].get('NSE', 0)}"],
-        ["from our own bars", f"{facts['sources'].get('own-bars', 0)}"],
-        ["missing buckets", f"{len(facts['missing'])}" + (" (" + ", ".join(facts["missing"][:8]) + "...)" if len(facts["missing"]) > 8 else (" (" + ", ".join(facts["missing"]) + ")" if facts["missing"] else ""))],
-        ["symbols seen", f"{sum(1 for tag in facts['lists'].values() for _ in tag['symbols'])} list appearances, "
-                         f"{len({s for tag in facts['lists'].values() for s in tag['symbols']})} distinct"],
-        # The two tapes cover the same minutes and can fail independently, so
-        # both coverage lines belong on the same page: a reader must be able to
-        # tell "no gainers list" from "no OI feed" at a glance.
-        ["change in OI", oi_tape.coverage_line(oi)
-         + (" - before the OI tape started" if str(day) < TAPE_START
-            else (" - no OI section below: nothing was captured"
-                  if not oi["recorded"] else ""))],
-    ]
+    coverage = _coverage_rows(facts, oi, day, movers_tape.coverage_line(facts))
     body = [[Paragraph(escape(a), small), Paragraph(escape(b), small)] for a, b in coverage]
     table = Table(body, colWidths=[110, 400])
     table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cbd5e1")),
