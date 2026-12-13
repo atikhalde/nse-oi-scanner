@@ -11,8 +11,8 @@ A full pass over every place a person can read an OI number, with the real
 
 | Surface | 12-11 PIIND | State |
 |---|---|---|
-| Alert text | `Edge · OI +62.6% · Vol 40` | ✓ |
-| Audit ledger, per alert | `10:40:08 PIIND SELL … \| OI +62.62% (rise)` | ✓ |
+| Alert text | `Edge · OI +2.1% · Vol 0 · Flow 77` | ✓ |
+| Audit ledger, per alert | `10:40:08 PIIND SELL … \| OI +2.06%` | ✓ |
 | Audit section **10** (new) | `Change in open interest … Five-minute OI tape` | ✓ |
 | EOD compare column | `OI%` beside `OIscore` | ✓ |
 | EOD compare summary (new) | `OI: 9 of 9 alerts carried a reading · 9 rising / 0 falling` | ✓ |
@@ -22,7 +22,15 @@ A full pass over every place a person can read an OI number, with the real
 
 The verify pass traced the **live route**, not just the formatter:
 `gate.oi_sample` → `augment_stocks` → `edge_detail['oi_pct']` → `alert_edge_line`.
-That path is what makes the alert's number the same number the tape records.
+That path is what makes the alert's number the same number the tape records **at
+the same timestamp**.
+
+**Every surface above is not the same number, and should not be.** The alert and
+the ledger are **point-in-time** — PIIND read +2.06% at its 10:40 alert. The tape
+and the movers EOD are **end-of-day** records — the same symbol closed at
++62.62%, because 96.7% of that day's OI build happened after the alert. Both are
+correct; comparing them is the one thing a reader must not do.
+
 
 ## Gaps found and closed
 
@@ -102,7 +110,9 @@ PIIND +62.62%, KARURVYSYA +28.85%, COROMANDEL +6.57%,
 GVT&D +6.34%, MAHABANK +5.47%, ADANIGREEN +4.05%
 ```
 
-and every surface above reports `PIIND +62.62%` from the same record.
+and the end-of-day surfaces (tape, movers PDF, compare sheet) all report
+`PIIND +62.62%` from that same record — while the 10:40 alert, correctly, reads
+`+2.06%`.
 
 ## One thing this cannot fix
 
