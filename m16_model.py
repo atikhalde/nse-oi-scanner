@@ -814,10 +814,11 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         mirrored for SELL (close above either, then a close back below EMA9)
 
     The dip must be a SINGLE candle (ruled 2026-12-14, user instruction):
-    if a second candle also closes beyond the EMA before the reclaim, the
-    pullback is VOID and never alerts (``pb_spoiled``). The void closes on
-    the next close back or on a feed gap, and the symbol stays eligible for
-    a later, clean single-dip pullback within the one-per-day cap.
+    a second candle also closing beyond the EMA AFTER the seed voids the
+    pullback AND disqualifies the symbol for the rest of the day
+    (``pb_done``) -- no re-entry at all, not even from a later, clean
+    single-dip pullback. A redelivery of the same dip candle is not a
+    second dip, and dips before the seed never count.
 
     It is deliberately NOT a BOS test: no swing level, no fib band, no second
     pullback. Only the first dip+reclaim per symbol per day alerts; after it
@@ -887,13 +888,15 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
             broke.append("EMA15")
         if broke:
             # A close beyond either EMA is the dip. The dip must be a SINGLE
-            # candle (ruled 2026-12-14): if a second candle also closes beyond
-            # the EMA before the reclaim, the pullback is void and will never
-            # alert. The marker still steps forward so the void resolves on the
-            # very next close (or is dropped by a feed gap), and the symbol
-            # stays eligible for a later, clean single-dip pullback.
-            if s.get("pb_dip"):
-                s["pb_spoiled"] = True
+            # candle (ruled 2026-12-14): a SECOND dip candle after the seed
+            # voids the pullback AND disqualifies the symbol for the rest of
+            # the day -- no later clean single dip may earn the re-entry
+            # either. A redelivery of the same candle is not a second dip.
+            prev = s.get("pb_dip")
+            if prev and t > stamp(prev["bar"]):
+                s["pb_dip"] = None
+                s["pb_done"] = True
+                continue
             s["pb_dip"] = dict(bar=t.isoformat(), close=c, ema9=e9, ema15=e15,
                                below="+".join(broke))
             continue
@@ -904,17 +907,10 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
             continue
         if (t - stamp(dip["bar"])) > pd.Timedelta(minutes=5):
             # Feed gap: the "next candle" is not the next candle. Drop the dip
-            # rather than pair two closes that are not adjacent.
+            # rather than pair two closes that are not adjacent. One dip that
+            # a gap broke up is not a multi-candle dip: the symbol stays
+            # eligible (the gap only kills that pullback, as before).
             s["pb_dip"] = None
-            s["pb_spoiled"] = False
-            continue
-        if s.get("pb_spoiled"):
-            # More than one candle dipped before this close: voided, no alert
-            # (ruled 2026-12-14 -- "single candle dip, next candle reclaim"
-            # ONLY). Close the pullback here so a later, fresh single-dip
-            # sequence can still earn the one re-entry per day.
-            s["pb_dip"] = None
-            s["pb_spoiled"] = False
             continue
         # The candle right after the dip closed back beyond EMA9 on the wanted
         # side of it. That is the re-entry.

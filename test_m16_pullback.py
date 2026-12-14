@@ -7,10 +7,12 @@ ANGELONE). The rule as specified:
     the NEXT candle closes back above EMA9          -> BUY re-entry alert
     mirrored for SELL (close above either, close back below EMA9)
 
-The dip must be a SINGLE candle (ruled 2026-12-14): if a second candle also
-closes beyond the EMA before the reclaim, the pullback is void and never
-alerts -- a slide is not a pullback. A later, fresh single-dip -> next-candle
-reclaim can still earn the one re-entry per symbol per day.
+The dip must be a SINGLE candle (ruled 2026-12-14): a second candle also
+closing beyond the EMA after the seed voids the pullback AND disqualifies
+the symbol for the rest of the day -- no re-entry at all, not even from a
+later, clean single-dip pullback. A slide is not a pullback. A redelivery
+of the same dip candle is not a second dip; dips before the seed never
+count.
 
 It is deliberately NOT a BOS test: no swing level, no fib band, no second
 pullback. The original BOS engine is untouched — this adds a new entry kind
@@ -252,7 +254,7 @@ class MirrorAndLimitTests(Harness):
 
         Only the pattern single dip candle -> immediately-next reclaim fires.
         Three dips then a close back above the EMAs is a slide, not a
-        pullback: no re-entry, and the void leaves no dangling dip behind.
+        pullback: no re-entry, and the symbol is spent for the day.
         """
         st = self.feed(self.state(), [
             bar("10:05", 99.0, 100.0, 100.5),
@@ -263,43 +265,56 @@ class MirrorAndLimitTests(Harness):
         self.assertEqual([e for e in st["events"]
                           if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
         self.assertEqual(len(st["events"]), 1)   # the original only
+        self.assertTrue(st["setups"]["k"].get("pb_done"))   # disqualified, day spent
         self.assertIsNone(st["setups"]["k"].get("pb_dip"))
-        self.assertFalse(st["setups"]["k"].get("pb_spoiled"))
 
-    def test_a_voided_pullback_does_not_block_a_later_clean_single_dip(self):
-        """The void kills the pullback, not the symbol.
+    def test_a_multi_candle_dip_disqualifies_the_symbol_for_the_day(self):
+        """Any multi-candle dip after the seed kills the WHOLE day.
 
-        Multi-dip slide voids; later the same symbol forms a clean single
-        dip -> next-candle reclaim and that one alerts (the one-per-day cap
-        has not been spent).
+        Tightened ruling (2026-12-14): not even a later, clean single
+        dip -> next-candle reclaim may fire once a multi-candle dip has
+        voided the pullback.
         """
         st = self.feed(self.state(), [
             bar("10:05", 99.0, 100.0, 100.5),    # dip 1
-            bar("10:10", 99.2, 100.1, 100.6),    # dip 2 -> this pullback is void
-            bar("10:15", 101.0, 100.2, 100.7),   # close back resolves it, no alert
+            bar("10:10", 99.2, 100.1, 100.6),    # dip 2 -> symbol voided for the day
+            bar("10:15", 101.0, 100.2, 100.7),   # close back: nothing
             bar("10:45", 99.0, 100.3, 100.8),    # fresh SINGLE dip
-            bar("10:50", 101.5, 100.4, 100.9),   # next candle reclaims -> alert
+            bar("10:50", 101.5, 100.4, 100.9),   # next candle reclaims -> must NOT
         ])
         pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
-        self.assertEqual(len(pb), 1)
-        self.assertEqual(pb[0]["bar"], f"{SEED}T10:50:00+05:30")
-        self.assertEqual(pb[0]["pullback_reclaim"]["dip"]["bar"],
-                         f"{SEED}T10:45:00+05:30")
+        self.assertEqual(pb, [])
+        self.assertTrue(st["setups"]["k"].get("pb_done"))
 
     def test_a_feed_gap_does_not_launder_a_second_dip(self):
         """Two observed dip closes with a gap between them are still two dips.
 
-        The second observed close beyond the EMA spoils the pullback even
+        The second observed close beyond the EMA disqualifies the symbol even
         though the candles are not adjacent; the adjacent reclaim of the
         second one must not alert.
         """
         st = self.feed(self.state(), [
             bar("10:05", 99.0, 100.0, 100.5),    # dip
             bar("10:15", 99.2, 100.1, 100.6),    # second observed dip (10:10 missing)
-            bar("10:20", 101.0, 100.2, 100.7),   # adjacent reclaim -> voided
+            bar("10:20", 101.0, 100.2, 100.7),   # adjacent reclaim -> must NOT
         ])
         self.assertEqual([e for e in st["events"]
                           if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertTrue(st["setups"]["k"].get("pb_done"))
+
+    def test_a_redelivered_dip_candle_is_not_a_second_dip(self):
+        """The same dip bar handed in twice is one candle, not two.
+
+        A feed redelivery must not disqualify a symbol whose pullback is a
+        clean single dip.
+        """
+        st = self.state()
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:05", 99.0, 100.0, 100.5)])   # same candle again
+        self.feed(st, [bar("10:10", 101.0, 100.2, 100.6)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)
+        self.assertEqual(pb[0]["bar"], f"{SEED}T10:10:00+05:30")
 
 
 class GuardTests(Harness):
