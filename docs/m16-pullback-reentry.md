@@ -1,0 +1,139 @@
+# The pullback re-entry — a second entry alert on the EMA9/EMA15 pair
+
+**Task:** *"can you create another entry alert in existing m16... when in any stock
+after original entry any first candle close below ema9 or ema15 and next candle
+close above ema9 on that candle i want pullback entry alert.. same mirror in sell
+side.. so basically instead of fib check candle close above/below ema9 or ema 15
+and instead of bos entry i want entry on next candle if it close above/below ema9
+regardless of buy/sell... intact original bos and all other as it is.... i want
+this separate entry alert"*
+
+New kind: **`PULLBACK_EMA_RECLAIM`**. It runs beside the BOS engine and changes
+nothing about it.
+
+---
+
+## 1. The rule, exactly as implemented
+
+```
+after an original entry on that symbol
+
+  BUY   dip   = a close BELOW EMA9 or EMA15
+        entry = the IMMEDIATELY NEXT candle closing ABOVE EMA9
+
+  SELL  dip   = a close ABOVE EMA9 or EMA15
+        entry = the IMMEDIATELY NEXT candle closing BELOW EMA9
+
+one re-entry per symbol per day · nothing before the original entry
+```
+
+No swing level. No fib band. No second pullback. The BOS engine's seeding,
+phases, `ema_holds` continuity, 11:00 seed cutoff and 12:30 confirmation cutoff
+are untouched and still govern the original entries. The re-entry inherits the
+12:30 cutoff, the sector gate and the movers gate by going through the same
+`emit()`.
+
+## 2. EMA15 did not exist — it does now
+
+The engine computed only **EMA9** and **EMA10** (`m16_runner.analyze`). Every one
+of the three supplied charts draws **EMA9 + EMA15**, so `span=15` is now computed
+alongside them and carried on the bar and the pattern context.
+
+`ema15` is used **only** by this new rule. `ema_holds`, `rally_metrics` and the
+whole BOS path still read EMA9/EMA10 — pinned by
+`test_the_bos_engine_still_uses_ema9_and_ema10`.
+
+## 3. Why the dip is "either EMA" but the reclaim is EMA9
+
+This is not an arbitrary reading; it comes from the charts.
+
+On **ANGELONE 2026-12-11** the 10:00 candle closed **381.20** — below EMA15
+(381.24) but still *above* EMA9 (381.44). If the dip required EMA9 as well, that
+chart would not exist. So the dip triggers on **either** EMA.
+
+In all three examples the reclaim is a close back through **EMA9** specifically,
+so that is the trigger. A stock that dips below EMA15 only still has to clear
+EMA9 to count as reclaimed.
+
+## 4. What the alert looks like
+
+Rendered by the production `alert_text()` from the real 12-11 MFSL candle:
+
+```
+M16 · PULLBACK RE-ENTRY — EMA9 RECLAIMED
+MFSL · BUY @ 1368.00
+Signal
+Pullback after the 09:25 original entry · EMA9 1365.74 / EMA15 1367.23 · BUY-EX11 · tier B
+Dip 12:15 closed 1364.50 below EMA9+EMA15 · reclaimed by the next close 1368.00 back above EMA9
+Timing
+Reclaim candle 12:20 · observed 12:21:00 IST
+Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
+```
+
+No `BOS` figure and no `beyond BOS` line appear — there is no BOS in this setup,
+and claiming one would be false. The `Signal` line says which original entry it
+followed so the two alerts can be paired.
+
+## 5. Volume on the real tape
+
+Replaying every 12-11 symbol that had an original entry, through the real
+`apply()` path:
+
+| Reading | Alerts/day |
+|---|---:|
+**Every recross** (not implemented) | 718 |
+**One-shot, as specified and shipped** | **94** — exactly one per originally-alerted symbol |
+
+The literal every-recross reading would have been ~8 alerts per symbol. Your
+"only first" instruction collapses that to one, which the code enforces with
+`pb_done`.
+
+## 6. Guards
+
+| Case | Behaviour | Test |
+|---|---|---|
+Dip before the original entry | ignored | `test_a_dip_before_the_original_entry_is_ignored` |
+No dip, just a rally | no alert | `test_no_dip_means_no_reentry` |
+Dip, then a 15-min gap | **not** a reclaim | `test_a_feed_gap_is_not_a_reclaim` |
+Several closes below, then a reclaim | one alert, dip = the last one | `test_a_second_dip_before_the_reclaim_extends_the_same_pullback` |
+Reclaims after the first alert | never fires again | `test_only_the_first_reclaim_fires_then_the_symbol_is_done` |
+Missing EMA data | no alert, no exception | `test_missing_ema_data_does_not_raise_or_emit` |
+Bar from another session | ignored | `test_a_bar_from_another_session_is_ignored` |
+
+The adjacency guard matters: `closed_bar` already invalidates a setup when a
+completed candle is more than 5 minutes after the last one, and the re-entry
+applies the same discipline — two closes 15 minutes apart are never read as
+"the next candle".
+
+## 7. Wiring
+
+The new kind had to be taught to every place that enumerates entry kinds, or it
+would have been recorded but never treated as a trade:
+
+| Place | Change |
+|---|---|
+`m16_model.ALL_ENTRY_KINDS` | new set = the four originals + `PULLBACK_EMA_RECLAIM` |
+`m16_model.duplicate_twin` | reads `ALL_ENTRY_KINDS` |
+`m16_runner.ENTRY_KINDS` | now `model.ALL_ENTRY_KINDS` |
+`m16_eod_compare.ENTRY_KINDS` | includes the new kind (compare sheet row) |
+`m16_audit` | movers-entry filter includes it; rules text documents it |
+`m16_runner.alert_text` | own header, Signal line, Entry line, Timing label |
+
+## 8. Verified
+
+```
+./m16_regressions.sh   ->  Ran 642 tests, OK (skipped=3), exit 0
+test_m16_pullback.py   ->  19 tests, OK
+```
+
+623 existing tests still pass unchanged — the BOS engine is provably unaffected.
+`test_m16_pullback` was added to `m16_regressions.sh`, so CI runs it and the
+readiness check's module-count assertion stays satisfied.
+
+## 9. Open question, not yet decided
+
+**Does the re-entry require the original entry to have been *delivered*, or is
+any original *signal* enough?** Today the rule follows any original setup on the
+symbol — including one the movers gate blocked. That matches "same as you are
+using for bos", but if you want re-entries only for stocks you actually got an
+alert on, it is a one-line check against `st["outbox"]`.
