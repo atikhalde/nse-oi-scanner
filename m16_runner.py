@@ -813,6 +813,16 @@ def observe_running(st, symbol, bars, now):
     record_transitions(st, previous, now, "running candle")
 
 
+# Short, plain names for the original entry when a re-entry quotes it. Not the
+# alert headers above -- these are read inside a sentence ("10:00 direct BOS").
+ORIGINAL_KIND_LABELS = {
+    "DIRECT_BOS_CONFIRMED": "direct BOS",
+    "CLOSE_CONFIRMED": "close-confirmed BOS",
+    "CLOSE_ONLY": "close-only BOS",
+    "RUNNING_BREAK": "running BOS (unconfirmed)",
+}
+
+
 def alert_text(e, markup=False):
     """One alert message. `markup=True` bolds the symbol and links it to its chart.
 
@@ -904,6 +914,67 @@ def alert_text(e, markup=False):
         bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
                     f"(seed {seed_time}) · tier {signal_tier(e['signal'])}")
 
+    # A re-entry alert is asked to carry the same detail a BOS alert does.
+    # The Context block (sector / movers / edge / conviction / combo) and the
+    # Risk notes already ride on the same event, so what is missing is the
+    # ORIGINAL entry's own numbers and a like-for-like comparison of this
+    # entry against it. Both are description only: the re-entry is decided
+    # before either is built.
+    original_lines, entry_lines = [], []
+    if pullback:
+        orig = pullback.get("original") or {}
+        o_bar = str(orig.get("bar") or "")[11:16]
+        o_price = orig.get("price")
+        o_obs = str(orig.get("observed") or "")
+        # Name the entry by its kind when one was delivered, otherwise by the
+        # signal that seeded it -- never the bare word "entry", which says
+        # nothing about which of the two entries this was.
+        o_kind = (ORIGINAL_KIND_LABELS.get(orig.get("kind"))
+                  or orig.get("kind")
+                  or f"{orig.get('signal') or e.get('signal') or 'signal'} seed")
+        bits = [f"{o_bar} {o_kind}".strip()]
+        # 0.0 is the "no level computed" sentinel on a setup, not a BOS at
+        # zero -- never print it as if it were a real level.
+        if orig.get("bos"):
+            bits.append(f"BOS {float(orig['bos']):.2f}")
+        if orig.get("pullback"):
+            bits.append(f"pullback {orig['pullback']}")
+        if o_price is not None:
+            bits.append(f"entry {float(o_price):.2f}")
+        original_lines.append(" · ".join(bits))
+        if o_obs and len(o_obs) >= 16:
+            original_lines.append(f"Sent {o_obs[11:19]} IST at {float(o_price):.2f}"
+                                  f" · seed {str(orig.get('seed') or e.get('seed'))[11:16]}"
+                                  f" · {orig.get('signal') or e.get('signal') or 'no label'}"
+                                  f" · tier {signal_tier(orig.get('signal') or e.get('signal'))}")
+        else:
+            # No delivery record: the seed was never alerted. Still say what
+            # the original was -- but never invent a send time.
+            original_lines.append(f"Not delivered — the seed was never alerted"
+                                  f" · seed {str(orig.get('seed') or e.get('seed'))[11:16]}")
+        # Like-for-like against the original entry price, and the dip depth in
+        # the currency the reader cares about: percent below the EMA it broke.
+        dip = pullback.get("dip") or {}
+        try:
+            if o_price:
+                delta = (float(e["price"]) - float(o_price)) / float(o_price) * 100.0
+                better = (delta < 0) if e["side"] == "BUY" else (delta > 0)
+                entry_lines.append(
+                    f"{'Better' if better else 'Worse'} than the original entry by "
+                    f"{abs(delta):.2f}% ({float(o_price):.2f} → {float(e['price']):.2f})")
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+        try:
+            broke = dip.get("below") or ""
+            ref = dip.get("ema15") if broke == "EMA15" else dip.get("ema9")
+            if ref and dip.get("close"):
+                depth = (float(dip["close"]) - float(ref)) / float(ref) * 100.0
+                entry_lines.append(
+                    f"Dip closed {abs(depth):.2f}% {'below' if e['side'] == 'BUY' else 'above'} "
+                    f"{broke or 'the EMA'} it broke")
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+
     # Assemble the alert in labeled sections so every field is easy to scan.
     # Layout: header, symbol, then Signal / Context / Risk / Notes / Timing.
     # Each section header is its own line; content lines keep their own labels
@@ -918,6 +989,14 @@ def alert_text(e, markup=False):
         (bos_line, False),
         (entry_line, False),
     ]
+    if original_lines:
+        segments.append(("Original entry", True))
+        for ln in original_lines:
+            segments.append((ln, False))
+    if entry_lines:
+        segments.append(("This entry", True))
+        for ln in entry_lines:
+            segments.append((ln, False))
     context = [ln for ln in (sector_line, movers_line, edge_line, conviction_line, best_combo_line) if ln]
     if context:
         segments.append(("Context", True))
