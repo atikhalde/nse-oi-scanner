@@ -31,7 +31,31 @@ No swing level. No fib band. No second pullback. The BOS engine's seeding,
 phases, `ema_holds` continuity, 11:00 seed cutoff and 12:30 confirmation cutoff
 are untouched and still govern the original entries.
 
-## 1a. Every other rule IS the BOS rule
+## 1a. The anchor is the delivered entry, not the seed — a real bug found by replay
+
+The first version anchored the dip on `signal_bar`, i.e. the *seed*. On the
+12-11 archive that produced alerts a trader could not have acted on:
+
+```
+MTARTECH   seeded 09:35  →  entry alert 11:45  →  re-entry fired 10:00
+```
+
+The re-entry fired **1h45m before** the original entry was ever sent. A seed and
+its entry are different events and can be hours apart (the BOS engine tracks a
+setup through a whole rally/pullback before emitting).
+
+The anchor is now `latest_entry_bar()` — the most recent **delivered entry
+event** for that symbol and side. Consequences:
+
+- no original entry yet → **no re-entry**, by construction;
+- a dip between the seed and the entry is ignored;
+- with two originals, the **latest** one is the anchor;
+- a re-entry is never an anchor for another re-entry (`ENTRY_KINDS` excludes it).
+
+Replayed on 12-11 this removes exactly the MTARTECH class: **80 → 79** re-entries,
+and every remaining row has `original ≤ dip ≤ reclaim`.
+
+## 1b. Every other rule IS the BOS rule
 
 Clarified after the first version shipped too loosely. Four rules were not
 actually matching BOS and now do:
@@ -150,8 +174,8 @@ would have been recorded but never treated as a trade:
 ## 8. Verified
 
 ```
-./m16_regressions.sh   ->  Ran 650 tests, OK (skipped=3), exit 0
-test_m16_pullback.py   ->  27 tests, OK
+./m16_regressions.sh   ->  Ran 655 tests, OK (skipped=3), exit 0
+test_m16_pullback.py   ->  32 tests, OK
 ```
 
 623 existing tests still pass unchanged — the BOS engine is provably unaffected.
