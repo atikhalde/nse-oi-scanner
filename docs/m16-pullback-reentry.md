@@ -25,12 +25,15 @@ after an original entry on that symbol      (original entry = the indicator
   SELL  dip   = a close ABOVE EMA9 or EMA15
         entry = the IMMEDIATELY NEXT candle closing BELOW EMA9
 
+the dip must be ONE candle — a second close beyond the EMA before the
+reclaim voids the pullback, no alert (ruled 2026-12-14)
+
 one re-entry per symbol per day · nothing before the original entry
 ```
 
-No swing level. No fib band. No second pullback. The BOS engine's seeding,
-phases, `ema_holds` continuity, 11:00 seed cutoff and 12:30 confirmation cutoff
-are untouched and still govern the original entries.
+No swing level. No fib band. No second pullback. No multi-candle dip. The
+BOS engine's seeding, phases, `ema_holds` continuity, 11:00 seed cutoff and
+12:30 confirmation cutoff are untouched and still govern the original entries.
 
 ## 1a. The anchor is the SEED — the same entry BOS uses
 
@@ -95,6 +98,23 @@ chart mark there is a wick.
 
 Do not re-introduce wick-touch. It was implemented, measured (12-11: 80 → 74
 re-entries) and reverted by the user in the same session.
+
+### The dip must be a SINGLE candle (ruled 2026-12-14)
+
+The original implementation let a pullback span several candles: each close
+beyond the EMA stepped the dip marker forward, and the reclaim after the *last*
+one alerted ("a long shallow pullback still produces exactly one honest
+re-entry"). The user rejected that reading — **only `single dip candle →
+immediately-next reclaim` may fire.**
+
+- a **second** candle closing beyond the EMA before the reclaim **voids** the
+  pullback: no alert ever comes from that sequence (`pb_spoiled`);
+- the void resolves on the next close back (state cleared, silently) or on a
+  feed gap (the dip is dropped, as before);
+- a feed gap does **not** launder the second dip — two observed dip closes with
+  a gap between them are still two dips;
+- the void kills the *pullback*, not the *symbol*: a later, fresh single-dip →
+  next-candle reclaim can still earn the one re-entry per symbol per day.
 
 ## 1b. Every other rule IS the BOS rule
 
@@ -214,6 +234,10 @@ The literal every-recross reading would have been ~8 alerts per symbol. Your
 "only first" instruction collapses that to one, which the code enforces with
 `pb_done`.
 
+**Note (2026-12-14, single-dip ruling):** the figures above predate the void
+rule. Multi-candle dip sequences no longer alert at all, so a re-replay of the
+same tape yields fewer re-entries than these numbers.
+
 ## 6. Guards
 
 | Case | Behaviour | Test |
@@ -221,7 +245,9 @@ The literal every-recross reading would have been ~8 alerts per symbol. Your
 Dip before the original entry | ignored | `test_a_dip_before_the_original_entry_is_ignored` |
 No dip, just a rally | no alert | `test_no_dip_means_no_reentry` |
 Dip, then a 15-min gap | **not** a reclaim | `test_a_feed_gap_is_not_a_reclaim` |
-Several closes below, then a reclaim | one alert, dip = the last one | `test_a_second_dip_before_the_reclaim_extends_the_same_pullback` |
+Several closes below, then a reclaim | **no alert** — a multi-candle dip voids the pullback (ruled 2026-12-14) | `test_a_multi_candle_dip_voids_the_pullback` |
+Voided multi-dip, then a later clean single dip | still alerts — the void kills the pullback, not the symbol | `test_a_voided_pullback_does_not_block_a_later_clean_single_dip` |
+Second dip after a feed gap | still voids — a gap does not launder a second dip | `test_a_feed_gap_does_not_launder_a_second_dip` |
 Reclaims after the first alert | never fires again | `test_only_the_first_reclaim_fires_then_the_symbol_is_done` |
 Missing EMA data | no alert, no exception | `test_missing_ema_data_does_not_raise_or_emit` |
 Bar from another session | ignored | `test_a_bar_from_another_session_is_ignored` |
