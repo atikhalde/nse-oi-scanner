@@ -7,6 +7,11 @@ ANGELONE). The rule as specified:
     the NEXT candle closes back above EMA9          -> BUY re-entry alert
     mirrored for SELL (close above either, close back below EMA9)
 
+The dip must be a SINGLE candle (ruled 2026-12-14): if a second candle also
+closes beyond the EMA before the reclaim, the pullback is void and never
+alerts -- a slide is not a pullback. A later, fresh single-dip -> next-candle
+reclaim can still earn the one re-entry per symbol per day.
+
 It is deliberately NOT a BOS test: no swing level, no fib band, no second
 pullback. The original BOS engine is untouched — this adds a new entry kind
 beside it, and these tests pin both the new behaviour and the fact that the old
@@ -242,19 +247,59 @@ class MirrorAndLimitTests(Harness):
         ])
         self.assertEqual(len(st["events"]), 2)   # original + exactly one re-entry
 
-    def test_a_second_dip_before_the_reclaim_extends_the_same_pullback(self):
-        """A long shallow pullback still produces exactly one honest re-entry."""
+    def test_a_multi_candle_dip_voids_the_pullback(self):
+        """A dip spanning several candles NEVER alerts (ruled 2026-12-14).
+
+        Only the pattern single dip candle -> immediately-next reclaim fires.
+        Three dips then a close back above the EMAs is a slide, not a
+        pullback: no re-entry, and the void leaves no dangling dip behind.
+        """
         st = self.feed(self.state(), [
             bar("10:05", 99.0, 100.0, 100.5),
             bar("10:10", 99.2, 100.1, 100.6),
             bar("10:15", 99.4, 100.2, 100.7),
-            bar("10:20", 101.0, 100.3, 100.8),   # reclaims after three dips
+            bar("10:20", 101.0, 100.3, 100.8),   # reclaims after three dips -> must NOT
         ])
-        self.assertEqual(len(st["events"]), 2)   # original + one re-entry
-        self.assertEqual(st["events"][-1]["bar"], f"{SEED}T10:20:00+05:30")
-        # The dip reported is the LAST one, the candle actually reclaimed from.
-        self.assertEqual(st["events"][-1]["pullback_reclaim"]["dip"]["bar"],
-                         f"{SEED}T10:15:00+05:30")
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertEqual(len(st["events"]), 1)   # the original only
+        self.assertIsNone(st["setups"]["k"].get("pb_dip"))
+        self.assertFalse(st["setups"]["k"].get("pb_spoiled"))
+
+    def test_a_voided_pullback_does_not_block_a_later_clean_single_dip(self):
+        """The void kills the pullback, not the symbol.
+
+        Multi-dip slide voids; later the same symbol forms a clean single
+        dip -> next-candle reclaim and that one alerts (the one-per-day cap
+        has not been spent).
+        """
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),    # dip 1
+            bar("10:10", 99.2, 100.1, 100.6),    # dip 2 -> this pullback is void
+            bar("10:15", 101.0, 100.2, 100.7),   # close back resolves it, no alert
+            bar("10:45", 99.0, 100.3, 100.8),    # fresh SINGLE dip
+            bar("10:50", 101.5, 100.4, 100.9),   # next candle reclaims -> alert
+        ])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)
+        self.assertEqual(pb[0]["bar"], f"{SEED}T10:50:00+05:30")
+        self.assertEqual(pb[0]["pullback_reclaim"]["dip"]["bar"],
+                         f"{SEED}T10:45:00+05:30")
+
+    def test_a_feed_gap_does_not_launder_a_second_dip(self):
+        """Two observed dip closes with a gap between them are still two dips.
+
+        The second observed close beyond the EMA spoils the pullback even
+        though the candles are not adjacent; the adjacent reclaim of the
+        second one must not alert.
+        """
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),    # dip
+            bar("10:15", 99.2, 100.1, 100.6),    # second observed dip (10:10 missing)
+            bar("10:20", 101.0, 100.2, 100.7),   # adjacent reclaim -> voided
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
 
 
 class GuardTests(Harness):
