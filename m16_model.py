@@ -25,6 +25,18 @@ def before(t, cutoff):
     return stamp(t).strftime("%H:%M:%S") < cutoff
 
 
+def live_ok(setup, fresh):
+    """The BOS delivery policy: timely, and the session is allowed to alert.
+
+    Mirrors what `emit` does for the original entries. An offline replay must
+    never produce a deliverable alert, and `M16_LATE_ALERTS=0` turns late
+    discovery into an audit-only record.
+    """
+    if os.getenv("M16_LATE_ALERTS", "1") == "0":
+        return False
+    return bool(fresh)
+
+
 def fresh_state(day):
     return dict(date=day, cursors={}, setups={}, events=[], outbox={}, diagnostics=[], eod_done=False)
 
@@ -756,15 +768,28 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
     and five minutes apart) so a feed gap can never be read as a reclaim.
     """
     t = stamp(bar["dt"])
-    if t.strftime("%Y-%m-%d") != st["date"]:
+    end = t + pd.Timedelta(minutes=5)
+    # The end-of-day cut is the BOS one, applied the BOS way: the candle has to
+    # CLOSE before 12:30, and a bar that has not closed yet is never evidence.
+    if t.strftime("%Y-%m-%d") != st["date"] or end > now or not before(end, "12:30:00"):
         return
     try:
         c = float(bar["close"])
         e9, e15 = float(bar["ema9"]), float(bar["ema15"])
     except (KeyError, TypeError, ValueError):
         return
+    if not (pd.notna(e9) and pd.notna(e15)):
+        return
     for s in st["setups"].values():
         if s["symbol"] != symbol or s.get("pb_done") or s.get("pb_emitted"):
+            continue
+        # `expire()` runs at the end of every cycle and retires an unfinished
+        # setup at 12:30. That is the BOS tracking deadline, not this entry's:
+        # a re-entry is a fresh 5-minute event and may legitimately fire after
+        # the original setup has stopped being tracked. Skipping it here was
+        # the reason the shipped version could never alert on a dip that
+        # happened late in the morning.
+        if s.get("pb_late"):
             continue
         seed_t = stamp(s["signal_bar"])
         if t <= seed_t:
@@ -794,6 +819,21 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
             continue
         # The candle right after the dip closed back beyond EMA9 on the wanted
         # side of it. That is the re-entry.
+        #
+        # Delivery policy is the BOS one: a live, timely reclaim alerts; one
+        # discovered late is still recorded in the audit but never delivered as
+        # if it were fresh. `emit` already forces live=False for an offline
+        # replay or M16_LATE_ALERTS=0; this adds the freshness half, which the
+        # BOS entries get from `fresh` being False on the same conditions.
+        if not live_ok(s, fresh):
+            # An expired setup would have been skipped above, so this path is
+            # reached on the same close and must not swallow the state: mark
+            # the symbol done so the next close is not re-examined.
+            s["pb_emitted"] = t.isoformat()
+            s["pb_done"] = True
+            s["pb_late"] = True
+            emit(st, s, PULLBACK_RECLAIM_KIND, t, c, now, False)
+            continue
         s["pb_emitted"] = t.isoformat()
         s["pb_done"] = True
         s["pb_reclaim_ema9"], s["pb_reclaim_ema15"] = e9, e15
@@ -805,3 +845,8 @@ def expire(st, now):
         for s in st["setups"].values():
             if s["phase"] not in TERMINAL:
                 s.update(phase="expired", invalid_reason="confirmation cutoff reached (12:30 IST)")
+                # A dip already on record keeps its chance at the very next
+                # close, which is the same cutoff boundary the BOS entries use.
+                # Without this, expiring the setup also discarded the dip.
+                if s.get("pb_dip") and not s.get("pb_dropped_note"):
+                    s["pb_dropped_note"] = "setup expired at the 12:30 cutoff before the dip was reclaimed"

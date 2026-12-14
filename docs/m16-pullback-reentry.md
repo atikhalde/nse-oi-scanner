@@ -29,9 +29,37 @@ one re-entry per symbol per day · nothing before the original entry
 
 No swing level. No fib band. No second pullback. The BOS engine's seeding,
 phases, `ema_holds` continuity, 11:00 seed cutoff and 12:30 confirmation cutoff
-are untouched and still govern the original entries. The re-entry inherits the
-12:30 cutoff, the sector gate and the movers gate by going through the same
-`emit()`.
+are untouched and still govern the original entries.
+
+## 1a. Every other rule IS the BOS rule
+
+Clarified after the first version shipped too loosely. Four rules were not
+actually matching BOS and now do:
+
+| Rule | BOS behaviour | Was | Now |
+|---|---|---|---|
+**Confirmation cutoff** | candle must **close** before 12:30 | re-entry had **no** cutoff — it would fire at 15:00 | `end > now or not before(end, "12:30:00")` refused, the BOS test verbatim |
+**Closed candle** | a bar that has not closed is never evidence | accepted any bar handed in | refused unless `t + 5min <= now` |
+**Late discovery** | timely → delivered; late → audit only | `fresh` was stored but never read | a non-fresh reclaim emits with `live=False` and the header says **"(not an entry)"**, like `CLOSE_FAILED` |
+**`M16_LATE_ALERTS=0`** | turns late discovery into an audit record | ignored | enforced via `live_ok()` |
+
+Still inherited by going through the same `emit()`: the sector gate, the movers
+gate, duplicate suppression, the non-F&O block, and the offline-replay guard.
+
+One BOS rule is deliberately **not** shared: `expire()`. It retires an
+unfinished *setup* at 12:30, which is the BOS tracking deadline — but a
+re-entry is a fresh 5-minute event that may legitimately land after the original
+setup stopped being tracked. Before this was handled, expiry made the setup
+terminal and silently discarded its pending dip; now the dip survives to its
+next close and the expiry records why anything was dropped.
+
+### The effect on the real tape
+
+| Reading | Re-entries/day |
+|---|---:|
+First version (no cutoff) | 94 |
+**With the BOS cutoff** | **80** — 14 post-12:30 reclaims correctly refused |
+Emitted after 12:30 | **0** (was 0 by luck, now by rule) |
 
 ## 2. EMA15 did not exist — it does now
 
@@ -122,8 +150,8 @@ would have been recorded but never treated as a trade:
 ## 8. Verified
 
 ```
-./m16_regressions.sh   ->  Ran 642 tests, OK (skipped=3), exit 0
-test_m16_pullback.py   ->  19 tests, OK
+./m16_regressions.sh   ->  Ran 650 tests, OK (skipped=3), exit 0
+test_m16_pullback.py   ->  27 tests, OK
 ```
 
 623 existing tests still pass unchanged — the BOS engine is provably unaffected.

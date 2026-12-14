@@ -39,6 +39,15 @@ def at(hhmm, day=SEED):
     return t.tz_convert(IST) if t.tz else t.tz_localize(IST)
 
 
+def closed_at(hhmm, lag_seconds=30, day=SEED):
+    """When a poller actually sees a bar: just after it closed.
+
+    The BOS contract only accepts a completed candle, so a harness that hands
+    in the bar's own start time is modelling something that never happens.
+    """
+    return at(hhmm, day) + pd.Timedelta(minutes=5, seconds=lag_seconds)
+
+
 def setup(side="BUY", seed="09:25"):
     return dict(id="k", symbol="TESTSYM", side=side, signal="BUY-EX11",
                 signal_bar=f"{SEED}T{seed}:00+05:30", signal_price=100.0,
@@ -65,9 +74,15 @@ class Harness(unittest.TestCase):
         st["setups"]["k"] = setup(side, seed)
         return st
 
-    def feed(self, st, bars, fresh=False):
+    def feed(self, st, bars, fresh=True, lag_seconds=30):
+        """Feed closes the way a live cycle does: after each candle closes.
+
+        `fresh=True` is the normal live case (a poll seconds after the close).
+        `fresh=False` models a bar recovered late -- recorded, never delivered.
+        """
         for b in bars:
-            M.pullback_reclaim(st, "TESTSYM", b, at(b["dt"][11:16]), fresh)
+            M.pullback_reclaim(st, "TESTSYM", b,
+                               closed_at(b["dt"][11:16], lag_seconds), fresh)
         return st
 
 
@@ -196,6 +211,82 @@ class GuardTests(Harness):
         self.assertEqual(st["events"], [])
 
 
+class BosParityTests(Harness):
+    """Every other rule must be the BOS rule -- the same cutoffs, the same
+    freshness policy, the same "post-cutoff is an observation, not an entry"."""
+
+    def test_the_confirmation_cutoff_applies_like_bos(self):
+        """A candle CLOSING at or after 12:30 can never be a re-entry."""
+        st = self.feed(self.state(), [
+            bar("12:20", 99.0, 100.0, 100.5),    # dip, closes 12:25 -> allowed
+            bar("12:25", 101.0, 100.2, 100.6),   # closes 12:30 -> refused
+        ])
+        self.assertEqual(st["events"], [])
+
+    def test_a_close_before_the_cutoff_still_fires(self):
+        st = self.feed(self.state(), [
+            bar("12:15", 99.0, 100.0, 100.5),
+            bar("12:20", 101.0, 100.2, 100.6),   # closes 12:25
+        ])
+        self.assertEqual(len(st["events"]), 1)
+        # `live` also depends on the sector/movers gates, which this harness
+        # does not set up; what matters here is that the bar was allowed
+        # through the cutoff at all.
+        self.assertNotIn("pb_late", st["setups"]["k"])
+        self.assertIn("PULLBACK RE-ENTRY", __import__("m16_runner").alert_text(st["events"][0]))
+
+    def test_a_bar_that_has_not_closed_yet_is_not_evidence(self):
+        st = self.state()
+        M.pullback_reclaim(st, "TESTSYM", bar("10:05", 99.0, 100.0, 100.5),
+                           at("10:07"), True)      # candle closes at 10:10
+        self.assertIsNone(st["setups"]["k"].get("pb_dip"))
+
+    def test_a_late_reclaim_is_recorded_but_never_delivered(self):
+        """The BOS contract: post-cutoff is an observation, not an entry."""
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),
+            bar("10:10", 101.0, 100.2, 100.6),
+        ], fresh=False)
+        self.assertEqual(len(st["events"]), 1)
+        self.assertFalse(st["events"][0]["live"])
+        self.assertTrue(st["setups"]["k"]["pb_late"])
+
+    def test_late_alerts_off_turns_a_reclaim_into_an_observation(self):
+        os.environ["M16_LATE_ALERTS"] = "0"
+        try:
+            st = self.feed(self.state(), [
+                bar("10:05", 99.0, 100.0, 100.5),
+                bar("10:10", 101.0, 100.2, 100.6),
+            ], fresh=True)
+        finally:
+            os.environ.pop("M16_LATE_ALERTS", None)
+        self.assertEqual(len(st["events"]), 1)
+        self.assertFalse(st["events"][0]["live"])
+
+    def test_expiry_inside_the_window_would_have_killed_the_dip(self):
+        """The bug this parity fix removes. `expire()` retires a setup at 12:30;
+        before the fix that made the setup terminal, its pending dip was skipped
+        for the rest of the session. A dip recorded at 12:15 whose reclaim lands
+        at 12:25 must still alert, even though the cycle ends in expiry."""
+        st = self.state()
+        self.feed(st, [bar("12:15", 99.0, 100.0, 100.5)])
+        self.assertIsNotNone(st["setups"]["k"].get("pb_dip"))
+        # a mid-window expiry is a no-op at 12:20 (the BOS cutoff is 12:30)
+        M.expire(st, at("12:20"))
+        self.assertEqual(st["setups"]["k"]["phase"], "armed")
+        self.feed(st, [bar("12:20", 101.0, 100.2, 100.6)])
+        self.assertEqual(len(st["events"]), 1)
+
+    def test_expiry_at_the_cutoff_records_why_it_stopped(self):
+        st = self.state()
+        # a dip whose candle closed at 12:25 is inside the window; the expiry
+        # at 12:30 then finds it still unreclaimed
+        self.feed(st, [bar("12:20", 99.0, 100.0, 100.5)])
+        M.expire(st, at("12:30"))
+        self.assertEqual(st["setups"]["k"]["phase"], "expired")
+        self.assertIn("12:30 cutoff", st["setups"]["k"]["pb_dropped_note"])
+
+
 class AlertTextTests(Harness):
     def test_the_reentry_alert_reads_as_a_pullback_not_a_bos(self):
         import m16_runner as R
@@ -223,6 +314,15 @@ class AlertTextTests(Harness):
         text = R.alert_text(st["events"][0])
         self.assertIn("PULLBACK RE-ENTRY", text)
         self.assertIn("below EMA9", text)
+
+    def test_an_undelivered_reclaim_says_not_an_entry(self):
+        import m16_runner as R
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),
+            bar("10:10", 101.0, 100.2, 100.6),
+        ], fresh=False)
+        text = R.alert_text(st["events"][0])
+        self.assertIn("(not an entry)", text)
 
 
 class WiringTests(unittest.TestCase):

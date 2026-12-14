@@ -754,9 +754,13 @@ def apply(st, symbol, rows, now):
         model.closed_bar(st, symbol, bar, now, MAX_LAG + credit)
         # The pullback-reclaim re-entry is evaluated on the same completed
         # candle as the BOS engine, after it, so an entry signalled on this bar
-        # in the same run can never seed its own reclaim. `fresh` uses the
-        # same tolerance the BOS entries use, so a backfilled historical bar
-        # is recorded in the audit but never delivered as a timely alert.
+        # in the same run can never seed its own reclaim.
+        #
+        # `fresh` is the BOS freshness test verbatim: `now` is when the data
+        # actually arrived, so feed latency is not mistaken for a late signal,
+        # while a genuinely backfilled bar still fails it. It is computed here,
+        # BEFORE `expire_setups` runs at the end of the cycle -- after that the
+        # setup is terminal and no longer carries its dip.
         reclaim_fresh = 0 <= (model.stamp(now)
                               - model.stamp(bar["dt"]) - pd.Timedelta(minutes=5)
                               ).total_seconds() <= model.FRESH_TOLERANCE_SECONDS
@@ -815,12 +819,19 @@ def alert_text(e, markup=False):
     Everything else is escaped, so symbols such as M&M or GVT&D cannot break
     Telegram's HTML parser.
     """
+    # A reclaim that was not delivered is an audit record, not an entry. Say it
+    # in the header the same way CLOSE_FAILED does, so a reader (or a replay of
+    # the archive) can never mistake one for a trade.
+    reclaim_late = bool(e.get("kind") == "PULLBACK_EMA_RECLAIM"
+                        and e.get("pullback_reclaim") and not e.get("live"))
     labels = dict(DIRECT_BOS_CONFIRMED="ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED",
                   RUNNING_BREAK="RUNNING BOS — unconfirmed",
                   CLOSE_CONFIRMED="CANDLE CLOSE — BOS CONFIRMED",
                   CLOSE_FAILED="CANDLE CLOSE — BOS FAILED (not an entry)",
                   CLOSE_ONLY="CANDLE CLOSE — BOS confirmed; running crossing was not observed",
-                  PULLBACK_EMA_RECLAIM="PULLBACK RE-ENTRY — EMA9 RECLAIMED")
+                  PULLBACK_EMA_RECLAIM=("PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)"
+                                        if reclaim_late else
+                                        "PULLBACK RE-ENTRY — EMA9 RECLAIMED"))
     coincident = e.get("coincident_original_signals", [])
     extra = "".join(f"Coincident final labels: {x['signal']}\n" for x in coincident[:1])
     ext = entry_extension_pct(e)
