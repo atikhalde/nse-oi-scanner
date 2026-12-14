@@ -25,6 +25,25 @@ def before(t, cutoff):
     return stamp(t).strftime("%H:%M:%S") < cutoff
 
 
+def latest_entry_bar(st, symbol, side):
+    """The candle of the most recent original entry for this symbol and side.
+
+    RUNNING_BREAK, CLOSE_CONFIRMED, CLOSE_ONLY and DIRECT_BOS_CONFIRMED all
+    count -- they are all delivered as an entry. A pullback re-entry is not an
+    anchor for another re-entry. Returns None when nothing has been entered
+    yet, which is what makes "no re-entry before the original entry" true.
+    """
+    latest = None
+    for e in st.get("events") or []:
+        if (e.get("symbol") != symbol or e.get("side") != side
+                or e.get("kind") not in ENTRY_KINDS):
+            continue
+        bar = stamp(e["bar"])
+        if latest is None or bar > latest:
+            latest = bar
+    return latest
+
+
 def live_ok(setup, fresh):
     """The BOS delivery policy: timely, and the session is allowed to alert.
 
@@ -791,9 +810,16 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         # happened late in the morning.
         if s.get("pb_late"):
             continue
-        seed_t = stamp(s["signal_bar"])
-        if t <= seed_t:
-            continue          # the dip has to be AFTER the original entry
+        # "After the original entry" means after the ENTRY, not after the seed.
+        # They are not the same minute and can be hours apart: MTARTECH was
+        # seeded 09:35 and its entry alert went out at 11:45, so anchoring on
+        # the seed fired a re-entry at 10:00 -- 1h45m before the trader had
+        # been told to enter at all. The anchor is the latest original ENTRY
+        # event for this symbol and side, and if no entry has been recorded
+        # yet there is nothing to re-enter.
+        entry_t = latest_entry_bar(st, s["symbol"], s["side"])
+        if entry_t is None or t <= entry_t:
+            continue
         sign = 1 if s["side"] == "BUY" else -1
         broke = []
         if (c < e9 if sign > 0 else c > e9):
