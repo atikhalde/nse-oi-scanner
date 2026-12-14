@@ -94,7 +94,8 @@ def movers_summary(st):
     stale = [e for e in events if e['movers'].get('status') == 'stale']
     missing = [e for e in events if e['movers'].get('status') == 'unavailable']
     entries = [e for e in ok if e.get('kind') in {'CLOSE_CONFIRMED', 'CLOSE_ONLY',
-                                                   'DIRECT_BOS_CONFIRMED'}]
+                                                   'DIRECT_BOS_CONFIRMED',
+                                                   'PULLBACK_EMA_RECLAIM'}]
     entries_exch = [e for e in entries if source(e) == 'NSE']
     passed = [e for e in entries_exch if e['movers'].get('on_list')]
     passed_own = [e for e in entries if source(e) == 'own-bars' and e['movers'].get('on_list')]
@@ -261,6 +262,7 @@ def sections(st):
         'RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.',
         'DIRECT_BOS_CONFIRMED: the original final indicator label itself occurs on a qualifying BOS close. Either a reconstructed rally/pullback pattern precedes it, or the label is the first close beyond the prior 20-candle swing high (BUY) / low (SELL) with no earlier close beyond it - the first direct BOS a chart would mark. Prior price-pattern evidence, not a fabricated earlier indicator signal; no second pullback required.',
         'DELAYED re-entry: when a close-confirmed BOS is first discovered 30s-15min late and price is still within 0.75% of the frozen BOS, the alert is sent priced at the discovery candle and labelled DELAYED. Provisional RUNNING_BREAK alerts are never delayed-issued.',
+        'PULLBACK_EMA_RECLAIM: a second, separate entry alert, not a BOS confirmation. After an original entry on that symbol, a close beyond EMA9 OR EMA15 (below for a BUY, above for a SELL) is the dip; the IMMEDIATELY NEXT candle closing back across EMA9 is the re-entry. No swing level and no fib band are used. Only the first reclaim per symbol per day alerts. The dip and reclaim candles must be adjacent, so a feed gap can never manufacture one. The 12:30 cutoff, sector gate and movers gate are the ones the BOS entries use.',
         'Delayed feed, computation, Telegram and GitHub scheduling can add latency. Poll cadence is not a zero-delay market-data guarantee.',
         'Complete recorded values are in the appendix, including per-bot delivery identifiers (hashes, never credentials).']
     signals = []

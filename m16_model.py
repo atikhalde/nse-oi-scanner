@@ -63,6 +63,11 @@ def suppress_duplicates():
 TIER_A_SIGNALS = {"BUY-EX17", "SELL-EX1", "NORMAL SELL"}
 ENTRY_KINDS = {"RUNNING_BREAK", "CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}
 
+# The pullback-reclaim entry is a SECOND, independent entry alert. It is not a
+# BOS confirmation: it fires when a dip after an original entry is reclaimed.
+PULLBACK_RECLAIM_KIND = "PULLBACK_EMA_RECLAIM"
+ALL_ENTRY_KINDS = ENTRY_KINDS | {PULLBACK_RECLAIM_KIND}
+
 
 def signal_tier(name):
     return "A" if str(name or "").strip() in TIER_A_SIGNALS else "B"
@@ -262,6 +267,12 @@ def emit(st, setup, kind, bar_time, price, now, live):
                  movers_blocked_at_emit=movers_blocked_at_emit)
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
+    if kind == PULLBACK_RECLAIM_KIND:
+        # Carry the dip that set this up, so the alert can state it and the
+        # audit can re-derive the trigger without replaying the whole tape.
+        event["pullback_reclaim"] = dict(dip=setup.get("pb_dip"),
+                                         ema9=setup.get("pb_reclaim_ema9"),
+                                         ema15=setup.get("pb_reclaim_ema15"))
     st["events"].append(event)
     # A close can arrive before the sector worker publishes that same close.
     # Retain only timely close candidates for the existing 30s delivery budget;
@@ -293,11 +304,11 @@ def duplicate_twin(st, event):
     1.15% while the first gained 1.24%). Suppress only when the twin really was
     delivered; a failed or unsent twin never blocks its own close confirmation.
     """
-    if not suppress_duplicates() or event['kind'] not in ENTRY_KINDS:
+    if not suppress_duplicates() or event['kind'] not in ALL_ENTRY_KINDS:
         return None
     for e in st['events']:
         if (e is not event and e['symbol'] == event['symbol'] and e['side'] == event['side']
-                and e['bar'] == event['bar'] and e['kind'] in ENTRY_KINDS
+                and e['bar'] == event['bar'] and e['kind'] in ALL_ENTRY_KINDS
                 and queued_or_delivered(st['outbox'].get(e['id']))):
             return e
     return None
@@ -718,6 +729,75 @@ def running_bar(st, symbol, bar, now):
             s.pop("awaiting_sector_running_at", None)
             s.update(phase="intrabar", trigger_bar=t.isoformat())
             emit(st, s, "RUNNING_BREAK", t, price, now, True)
+
+
+def pullback_reclaim(st, symbol, bar, now, fresh):
+    """One re-entry alert when a dip after an original entry is reclaimed.
+
+    The rule, as asked for and as drawn on the 2026-12-14 charts:
+
+        after an original entry, a candle CLOSES below EMA9 or EMA15
+        the NEXT candle closes back ABOVE EMA9   ->   BUY re-entry alert
+        mirrored for SELL (close above either, then a close back below EMA9)
+
+    It is deliberately NOT a BOS test: no swing level, no fib band, no second
+    pullback. Only the first dip+reclaim per symbol per day alerts; after it
+    fires that symbol is finished for the day (``done`` below). The 12:30
+    confirmation cutoff, the sector gate and the movers gate are the ones the
+    BOS entries already use — they are inherited by calling ``emit``.
+
+    Why "either EMA" and "above EMA9": on ANGELONE 2026-12-11 the 10:00 candle
+    closed 381.20 — below EMA15 (381.24) but above EMA9 (381.44) — and the
+    reclaim came at 10:55. If the dip required EMA9 as well, that chart would
+    not exist. The reclaim, in every one of the three examples, is a close
+    back above EMA9 specifically.
+
+    The dip candle and the reclaim candle must be adjacent (both bars present
+    and five minutes apart) so a feed gap can never be read as a reclaim.
+    """
+    t = stamp(bar["dt"])
+    if t.strftime("%Y-%m-%d") != st["date"]:
+        return
+    try:
+        c = float(bar["close"])
+        e9, e15 = float(bar["ema9"]), float(bar["ema15"])
+    except (KeyError, TypeError, ValueError):
+        return
+    for s in st["setups"].values():
+        if s["symbol"] != symbol or s.get("pb_done") or s.get("pb_emitted"):
+            continue
+        seed_t = stamp(s["signal_bar"])
+        if t <= seed_t:
+            continue          # the dip has to be AFTER the original entry
+        sign = 1 if s["side"] == "BUY" else -1
+        broke = []
+        if (c < e9 if sign > 0 else c > e9):
+            broke.append("EMA9")
+        if (c < e15 if sign > 0 else c > e15):
+            broke.append("EMA15")
+        if broke:
+            # A close beyond either EMA is the dip. Keep stepping on it: while
+            # price keeps closing below, the latest dip is the one that counts,
+            # so a shallow multi-candle pullback still gets one honest reclaim.
+            s["pb_dip"] = dict(bar=t.isoformat(), close=c, ema9=e9, ema15=e15,
+                               below="+".join(broke))
+            continue
+        dip = s.get("pb_dip")
+        if not dip:
+            continue          # no dip yet; a pull up from nothing is not a re-entry
+        if t == stamp(dip["bar"]):
+            continue
+        if (t - stamp(dip["bar"])) > pd.Timedelta(minutes=5):
+            # Feed gap: the "next candle" is not the next candle. Drop the dip
+            # rather than pair two closes that are not adjacent.
+            s["pb_dip"] = None
+            continue
+        # The candle right after the dip closed back beyond EMA9 on the wanted
+        # side of it. That is the re-entry.
+        s["pb_emitted"] = t.isoformat()
+        s["pb_done"] = True
+        s["pb_reclaim_ema9"], s["pb_reclaim_ema15"] = e9, e15
+        emit(st, s, PULLBACK_RECLAIM_KIND, t, c, now, fresh)
 
 
 def expire(st, now):

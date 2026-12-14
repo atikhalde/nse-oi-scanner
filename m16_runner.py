@@ -314,7 +314,7 @@ def signal_tier(name):
     return model.signal_tier(name)
 
 
-ENTRY_KINDS = model.ENTRY_KINDS
+ENTRY_KINDS = model.ALL_ENTRY_KINDS
 
 
 EXTRA_UNIVERSE = ROOT / "m16_extra_universe.csv"
@@ -643,6 +643,10 @@ def analyze(job):
         frame = shared.engine_frame(cache, prefix)
         ema9 = frame["close"].ewm(span=9, adjust=False).mean().iloc[-1]
         ema10 = frame["close"].ewm(span=10, adjust=False).mean().iloc[-1]
+        # EMA15 exists only for the pullback-reclaim entry, which is defined on
+        # the pair a chart draws as EMA9/EMA15. The BOS engine keeps reading
+        # EMA9/EMA10 and is unchanged by this column.
+        ema15 = frame["close"].ewm(span=15, adjust=False).mean().iloc[-1]
         code, name = None, ""
         if model.before(t + pd.Timedelta(minutes=5), "11:00:00"):
             res = scanner.run_symbol(frame, scanner.Params())
@@ -652,14 +656,15 @@ def analyze(job):
                     code = raw_code
                     name = str(res.iloc[-1].get("scan_name", raw_code))
         bar = {k: float(row[k]) for k in ("open", "high", "low", "close", "volume")}
-        bar.update(dt=t.isoformat(), ema9=float(ema9), ema10=float(ema10))
+        bar.update(dt=t.isoformat(), ema9=float(ema9), ema10=float(ema10), ema15=float(ema15))
         # Closed session context only; includes pre-label pattern evidence for
         # original signals that first appear on the BOS breakout itself.
         pattern = prefix.tail(24).copy()
         pattern["ema9"] = frame["close"].ewm(span=9, adjust=False).mean().tail(len(pattern)).to_numpy()
         pattern["ema10"] = frame["close"].ewm(span=10, adjust=False).mean().tail(len(pattern)).to_numpy()
+        pattern["ema15"] = frame["close"].ewm(span=15, adjust=False).mean().tail(len(pattern)).to_numpy()
         pattern["dt"] = pattern["dt"].map(lambda v: model.stamp(v).isoformat())
-        context = pattern[["dt", "open", "high", "low", "close", "volume", "ema9", "ema10"]].to_dict("list")
+        context = pattern[["dt", "open", "high", "low", "close", "volume", "ema9", "ema10", "ema15"]].to_dict("list")
         output.append((bar, code, name, context))
     return symbol, output
 
@@ -747,6 +752,15 @@ def apply(st, symbol, rows, now):
         # not the signal's: credit it so the observation is not mislabelled.
         credit = board_publication_credit(st, bar)
         model.closed_bar(st, symbol, bar, now, MAX_LAG + credit)
+        # The pullback-reclaim re-entry is evaluated on the same completed
+        # candle as the BOS engine, after it, so an entry signalled on this bar
+        # in the same run can never seed its own reclaim. `fresh` uses the
+        # same tolerance the BOS entries use, so a backfilled historical bar
+        # is recorded in the audit but never delivered as a timely alert.
+        reclaim_fresh = 0 <= (model.stamp(now)
+                              - model.stamp(bar["dt"]) - pd.Timedelta(minutes=5)
+                              ).total_seconds() <= model.FRESH_TOLERANCE_SECONDS
+        model.pullback_reclaim(st, symbol, bar, now, reclaim_fresh)
         if credit:
             for produced in st["events"]:
                 if (produced.get("symbol") == symbol and not produced.get("board_wait")
@@ -805,12 +819,22 @@ def alert_text(e, markup=False):
                   RUNNING_BREAK="RUNNING BOS — unconfirmed",
                   CLOSE_CONFIRMED="CANDLE CLOSE — BOS CONFIRMED",
                   CLOSE_FAILED="CANDLE CLOSE — BOS FAILED (not an entry)",
-                  CLOSE_ONLY="CANDLE CLOSE — BOS confirmed; running crossing was not observed")
+                  CLOSE_ONLY="CANDLE CLOSE — BOS confirmed; running crossing was not observed",
+                  PULLBACK_EMA_RECLAIM="PULLBACK RE-ENTRY — EMA9 RECLAIMED")
     coincident = e.get("coincident_original_signals", [])
     extra = "".join(f"Coincident final labels: {x['signal']}\n" for x in coincident[:1])
     ext = entry_extension_pct(e)
     entry_line = f"Entry {ext:+.2f}% beyond BOS" if ext is not None else "Entry level unavailable"
-    if ext is not None and ext > 0.2:
+    pullback = e.get("pullback_reclaim")
+    if pullback:
+        # No BOS to measure against on a re-entry: report the reclaim itself.
+        dip = pullback.get("dip") or {}
+        side_word = "below" if e["side"] == "BUY" else "above"
+        entry_line = (f"Dip {str(dip.get('bar', ''))[11:16]} closed "
+                      f"{float(dip.get('close') or 0):.2f} {side_word} "
+                      f"{dip.get('below') or 'EMA9/EMA15'} · reclaimed by the next close "
+                      f"{float(e['price']):.2f} back {'above' if e['side'] == 'BUY' else 'below'} EMA9")
+    elif ext is not None and ext > 0.2:
         entry_line += " · EXTENDED — a retest of BOS is the better entry"
     if model.stamp(e["bar"]).strftime("%H:%M") < "10:15":
         entry_line += " · early window (wider noise)"
@@ -844,7 +868,14 @@ def alert_text(e, markup=False):
         header = f"M16 · {labels.get(e['kind'], e['kind'])}"
     seed_time = model.stamp(e["seed"]).strftime("%H:%M")
     direct = e.get("direct_kind")
-    if direct == "SWING_BOS_WATCH":
+    if pullback:
+        # A re-entry has no BOS and no fib band: it is defined by the EMA pair
+        # and the original entry it followed, so that is what the line says.
+        bos_line = (f"Pullback after the {seed_time} original entry · "
+                    f"EMA9 {float(pullback.get('ema9') or 0):.2f} / "
+                    f"EMA15 {float(pullback.get('ema15') or 0):.2f} · "
+                    f"{e.get('signal') or 'no label'} · tier {signal_tier(e.get('signal'))}")
+    elif direct == "SWING_BOS_WATCH":
         # The label's own candle closed short of the level and the close that
         # cleared it came later; say how much later, since that is the entry lag.
         lag_minutes = (model.stamp(e["bar"]) - model.stamp(e["seed"])).total_seconds() / 60
@@ -883,7 +914,8 @@ def alert_text(e, markup=False):
         segments.append(("Notes", True))
         segments.append((extra.rstrip("\n"), False))
     segments.append(("Timing", True))
-    segments.append((f"Breakout candle {bar_time} · observed {obs_time} IST", False))
+    segments.append((f"{'Reclaim candle' if pullback else 'Breakout candle'} "
+                     f"{bar_time} · observed {obs_time} IST", False))
     segments.append(("Feed-polled observation, not a guaranteed tick-time fill. "
                      "Alerts only; no live order.", False))
 
