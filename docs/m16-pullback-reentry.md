@@ -16,7 +16,8 @@ nothing about it.
 ## 1. The rule, exactly as implemented
 
 ```
-after an original entry on that symbol
+after an original entry on that symbol      (original entry = the indicator
+                                             SEED, the entry BOS tracks from)
 
   BUY   dip   = a close BELOW EMA9 or EMA15
         entry = the IMMEDIATELY NEXT candle closing ABOVE EMA9
@@ -31,29 +32,44 @@ No swing level. No fib band. No second pullback. The BOS engine's seeding,
 phases, `ema_holds` continuity, 11:00 seed cutoff and 12:30 confirmation cutoff
 are untouched and still govern the original entries.
 
-## 1a. The anchor is the delivered entry, not the seed — a real bug found by replay
+## 1a. The anchor is the SEED — the same entry BOS uses
 
-The first version anchored the dip on `signal_bar`, i.e. the *seed*. On the
-12-11 archive that produced alerts a trader could not have acted on:
+"The original entry" in this rule means the **indicator signal**, i.e. the seed
+in `signal_bar` — the very entry the BOS engine tracks from. It does **not**
+mean the moment the BOS confirmation was delivered.
+
+```python
+seed_t = stamp(s["signal_bar"])
+if t <= seed_t:
+    continue          # the dip has to be AFTER the original signal
+```
+
+So the symbol is under watch for a re-entry for the whole life of the setup,
+from the seed onward. The gap between seed and reclaim is not dead time — it is
+the tracking period, the window in which the pullback is allowed to happen.
+
+The two clocks are **not** the same thing, and that is normal BOS behaviour, not
+a bug in this rule:
 
 ```
-MTARTECH   seeded 09:35  →  entry alert 11:45  →  re-entry fired 10:00
+MTARTECH  seeded SELL-EX1 09:35 -> BOS confirmation delivered 11:45
+          dip 10:05 -> reclaim 10:10        <- a valid re-entry
 ```
 
-The re-entry fired **1h45m before** the original entry was ever sent. A seed and
-its entry are different events and can be hours apart (the BOS engine tracks a
-setup through a whole rally/pullback before emitting).
+The seed existed at 09:35 and the setup was being tracked from then, so the 10:10
+pullback is a pullback after an original entry. (That MTARTECH's BOS entry only
+reached the user at 11:45 — 2h10m after its own seed — is a **separate** question
+about BOS delivery latency; it is not evidence about this anchor.)
 
-The anchor is now `latest_entry_bar()` — the most recent **delivered entry
-event** for that symbol and side. Consequences:
+Consequences:
 
-- no original entry yet → **no re-entry**, by construction;
-- a dip between the seed and the entry is ignored;
-- with two originals, the **latest** one is the anchor;
+- the anchor needs no delivered event at all — a seed in `st["setups"]` suffices;
+- a dip **before** the seed is ignored;
+- one re-entry per **symbol** per day, even when a symbol carries two seats;
 - a re-entry is never an anchor for another re-entry (`ENTRY_KINDS` excludes it).
 
-Replayed on 12-11 this removes exactly the MTARTECH class: **80 → 79** re-entries,
-and every remaining row has `original ≤ dip ≤ reclaim`.
+Replayed on 12-11 with the seed anchor this yields **80** re-entries across 80
+symbols, with no symbol twice and every row satisfying `seed <= dip <= reclaim`.
 
 ## 1b. Every other rule IS the BOS rule
 

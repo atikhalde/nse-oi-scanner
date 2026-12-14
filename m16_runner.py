@@ -882,15 +882,12 @@ def alert_text(e, markup=False):
     if pullback:
         # A re-entry has no BOS and no fib band: it is defined by the EMA pair
         # and the original entry it followed, so that is what the line says.
-        # The SEED and the ENTRY are different events, and they differ on 22 of
-        # the 102 entries in the 12-11 archive (M&M: seed 09:30, entry 09:55).
-        # Calling the seed "the original entry" was wrong; say which is which.
-        anchor = pullback.get("anchor_bar") or e.get("bar")
-        anchor_hhmm = str(anchor)[11:16]
-        seed_hhmm = str(pullback.get("seed_bar") or e.get("seed") or "")[11:16]
-        after = (f"after the {anchor_hhmm} original entry"
-                 + (f" (seed {seed_hhmm})" if seed_hhmm and seed_hhmm != anchor_hhmm else ""))
-        bos_line = (f"Pullback {after} · "
+        # The original entry IS the indicator signal -- the BOS seed -- so one
+        # time is all that is needed here. When the confirmation happened to be
+        # delivered is a different clock entirely and does not belong in this
+        # line.
+        anchor_hhmm = str(pullback.get("anchor_bar") or e.get("seed") or e.get("bar"))[11:16]
+        bos_line = (f"Pullback after the {anchor_hhmm} original entry · "
                     f"EMA9 {float(pullback.get('ema9') or 0):.2f} / "
                     f"EMA15 {float(pullback.get('ema15') or 0):.2f} · "
                     f"{e.get('signal') or 'no label'} · tier {signal_tier(e.get('signal'))}")

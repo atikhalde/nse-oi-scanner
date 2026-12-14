@@ -72,8 +72,9 @@ class Harness(unittest.TestCase):
         st = M.fresh_state(SEED)
         st["mode"] = "offline_replay"
         st["setups"]["k"] = setup(side, seed)
-        # The re-entry anchors on the delivered ENTRY, not the seed. Record one
-        # so the harness models a symbol that has actually been entered.
+        # The anchor is the SEED, so nothing has to be delivered for the rule
+        # to work. A delivered entry is still recorded here because a real
+        # symbol has one; `entry_bar` lets a test place it away from the seed.
         st["events"].append(dict(
             id="orig", symbol="TESTSYM", side=side, kind="DIRECT_BOS_CONFIRMED",
             bar=entry_bar or f"{SEED}T{seed}:00+05:30", seed=f"{SEED}T{seed}:00+05:30",
@@ -218,80 +219,76 @@ class GuardTests(Harness):
 
 
 class AnchorTests(Harness):
-    """The re-entry anchors on the delivered ENTRY, not on the seed.
+    """"The original entry" is the indicator signal -- the same BOS seed.
 
-    Found on the 2026-12-11 archive: MTARTECH was seeded at 09:35 but its entry
-    alert only went out at 11:45. Anchoring on the seed fired a re-entry at
-    10:00 -- an hour and three quarters before the trader had been told to
-    enter at all. These tests pin the entry anchor.
+    Clarified by the user. It is NOT the later BOS confirmation: the engine can
+    hold a setup for hours before that lands (MTARTECH was seeded SELL-EX1 at
+    09:35 and only close-confirmed at 11:40). The dip we want is the one after
+    the SIGNAL, so the anchor is `signal_bar`.
+
+    Note the anchor is therefore independent of delivery: a seed is tracked
+    whether or not an alert for it ever went out.
     """
 
-    def test_no_reentry_before_any_original_entry_exists(self):
-        st = M.fresh_state(SEED)
-        st["mode"] = "offline_replay"
-        st["setups"]["k"] = setup()          # a seed, but no entry event yet
-        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
-                       bar("10:10", 101.0, 100.2, 100.6)])
-        self.assertEqual([e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
-
-    def test_a_dip_between_the_seed_and_the_entry_is_ignored(self):
-        """MTARTECH's shape: seed 09:35, entry 11:45."""
+    def test_the_anchor_is_the_seed_not_the_bos_confirmation(self):
+        """MTARTECH's shape: seed 09:35, BOS close-confirmed 11:40."""
         st = self.state(seed="09:35", entry_bar=f"{SEED}T11:40:00+05:30")
         self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
                        bar("10:10", 101.0, 100.2, 100.6)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)          # fires on the seed, by design
+        self.assertEqual(pb[0]["pullback_reclaim"]["anchor_bar"],
+                         f"{SEED}T09:35:00+05:30")
+
+    def test_a_dip_before_the_seed_is_ignored(self):
+        st = self.state(seed="10:30")
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
         self.assertEqual([e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
 
-    def test_a_dip_after_the_entry_still_fires(self):
-        st = self.state(seed="09:35", entry_bar=f"{SEED}T10:00:00+05:30")
+    def test_a_seed_with_no_delivered_entry_still_anchors(self):
+        """The rule follows the signal, not the mail queue."""
+        st = M.fresh_state(SEED)
+        st["mode"] = "offline_replay"
+        st["setups"]["k"] = setup("BUY", "09:25")     # no event recorded at all
         self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
                        bar("10:10", 101.0, 100.2, 100.6)])
         pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
         self.assertEqual(len(pb), 1)
 
-    def test_the_latest_entry_is_the_anchor(self):
-        """Two originals: the dip must be after the SECOND one."""
-        st = self.state(seed="09:25", entry_bar=f"{SEED}T09:25:00+05:30")
-        st["events"].append(dict(id="orig2", symbol="TESTSYM", side="BUY",
-                                 kind="CLOSE_CONFIRMED", bar=f"{SEED}T11:00:00+05:30",
-                                 seed=f"{SEED}T09:25:00+05:30",
-                                 observed=f"{SEED}T11:00:30+05:30", price=101.0, live=True))
-        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
-                       bar("10:10", 101.0, 100.2, 100.6)])
-        # 10:05 is after 09:25 but BEFORE the 11:00 entry
-        self.assertEqual([e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
-
-    def test_a_reentry_is_not_an_anchor_for_another(self):
+    def test_a_reentry_is_not_a_seed_for_another(self):
         self.assertNotIn(M.PULLBACK_RECLAIM_KIND, M.ENTRY_KINDS)
 
+    def test_mtartech_shape_seed_0935_reclaims_at_1010(self):
+        """The case the user ruled on: a 09:35 SELL seed, dip 10:05, reclaim 10:10.
 
-class SeedVsEntryWordingTests(Harness):
-    """The alert must not call the seed "the original entry".
+        Under the delivered-entry anchor this symbol lost its re-entry because
+        its BOS confirmation only landed at 11:40. The seed is the original
+        entry, so 10:10 is right.
+        """
+        st = self.state(seed="09:35", side="SELL")
+        self.feed(st, [bar("10:05", 101.0, 100.0, 100.4),
+                       bar("10:10", 99.5, 100.0, 100.2)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual([e["bar"][11:16] for e in pb], ["10:10"])
 
-    22 of the 102 entries in the 12-11 archive have seed != entry bar, some by
-    30 minutes (M&M 09:30 -> 09:55). The anchor is the ENTRY, and the text has
-    to say so or a reader is told to look for a dip after the wrong candle.
-    """
+    def test_one_reentry_per_SYMBOL_even_with_two_seats(self):
+        """GMRAIRPORT and SRF each carried two seeds on 12-11 and fired twice.
 
-    def test_a_seed_that_differs_from_the_entry_is_named_separately(self):
-        import m16_runner as R
-        st = self.state(seed="09:30", entry_bar=f"{SEED}T09:55:00+05:30")
+        The once-per-day flag lives on the setup, so a second seat for the same
+        symbol starts with an empty `pb_done` and re-enters the same name.
+        """
+        st = self.state(seed="09:25")
+        second = dict(st["setups"]["k"])
+        second.update(id="k2", signal="BUY-EX3", signal_bar=f"{SEED}T09:40:00+05:30")
+        st["setups"]["k2"] = second
         self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
-                       bar("10:10", 101.0, 100.2, 100.6)])
-        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
-        text = R.alert_text(pb)
-        self.assertIn("after the 09:55 original entry (seed 09:30)", text)
-        self.assertEqual(pb["pullback_reclaim"]["anchor_bar"], f"{SEED}T09:55:00+05:30")
-        self.assertEqual(pb["pullback_reclaim"]["seed_bar"], f"{SEED}T09:30:00+05:30")
-
-    def test_when_seed_and_entry_agree_the_parenthetical_is_dropped(self):
-        import m16_runner as R
-        st = self.state(seed="09:25", entry_bar=f"{SEED}T09:25:00+05:30")
-        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
-                       bar("10:10", 101.0, 100.2, 100.6)])
-        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
-        text = R.alert_text(pb)
-        self.assertIn("after the 09:25 original entry", text)
-        self.assertNotIn("(seed", text)
+                       bar("10:10", 101.0, 100.2, 100.6),
+                       bar("10:45", 99.0, 100.0, 100.3),
+                       bar("10:50", 101.0, 100.2, 100.6)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)
+        self.assertEqual(pb[0]["bar"][11:16], "10:10")
 
 
 class BosParityTests(Harness):
