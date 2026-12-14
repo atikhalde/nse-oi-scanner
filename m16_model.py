@@ -303,7 +303,9 @@ def emit(st, setup, kind, bar_time, price, now, live):
         # audit can re-derive the trigger without replaying the whole tape.
         event["pullback_reclaim"] = dict(dip=setup.get("pb_dip"),
                                          ema9=setup.get("pb_reclaim_ema9"),
-                                         ema15=setup.get("pb_reclaim_ema15"))
+                                         ema15=setup.get("pb_reclaim_ema15"),
+                                         anchor_bar=setup.get("pb_anchor_bar"),
+                                         seed_bar=setup.get("signal_bar"))
     st["events"].append(event)
     # A close can arrive before the sector worker publishes that same close.
     # Retain only timely close candidates for the existing 30s delivery budget;
@@ -863,6 +865,10 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         s["pb_emitted"] = t.isoformat()
         s["pb_done"] = True
         s["pb_reclaim_ema9"], s["pb_reclaim_ema15"] = e9, e15
+        # The anchor is the entry EVENT's bar, not the seed. They differ on 22
+        # of 102 entries in the 12-11 archive (M&M 09:30 -> 09:55), so the alert
+        # must state which one it actually used.
+        s["pb_anchor_bar"] = entry_t.isoformat()
         emit(st, s, PULLBACK_RECLAIM_KIND, t, c, now, fresh)
 
 

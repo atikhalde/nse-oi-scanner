@@ -264,6 +264,36 @@ class AnchorTests(Harness):
         self.assertNotIn(M.PULLBACK_RECLAIM_KIND, M.ENTRY_KINDS)
 
 
+class SeedVsEntryWordingTests(Harness):
+    """The alert must not call the seed "the original entry".
+
+    22 of the 102 entries in the 12-11 archive have seed != entry bar, some by
+    30 minutes (M&M 09:30 -> 09:55). The anchor is the ENTRY, and the text has
+    to say so or a reader is told to look for a dip after the wrong candle.
+    """
+
+    def test_a_seed_that_differs_from_the_entry_is_named_separately(self):
+        import m16_runner as R
+        st = self.state(seed="09:30", entry_bar=f"{SEED}T09:55:00+05:30")
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        text = R.alert_text(pb)
+        self.assertIn("after the 09:55 original entry (seed 09:30)", text)
+        self.assertEqual(pb["pullback_reclaim"]["anchor_bar"], f"{SEED}T09:55:00+05:30")
+        self.assertEqual(pb["pullback_reclaim"]["seed_bar"], f"{SEED}T09:30:00+05:30")
+
+    def test_when_seed_and_entry_agree_the_parenthetical_is_dropped(self):
+        import m16_runner as R
+        st = self.state(seed="09:25", entry_bar=f"{SEED}T09:25:00+05:30")
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        text = R.alert_text(pb)
+        self.assertIn("after the 09:25 original entry", text)
+        self.assertNotIn("(seed", text)
+
+
 class BosParityTests(Harness):
     """Every other rule must be the BOS rule -- the same cutoffs, the same
     freshness policy, the same "post-cutoff is an observation, not an entry"."""
