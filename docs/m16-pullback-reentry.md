@@ -71,6 +71,31 @@ Consequences:
 Replayed on 12-11 with the seed anchor this yields **80** re-entries across 80
 symbols, with no symbol twice and every row satisfying `seed <= dip <= reclaim`.
 
+### The dip is a CLOSE beyond the EMA (ruled 2026-12-14)
+
+Checked against the user's own 5-minute exports of the 2026-12-14 session, both
+readings replayed through the shipped function:
+
+| | MFSL (seed 09:45) | ANGELONE (seed 09:30) | SWIGGY (seed 09:30, SELL) |
+|---|---|---|---|
+| user's chart | dip 10:40 → **10:45** | dip 10:25/30 → **10:30-10:35** | dip 10:15 → **10:20** |
+| **close-breach (shipped)** | **10:45** ✅ | 11:35 ❌ | **10:20** ✅ |
+| wick touch (tried, reverted) | 10:05 ⚠️ | 10:35 ✅ | 10:25 ⚠️ |
+
+**A dip is a candle CLOSING below EMA9 or EMA15 (BUY) / above them (SELL).** The
+user ruled for this and rejected the wick-touch variant. It reproduces MFSL and
+SWIGGY exactly.
+
+ANGELONE is the known, accepted exception: its 10:25 candle closed 402.75
+against an EMA9 of 402.71 — four paise *above* — and its 10:30 candle closed up
+at 404.85, so no close-breach exists before 11:30 and the alert is 11:35, not the
+10:30-10:35 marked on the chart. Every close from 09:30 to 11:25 on that symbol
+is above both EMAs, so this is the rule working, not a detector fault: the
+chart mark there is a wick.
+
+Do not re-introduce wick-touch. It was implemented, measured (12-11: 80 → 74
+re-entries) and reverted by the user in the same session.
+
 ## 1b. Every other rule IS the BOS rule
 
 Clarified after the first version shipped too loosely. Four rules were not
