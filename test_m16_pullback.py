@@ -30,18 +30,8 @@ IST = "Asia/Kolkata"
 SEED = "2026-12-11"
 
 
-def bar(hhmm, close, ema9, ema15, day=SEED, high=None, low=None):
-    """One closed candle.
-
-    `high`/`low` default to the close -- a bar with no wick -- so a test that
-    only cares about closes keeps the old meaning. Since the dip is a wick
-    touch, a test about a *close* pulling back must say `low=close` (i.e. leave
-    these alone) and a test about a wick must pass `low`/`high` explicitly.
-    """
-    return dict(dt=f"{day}T{hhmm}:00+05:30", open=close,
-                high=close if high is None else high,
-                low=close if low is None else low,
-                close=close, ema9=ema9, ema15=ema15)
+def bar(hhmm, close, ema9, ema15, day=SEED):
+    return dict(dt=f"{day}T{hhmm}:00+05:30", close=close, ema9=ema9, ema15=ema15)
 
 
 def at(hhmm, day=SEED):
@@ -148,75 +138,6 @@ class BuyReclaimTests(Harness):
             bar("10:10", 101.0, 100.2, 100.6),
         ])
         self.assertEqual(st["events"][-1]["pullback_reclaim"]["dip"]["below"], "EMA9+EMA15")
-
-
-class WickTouchTests(Harness):
-    """The dip is a WICK TOUCH, not a close beyond the EMA.
-
-    Ruled by the user on 2026-12-14 after both readings were replayed against
-    their own charts. ANGELONE is the case that decides it; SWIGGY shows the
-    other half (a wick that pierces and a close that does not).
-    """
-
-    def test_angelone_1025_a_close_above_ema9_but_a_wick_through_it(self):
-        """ANGELONE 2026-12-14: 10:25 close 402.75, EMA9 402.71, low 402.70.
-
-        The close is four paise ABOVE EMA9, so a close-based test sees nothing
-        and waits until 11:30. The wick is one paise through: that is the dip.
-        """
-        st = self.state(seed="09:30")
-        self.feed(st, [
-            bar("10:25", 402.75, 402.71, 400.36, low=402.70),   # wick 1p through
-            bar("10:30", 404.85, 403.14, 400.93, low=402.70),   # wick still through
-            bar("10:35", 404.35, 403.38, 401.35, low=404.20),   # clear of EMA9
-        ])
-        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
-        self.assertEqual([e["bar"][11:16] for e in pb], ["10:35"])
-        # Both touching candles count as the pullback; the latest is recorded.
-        self.assertEqual(pb[0]["pullback_reclaim"]["dip"]["bar"][11:16], "10:30")
-
-    def test_a_close_breach_with_no_wick_is_still_a_dip(self):
-        """The common case must not regress: a deep close-through also pierces."""
-        st = self.feed(self.state(), [
-            bar("10:05", 99.0, 100.0, 100.5, low=98.8),
-            bar("10:10", 101.0, 100.2, 100.6),
-        ])
-        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
-        self.assertEqual(len(pb), 1)
-
-    def test_swiggy_1015_a_close_above_ema9_alone_is_the_sell_dip(self):
-        """SWIGGY 2026-12-14 SELL: 10:15 close 208.20 above EMA9 207.72."""
-        st = self.state(seed="09:30", side="SELL")
-        self.feed(st, [
-            bar("10:15", 208.20, 207.72, 209.20, high=208.81),
-            bar("10:20", 207.16, 207.60, 208.95, high=208.80),
-            bar("10:25", 206.81, 207.45, 208.68, high=207.31),
-        ])
-        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
-        self.assertEqual([e["bar"][11:16] for e in pb], ["10:25"])
-
-    def test_the_reclaim_is_still_a_CLOSE_not_a_wick(self):
-        """Asymmetry on purpose: a touch marks the dip, only a close reclaims.
-
-        The candle after the dip pokes back above EMA9 intraday but closes
-        below it, so it is not a reclaim and nothing may fire.
-        """
-        st = self.feed(self.state(), [
-            bar("10:05", 99.0, 100.0, 100.5, low=98.8),
-            bar("10:10", 99.8, 99.9, 100.4, high=100.6),   # high above EMA9, close below
-        ])
-        self.assertEqual([e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
-
-    def test_the_alert_names_the_wick_and_how_far_through_it_went(self):
-        import m16_runner as R
-        st = self.feed(self.state(seed="09:30"), [
-            bar("10:25", 402.75, 402.71, 400.36, low=402.20),
-            bar("10:30", 404.85, 403.14, 400.93, low=404.00),
-        ])
-        text = R.alert_text(st["events"][-1])
-        self.assertIn("wick touched 402.20 below EMA9", text)
-        self.assertIn("% through", text)
-        self.assertIn("close 402.75", text)
 
 
 class MirrorAndLimitTests(Harness):
@@ -456,8 +377,7 @@ class AlertTextTests(Harness):
         text = R.alert_text(st["events"][-1])
         self.assertIn("PULLBACK RE-ENTRY", text)
         self.assertIn("EMA9 RECLAIMED", text)
-        self.assertIn("Dip 10:05 wick touched 99.00 below EMA9+EMA15", text)
-        self.assertIn("close 99.00", text)
+        self.assertIn("Dip 10:05 closed 99.00 below EMA9+EMA15", text)
         self.assertIn("reclaimed by the next close 101.00 back above EMA9", text)
         self.assertIn("Pullback after the 09:25 original entry", text)
         self.assertIn("Reclaim candle 10:10", text)

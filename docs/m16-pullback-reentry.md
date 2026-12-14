@@ -19,13 +19,11 @@ nothing about it.
 after an original entry on that symbol      (original entry = the indicator
                                              SEED, the entry BOS tracks from)
 
-  BUY   dip   = the candle's LOW pierces EMA9 or EMA15   (a wick touch)
-        entry = the IMMEDIATELY NEXT candle CLOSING above EMA9
+  BUY   dip   = a close BELOW EMA9 or EMA15
+        entry = the IMMEDIATELY NEXT candle closing ABOVE EMA9
 
-  SELL  dip   = the candle's HIGH pierces EMA9 or EMA15  (a wick touch)
-        entry = the IMMEDIATELY NEXT candle CLOSING below EMA9
-
-  the dip is a TOUCH, the reclaim is a CLOSE -- deliberately asymmetric
+  SELL  dip   = a close ABOVE EMA9 or EMA15
+        entry = the IMMEDIATELY NEXT candle closing BELOW EMA9
 
 one re-entry per symbol per day · nothing before the original entry
 ```
@@ -73,32 +71,30 @@ Consequences:
 Replayed on 12-11 with the seed anchor this yields **80** re-entries across 80
 symbols, with no symbol twice and every row satisfying `seed <= dip <= reclaim`.
 
-### The dip is a wick touch, not a close (2026-12-14)
+### The dip is a CLOSE beyond the EMA (ruled 2026-12-14)
 
-Ruled against the user's own 5-minute exports of the 2026-12-14 session. Both
-readings were replayed through the shipped function:
+Checked against the user's own 5-minute exports of the 2026-12-14 session, both
+readings replayed through the shipped function:
 
 | | MFSL (seed 09:45) | ANGELONE (seed 09:30) | SWIGGY (seed 09:30, SELL) |
 |---|---|---|---|
 | user's chart | dip 10:40 → **10:45** | dip 10:25/30 → **10:30-10:35** | dip 10:15 → **10:20** |
-| close-based | 10:45 ✅ | 11:35 ❌ | 10:20 ✅ |
-| wick-based | 10:05 ⚠️ | 10:35 ✅ | 10:25 ⚠️ |
+| **close-breach (shipped)** | **10:45** ✅ | 11:35 ❌ | **10:20** ✅ |
+| wick touch (tried, reverted) | 10:05 ⚠️ | 10:35 ✅ | 10:25 ⚠️ |
 
-**ANGELONE is the case that decides it.** Its 10:25 candle closed 402.75 against
-an EMA9 of 402.71 — four paise *above* — while its low of 402.70 was one paise
-below. A close-based rule cannot see that pullback at all and waits an hour for
-a much deeper one at 11:30. The chart marks the touch, so the touch is the dip.
+**A dip is a candle CLOSING below EMA9 or EMA15 (BUY) / above them (SELL).** The
+user ruled for this and rejected the wick-touch variant. It reproduces MFSL and
+SWIGGY exactly.
 
-The price of that choice is visible and accepted: on MFSL the 10:00 candle
-(close 1396.00, EMA9 1392.54, **low 1392.50** — half a paise through) now
-qualifies, so the re-entry is 10:05 rather than 10:45, and on SWIGGY the 10:20
-candle (close 207.16, EMA9 207.60, high 208.80) extends the dip by one bar so the
-alert is 10:25 rather than 10:20. A touch is a touch; that is what was asked for.
+ANGELONE is the known, accepted exception: its 10:25 candle closed 402.75
+against an EMA9 of 402.71 — four paise *above* — and its 10:30 candle closed up
+at 404.85, so no close-breach exists before 11:30 and the alert is 11:35, not the
+10:30-10:35 marked on the chart. Every close from 09:30 to 11:25 on that symbol
+is above both EMAs, so this is the rule working, not a detector fault: the
+chart mark there is a wick.
 
-Consequence on the 12-11 archive: **80 → 74** re-entries. The six that disappear
-are symbols whose whole pullback lived inside the wick and never closed through,
-which a close-based rule had never seen either — they were found *by* the wick
-rule and then dropped when the reclaim test failed on the next close.
+Do not re-introduce wick-touch. It was implemented, measured (12-11: 80 → 74
+re-entries) and reverted by the user in the same session.
 
 ## 1b. Every other rule IS the BOS rule
 
