@@ -370,9 +370,18 @@ def duplicate_twin(st, event):
     """
     if not suppress_duplicates() or event['kind'] not in ALL_ENTRY_KINDS:
         return None
+    # A re-entry and an original entry on the same candle are NOT twins. They
+    # are different trades at different prices, and the re-entry is evaluated
+    # FIRST in apply() -- so treating them as twins silently swallowed the BOS
+    # entry. Found 2026-12-14 by driving a live-mode pullback and a BOS entry
+    # through emit() on one candle and watching the BOS alert disappear.
+    if event['kind'] == PULLBACK_RECLAIM_KIND:
+        twin_kinds = {PULLBACK_RECLAIM_KIND}
+    else:
+        twin_kinds = ENTRY_KINDS
     for e in st['events']:
         if (e is not event and e['symbol'] == event['symbol'] and e['side'] == event['side']
-                and e['bar'] == event['bar'] and e['kind'] in ALL_ENTRY_KINDS
+                and e['bar'] == event['bar'] and e['kind'] in twin_kinds
                 and queued_or_delivered(st['outbox'].get(e['id']))):
             return e
     return None
