@@ -25,8 +25,9 @@ after an original entry on that symbol      (original entry = the indicator
   SELL  dip   = a close ABOVE EMA9 or EMA15
         entry = the IMMEDIATELY NEXT candle closing BELOW EMA9
 
-the dip must be ONE candle — a second close beyond the EMA before the
-reclaim voids the pullback, no alert (ruled 2026-12-14)
+the dip must be ONE candle — a second close beyond the EMA after the
+seed voids the pullback AND disqualifies the symbol for the day:
+no alert at all, not even a later clean single dip (ruled 2026-12-14)
 
 one re-entry per symbol per day · nothing before the original entry
 ```
@@ -105,16 +106,19 @@ The original implementation let a pullback span several candles: each close
 beyond the EMA stepped the dip marker forward, and the reclaim after the *last*
 one alerted ("a long shallow pullback still produces exactly one honest
 re-entry"). The user rejected that reading — **only `single dip candle →
-immediately-next reclaim` may fire.**
+immediately-next reclaim` may fire.** Tightened the same day: the void now
+kills the *symbol*, not just the pullback.
 
-- a **second** candle closing beyond the EMA before the reclaim **voids** the
-  pullback: no alert ever comes from that sequence (`pb_spoiled`);
-- the void resolves on the next close back (state cleared, silently) or on a
-  feed gap (the dip is dropped, as before);
+- a **second** candle closing beyond the EMA after the seed **voids the
+  pullback AND disqualifies the symbol for the rest of the day** (`pb_done`):
+  no alert ever — not from that sequence, and not from any later, clean
+  single-dip → next-candle reclaim either;
+- a redelivery of the same dip candle is not a second dip;
 - a feed gap does **not** launder the second dip — two observed dip closes with
-  a gap between them are still two dips;
-- the void kills the *pullback*, not the *symbol*: a later, fresh single-dip →
-  next-candle reclaim can still earn the one re-entry per symbol per day.
+  a gap between them are still two dips (a gap only ever kills a pullback that
+  never had a second dip, leaving the symbol eligible as before);
+- dips before the seed never count (unchanged): only a multi-candle dip *after*
+  the original entry disqualifies the symbol.
 
 ## 1b. Every other rule IS the BOS rule
 
@@ -235,8 +239,9 @@ The literal every-recross reading would have been ~8 alerts per symbol. Your
 `pb_done`.
 
 **Note (2026-12-14, single-dip ruling):** the figures above predate the void
-rule. Multi-candle dip sequences no longer alert at all, so a re-replay of the
-same tape yields fewer re-entries than these numbers.
+rule. Multi-candle dip sequences no longer alert at all, and any symbol with a
+multi-candle dip anywhere after its seed loses its re-entry for the whole day,
+so a re-replay of the same tape yields fewer re-entries than these numbers.
 
 ## 6. Guards
 
@@ -245,9 +250,10 @@ same tape yields fewer re-entries than these numbers.
 Dip before the original entry | ignored | `test_a_dip_before_the_original_entry_is_ignored` |
 No dip, just a rally | no alert | `test_no_dip_means_no_reentry` |
 Dip, then a 15-min gap | **not** a reclaim | `test_a_feed_gap_is_not_a_reclaim` |
-Several closes below, then a reclaim | **no alert** — a multi-candle dip voids the pullback (ruled 2026-12-14) | `test_a_multi_candle_dip_voids_the_pullback` |
-Voided multi-dip, then a later clean single dip | still alerts — the void kills the pullback, not the symbol | `test_a_voided_pullback_does_not_block_a_later_clean_single_dip` |
-Second dip after a feed gap | still voids — a gap does not launder a second dip | `test_a_feed_gap_does_not_launder_a_second_dip` |
+Several closes below, then a reclaim | **no alert** — a multi-candle dip voids the pullback AND disqualifies the symbol for the day (ruled 2026-12-14) | `test_a_multi_candle_dip_voids_the_pullback` |
+Voided multi-dip, then a later clean single dip | **no alert** — the symbol is disqualified for the whole day | `test_a_multi_candle_dip_disqualifies_the_symbol_for_the_day` |
+Second dip after a feed gap | still disqualifies — a gap does not launder a second dip | `test_a_feed_gap_does_not_launder_a_second_dip` |
+Same dip candle delivered twice | still ONE dip — a redelivery is not a second dip | `test_a_redelivered_dip_candle_is_not_a_second_dip` |
 Reclaims after the first alert | never fires again | `test_only_the_first_reclaim_fires_then_the_symbol_is_done` |
 Missing EMA data | no alert, no exception | `test_missing_ema_data_does_not_raise_or_emit` |
 Bar from another session | ignored | `test_a_bar_from_another_session_is_ignored` |
