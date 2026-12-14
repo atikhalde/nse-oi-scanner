@@ -750,9 +750,13 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
 
     The rule, as asked for and as drawn on the 2026-12-14 charts:
 
-        after an original entry, a candle CLOSES below EMA9 or EMA15
-        the NEXT candle closes back ABOVE EMA9   ->   BUY re-entry alert
-        mirrored for SELL (close above either, then a close back below EMA9)
+        after an original entry, a candle's LOW pierces EMA9 or EMA15
+        the NEXT candle CLOSES back ABOVE EMA9   ->   BUY re-entry alert
+        mirrored for SELL (HIGH pierces either, then a close back below EMA9)
+
+    The DIP is a wick touch; the RECLAIM is still a close. Those two halves are
+    deliberately asymmetric -- a touch is enough to call the pullback, but only
+    a close proves it was rejected.
 
     It is deliberately NOT a BOS test: no swing level, no fib band, no second
     pullback. Only the first dip+reclaim per symbol per day alerts; after it
@@ -777,6 +781,7 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         return
     try:
         c = float(bar["close"])
+        hi, lo = float(bar["high"]), float(bar["low"])
         e9, e15 = float(bar["ema9"]), float(bar["ema15"])
     except (KeyError, TypeError, ValueError):
         return
@@ -815,17 +820,25 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         if t <= seed_t:
             continue          # the dip has to be AFTER the original signal
         sign = 1 if s["side"] == "BUY" else -1
+        # The DIP is a WICK TOUCH, not a close beyond the EMA. Ruled by the user
+        # after testing both readings against their own 2026-12-14 charts:
+        #   close-based -> MFSL 10:45, SWIGGY 10:20, ANGELONE 11:35
+        #   wick-based  -> MFSL 10:05, SWIGGY 10:25, ANGELONE 10:35
+        # ANGELONE is the discriminator. Its 10:25 candle closed 402.75 against
+        # an EMA9 of 402.71 -- four paise ABOVE it -- while its LOW of 402.70
+        # was one paise below. A close-based test cannot see that pullback at
+        # all and waits an hour; the touch is what the chart marks.
         broke = []
-        if (c < e9 if sign > 0 else c > e9):
+        if (lo < e9 if sign > 0 else hi > e9):
             broke.append("EMA9")
-        if (c < e15 if sign > 0 else c > e15):
+        if (lo < e15 if sign > 0 else hi > e15):
             broke.append("EMA15")
         if broke:
             # A close beyond either EMA is the dip. Keep stepping on it: while
             # price keeps closing below, the latest dip is the one that counts,
             # so a shallow multi-candle pullback still gets one honest reclaim.
             s["pb_dip"] = dict(bar=t.isoformat(), close=c, ema9=e9, ema15=e15,
-                               below="+".join(broke))
+                               low=lo, high=hi, below="+".join(broke))
             continue
         dip = s.get("pb_dip")
         if not dip:

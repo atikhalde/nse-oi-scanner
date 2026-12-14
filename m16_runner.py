@@ -841,9 +841,26 @@ def alert_text(e, markup=False):
         # No BOS to measure against on a re-entry: report the reclaim itself.
         dip = pullback.get("dip") or {}
         side_word = "below" if e["side"] == "BUY" else "above"
-        entry_line = (f"Dip {str(dip.get('bar', ''))[11:16]} closed "
-                      f"{float(dip.get('close') or 0):.2f} {side_word} "
-                      f"{dip.get('below') or 'EMA9/EMA15'} · reclaimed by the next close "
+        # The dip is a WICK touch, so say which end of the candle did it and by
+        # how much. Only quoting the dip's close made the alert read as a close
+        # breach, which is exactly how the ANGELONE 10:25 case got missed: that
+        # close was four paise ABOVE EMA9 and only its low went through.
+        edge = dip.get("low") if e["side"] == "BUY" else dip.get("high")
+        broken = dip.get("below") or "EMA9/EMA15"
+        touch = f"{float(edge):.2f}" if edge is not None else "the EMA"
+        through = ""
+        if edge is not None:
+            ref = dip.get("ema9") if broken == "EMA9" else dip.get("ema15")
+            try:
+                if ref:
+                    gap = (float(ref) - float(edge)) if e["side"] == "BUY" else (float(edge) - float(ref))
+                    if gap > 0:
+                        through = f", {gap / float(ref) * 100:.2f}% through"
+            except (TypeError, ValueError):
+                through = ""
+        entry_line = (f"Dip {str(dip.get('bar', ''))[11:16]} wick touched {touch} "
+                      f"{side_word} {broken}{through} · close "
+                      f"{float(dip.get('close') or 0):.2f} · reclaimed by the next close "
                       f"{float(e['price']):.2f} back {'above' if e['side'] == 'BUY' else 'below'} EMA9")
     elif ext is not None and ext > 0.2:
         entry_line += " · EXTENDED — a retest of BOS is the better entry"
