@@ -282,11 +282,34 @@ def emit(st, setup, kind, bar_time, price, now, live):
     if kind == PULLBACK_RECLAIM_KIND:
         # Carry the dip that set this up, so the alert can state it and the
         # audit can re-derive the trigger without replaying the whole tape.
-        event["pullback_reclaim"] = dict(dip=setup.get("pb_dip"),
-                                         ema9=setup.get("pb_reclaim_ema9"),
-                                         ema15=setup.get("pb_reclaim_ema15"),
-                                         anchor_bar=setup.get("pb_anchor_bar"),
-                                         seed_bar=setup.get("signal_bar"))
+        #
+        # Also carry what the ORIGINAL entry looked like, because the re-entry
+        # alert is asked to stand on its own with the same detail a BOS alert
+        # has: the level it broke, its fib band, its entry price, and when it
+        # was sent. For a direct-BOS entry those live on the setup straight
+        # away; for a tracked one they are read back from the delivered event
+        # (the same "original" the trader was actually given). This is context
+        # for the message only: nothing here is used to decide the re-entry.
+        original = latest_entry_event(st, setup["symbol"], setup["side"],
+                                      before=bar_time)
+        event["pullback_reclaim"] = dict(
+            dip=setup.get("pb_dip"),
+            ema9=setup.get("pb_reclaim_ema9"),
+            ema15=setup.get("pb_reclaim_ema15"),
+            anchor_bar=setup.get("pb_anchor_bar"),
+            seed_bar=setup["signal_bar"],
+            original=dict(
+                kind=(original or {}).get("kind") or setup.get("direct_kind"),
+                bar=(original or {}).get("bar") or setup["signal_bar"],
+                price=(original or {}).get("price"),
+                observed=(original or {}).get("observed"),
+                bos=(setup.get("bos") if setup.get("bos") is not None
+                     else (original or {}).get("bos")),
+                pullback=setup.get("pullback") or (original or {}).get("pullback"),
+                seed=setup["signal_bar"],
+                signal=setup["signal"],
+                seed_price=setup.get("signal_price"),
+            ))
     st["events"].append(event)
     # A close can arrive before the sector worker publishes that same close.
     # Retain only timely close candidates for the existing 30s delivery budget;
@@ -302,6 +325,33 @@ def emit(st, setup, kind, bar_time, price, now, live):
         return
     if live or wait_sector:
         st["outbox"][key] = dict(event=event, status="pending", awaiting_sector=wait_sector)
+
+
+def latest_entry_event(st, symbol, side, before=None):
+    """The most recent delivered ORIGINAL entry event for a symbol and side.
+
+    Used only to describe the original entry on a re-entry alert -- the
+    re-entry itself is anchored on the seed and never consults this. Returns
+    the latest event whose kind is a real entry (never a re-entry) at or
+    before `before`, or None when the seed was never delivered. A seed that
+    was never delivered is not an error: the re-entry still stands on the
+    signal, the alert simply has no delivery time to quote.
+    """
+    if before is None:
+        cutoff = None
+    else:
+        cutoff = stamp(before)
+    best = None
+    for e in st.get("events") or []:
+        if e.get("symbol") != symbol or e.get("side") != side:
+            continue
+        if e.get("kind") not in ENTRY_KINDS:
+            continue
+        if cutoff is not None and stamp(e["bar"]) > cutoff:
+            continue
+        if best is None or stamp(e["bar"]) >= stamp(best["bar"]):
+            best = e
+    return best
 
 
 def delivered(item):

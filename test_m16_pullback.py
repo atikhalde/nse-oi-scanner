@@ -140,6 +140,82 @@ class BuyReclaimTests(Harness):
         self.assertEqual(st["events"][-1]["pullback_reclaim"]["dip"]["below"], "EMA9+EMA15")
 
 
+class FullDetailAlertTests(Harness):
+    """A re-entry alert must carry the detail a BOS alert carries.
+
+    The Context block (sector / movers / edge / conviction / combo) and the
+    Risk notes already ride on the same event; what was missing was the
+    original entry's own numbers and a like-for-like comparison against it.
+    """
+
+    def _fire(self, **kw):
+        st = self.state(**kw)
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        return st, [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+
+    def test_the_original_entry_is_quoted_with_its_numbers(self):
+        import m16_runner as R
+        st = self.state()
+        st["setups"]["k"].update(bos=98.5, pullback="FIB_0.150_0.382")
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        e = [x for x in st["events"] if x["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        text = R.alert_text(e)
+        self.assertIn("Original entry", text)
+        self.assertIn("09:25 direct BOS", text)
+        self.assertIn("BOS 98.50", text)
+        self.assertIn("pullback FIB_0.150_0.382", text)
+        self.assertIn("This entry", text)
+
+    def test_a_seed_that_was_never_delivered_never_invents_a_send_time(self):
+        import m16_runner as R
+        st = M.fresh_state(SEED)
+        st["mode"] = "offline_replay"
+        st["setups"]["k"] = setup()          # no event recorded at all
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        e = [x for x in st["events"] if x["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        text = R.alert_text(e)
+        self.assertIn("Not delivered", text)
+        self.assertNotIn("Sent ", text)      # nothing to quote, so nothing quoted
+
+    def test_this_entry_says_whether_it_is_better_or_worse_than_the_original(self):
+        import m16_runner as R
+        st = self.state()
+        st["events"][0]["price"] = 100.0     # original entered at 100
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        e = [x for x in st["events"] if x["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        text = R.alert_text(e)
+        # BUY at 101 against an original at 100 is the worse price.
+        self.assertIn("Worse than the original entry by 1.00%", text)
+        self.assertIn("(100.00 → 101.00)", text)
+
+    def test_a_cheaper_reentry_is_reported_as_better(self):
+        import m16_runner as R
+        st = self.state()
+        st["events"][0]["price"] = 102.0
+        self.feed(st, [bar("10:05", 99.0, 100.0, 100.5),
+                       bar("10:10", 101.0, 100.2, 100.6)])
+        e = [x for x in st["events"] if x["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        self.assertIn("Better than the original entry by 0.98%", R.alert_text(e))
+
+    def test_the_bos_alert_text_is_untouched(self):
+        """Adding a section to the re-entry must not alter any BOS alert."""
+        import m16_runner as R
+        ev = dict(id="x", symbol="TESTSYM", side="BUY", kind="DIRECT_BOS_CONFIRMED",
+                  bar=f"{SEED}T10:00:00+05:30", observed=f"{SEED}T10:05:30+05:30",
+                  price=101.0, bos=100.5, pullback="FIB_0.150_0.382", seed=f"{SEED}T09:45:00+05:30",
+                  signal="BUY-EX11", rally={}, live=True, direct_kind="DIRECT_BOS_CONFIRMED",
+                  movers=None, movers_gate=dict(mode="off", action="off", reason="movers disabled"),
+                  sector_gate={}, sector_mode="advisory")
+        text = R.alert_text(ev)
+        self.assertNotIn("Original entry", text)
+        self.assertNotIn("This entry", text)
+        self.assertIn("BOS 100.50", text)
+
+
 class MirrorAndLimitTests(Harness):
     def test_sell_mirror_requires_a_close_back_below_ema9(self):
         st = self.feed(self.state("SELL"), [
