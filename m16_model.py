@@ -25,25 +25,6 @@ def before(t, cutoff):
     return stamp(t).strftime("%H:%M:%S") < cutoff
 
 
-def latest_entry_bar(st, symbol, side):
-    """The candle of the most recent original entry for this symbol and side.
-
-    RUNNING_BREAK, CLOSE_CONFIRMED, CLOSE_ONLY and DIRECT_BOS_CONFIRMED all
-    count -- they are all delivered as an entry. A pullback re-entry is not an
-    anchor for another re-entry. Returns None when nothing has been entered
-    yet, which is what makes "no re-entry before the original entry" true.
-    """
-    latest = None
-    for e in st.get("events") or []:
-        if (e.get("symbol") != symbol or e.get("side") != side
-                or e.get("kind") not in ENTRY_KINDS):
-            continue
-        bar = stamp(e["bar"])
-        if latest is None or bar > latest:
-            latest = bar
-    return latest
-
-
 def live_ok(setup, fresh):
     """The BOS delivery policy: timely, and the session is allowed to alert.
 
@@ -801,6 +782,13 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         return
     if not (pd.notna(e9) and pd.notna(e15)):
         return
+    # ONE re-entry per SYMBOL per day, as specified. The flag lives on the
+    # setup, so a symbol carrying two seats (two seeds -- GMRAIRPORT and SRF
+    # both do on 12-11) would otherwise fire twice: the second seat has its own
+    # empty `pb_done`. Ask the symbol, not just this seat.
+    for other in st["setups"].values():
+        if other["symbol"] == symbol and (other.get("pb_done") or other.get("pb_emitted")):
+            return
     for s in st["setups"].values():
         if s["symbol"] != symbol or s.get("pb_done") or s.get("pb_emitted"):
             continue
@@ -812,16 +800,20 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         # happened late in the morning.
         if s.get("pb_late"):
             continue
-        # "After the original entry" means after the ENTRY, not after the seed.
-        # They are not the same minute and can be hours apart: MTARTECH was
-        # seeded 09:35 and its entry alert went out at 11:45, so anchoring on
-        # the seed fired a re-entry at 10:00 -- 1h45m before the trader had
-        # been told to enter at all. The anchor is the latest original ENTRY
-        # event for this symbol and side, and if no entry has been recorded
-        # yet there is nothing to re-enter.
-        entry_t = latest_entry_bar(st, s["symbol"], s["side"])
-        if entry_t is None or t <= entry_t:
-            continue
+        # "The original entry" IS the indicator signal -- the same seed the
+        # BOS engine tracks from. It is not the later BOS confirmation: the
+        # engine can hold a setup for an hour or more before that lands
+        # (MTARTECH was seeded SELL-EX1 at 09:35 and its BOS close-confirmed
+        # only at 11:40). The pullback the user wants is the one after the
+        # SIGNAL, because that is the candle the chart labels and the one the
+        # trade idea starts from, while the setup sits there being tracked.
+        #
+        # This is deliberately NOT derived from st["events"]: a seed exists in
+        # st["setups"] and gets tracked whether or not anything was ever
+        # delivered for it.
+        seed_t = stamp(s["signal_bar"])
+        if t <= seed_t:
+            continue          # the dip has to be AFTER the original signal
         sign = 1 if s["side"] == "BUY" else -1
         broke = []
         if (c < e9 if sign > 0 else c > e9):
@@ -865,10 +857,9 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         s["pb_emitted"] = t.isoformat()
         s["pb_done"] = True
         s["pb_reclaim_ema9"], s["pb_reclaim_ema15"] = e9, e15
-        # The anchor is the entry EVENT's bar, not the seed. They differ on 22
-        # of 102 entries in the 12-11 archive (M&M 09:30 -> 09:55), so the alert
-        # must state which one it actually used.
-        s["pb_anchor_bar"] = entry_t.isoformat()
+        # The anchor is the seed (the indicator signal), which is what the
+        # rule is defined on. Recorded so the alert states what it used.
+        s["pb_anchor_bar"] = seed_t.isoformat()
         emit(st, s, PULLBACK_RECLAIM_KIND, t, c, now, fresh)
 
 
