@@ -367,6 +367,57 @@ class AnchorTests(Harness):
         self.assertEqual(pb[0]["bar"][11:16], "10:10")
 
 
+class BosCoexistenceTests(Harness):
+    """The re-entry must never cost the BOS entry its delivery.
+
+    Both alerts are wanted; they are different trades at different prices.
+    """
+
+    def _both_on_one_candle(self):
+        import pandas as pd
+        st = M.fresh_state(SEED)
+        st["mode"] = "live"             # deliverable, not a replay
+        st["setups"]["k"] = dict(setup(), bos=100.0, pullback="FIB_0.150_0.382",
+                                 phase="confirmed",
+                                 pb_dip=dict(bar=f"{SEED}T10:00:00+05:30", close=99.0,
+                                             ema9=100.0, ema15=100.5, below="EMA9"))
+        b = bar("10:05", 101.2, 100.5, 100.6)
+        now = M.stamp(b["dt"]) + pd.Timedelta(minutes=5, seconds=30)
+        # apply() evaluates the re-entry BEFORE the BOS engine on each candle.
+        M.pullback_reclaim(st, "TESTSYM", b, now, True)
+        M.emit(st, st["setups"]["k"], "DIRECT_BOS_CONFIRMED",
+               M.stamp(b["dt"]), 101.2, now, True)
+        return st
+
+    def test_a_reentry_and_a_bos_entry_on_one_candle_both_deliver(self):
+        """Regression: the pullback run first used to swallow the BOS alert.
+
+        `duplicate_twin` was widened to ALL_ENTRY_KINDS when the re-entry was
+        added, so the BOS entry saw the earlier re-entry as its own twin and
+        was suppressed. The two are different trades, not duplicates.
+        """
+        st = self._both_on_one_candle()
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        bos = [e for e in st["events"] if e["kind"] == "DIRECT_BOS_CONFIRMED"][0]
+        self.assertTrue(pb["live"], "the re-entry itself must deliver")
+        self.assertTrue(bos["live"], "the BOS entry must NOT be swallowed")
+        self.assertIsNone(bos.get("duplicate_of"))
+
+    def test_running_then_close_on_one_candle_is_still_suppressed(self):
+        """The original twin rule still holds for two BOS events."""
+        import pandas as pd
+        st = M.fresh_state(SEED)
+        st["mode"] = "live"
+        st["setups"]["k"] = setup()
+        b = bar("10:05", 101.2, 100.5, 100.6)
+        now = M.stamp(b["dt"]) + pd.Timedelta(minutes=5, seconds=30)
+        M.emit(st, st["setups"]["k"], "RUNNING_BREAK", M.stamp(b["dt"]), 101.0, now, True)
+        M.emit(st, st["setups"]["k"], "CLOSE_CONFIRMED", M.stamp(b["dt"]), 101.2, now, True)
+        close = [e for e in st["events"] if e["kind"] == "CLOSE_CONFIRMED"][0]
+        self.assertFalse(close["live"])
+        self.assertIsNotNone(close.get("duplicate_of"))
+
+
 class BosParityTests(Harness):
     """Every other rule must be the BOS rule -- the same cutoffs, the same
     freshness policy, the same "post-cutoff is an observation, not an entry"."""
