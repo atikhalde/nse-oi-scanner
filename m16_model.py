@@ -688,8 +688,8 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
     for s in st["setups"].values():
         if s["symbol"] != symbol or s["phase"] in TERMINAL or t <= stamp(s["signal_bar"]):
             continue
-        if not before(end, "12:30:00"):
-            s.update(phase="expired", invalid_reason="confirmation cutoff reached (12:30 IST)")
+        if not before(end, "11:35:00"):
+            s.update(phase="expired", invalid_reason="confirmation cutoff reached (11:35 IST)")
             continue
         previous = s.get("last_checked_bar", s["signal_bar"])
         if t <= stamp(previous):
@@ -789,7 +789,7 @@ def running_bar(st, symbol, bar, now):
     """Use the current observed close/last price, NOT the candle's historical wick."""
     t, now = stamp(bar["dt"]), stamp(now)
     end = t + pd.Timedelta(minutes=5)
-    if t.strftime("%Y-%m-%d") != st["date"] or not (t <= now < end) or not before(end, "12:30:00"):
+    if t.strftime("%Y-%m-%d") != st["date"] or not (t <= now < end) or not before(end, "11:35:00"):
         return
     for s in st["setups"].values():
         if s["symbol"] != symbol or s["phase"] != "armed" or t <= stamp(s["pullback_bar"]):
@@ -831,7 +831,7 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
 
     It is deliberately NOT a BOS test: no swing level, no fib band, no second
     pullback. Only the first dip+reclaim per symbol per day alerts; after it
-    fires that symbol is finished for the day (``done`` below). The 12:30
+    fires that symbol is finished for the day (``done`` below). The 11:35
     confirmation cutoff, the sector gate and the movers gate are the ones the
     BOS entries already use — they are inherited by calling ``emit``.
 
@@ -847,8 +847,8 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
     t = stamp(bar["dt"])
     end = t + pd.Timedelta(minutes=5)
     # The end-of-day cut is the BOS one, applied the BOS way: the candle has to
-    # CLOSE before 12:30, and a bar that has not closed yet is never evidence.
-    if t.strftime("%Y-%m-%d") != st["date"] or end > now or not before(end, "12:30:00"):
+    # CLOSE before 11:35, and a bar that has not closed yet is never evidence.
+    if t.strftime("%Y-%m-%d") != st["date"] or end > now or not before(end, "11:35:00"):
         return
     try:
         c = float(bar["close"])
@@ -868,7 +868,7 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         if s["symbol"] != symbol or s.get("pb_done") or s.get("pb_emitted"):
             continue
         # `expire()` runs at the end of every cycle and retires an unfinished
-        # setup at 12:30. That is the BOS tracking deadline, not this entry's:
+        # setup at 11:35. That is the BOS tracking deadline, not this entry's:
         # a re-entry is a fresh 5-minute event and may legitimately fire after
         # the original setup has stopped being tracked. Skipping it here was
         # the reason the shipped version could never alert on a dip that
@@ -948,12 +948,12 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
 
 
 def expire(st, now):
-    if not before(now, "12:30:00"):
+    if not before(now, "11:35:00"):
         for s in st["setups"].values():
             if s["phase"] not in TERMINAL:
-                s.update(phase="expired", invalid_reason="confirmation cutoff reached (12:30 IST)")
+                s.update(phase="expired", invalid_reason="confirmation cutoff reached (11:35 IST)")
                 # A dip already on record keeps its chance at the very next
                 # close, which is the same cutoff boundary the BOS entries use.
                 # Without this, expiring the setup also discarded the dip.
                 if s.get("pb_dip") and not s.get("pb_dropped_note"):
-                    s["pb_dropped_note"] = "setup expired at the 12:30 cutoff before the dip was reclaimed"
+                    s["pb_dropped_note"] = "setup expired at the 11:35 cutoff before the dip was reclaimed"

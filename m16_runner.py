@@ -1172,7 +1172,7 @@ def event_fresh(event, now, grace=0.):
     # of the BOS candle itself is bounded by late_entry_candidate, and the send
     # still has to happen inside the same 30s observation budget.
     if event.get("late"):
-        return event["kind"] != "RUNNING_BREAK" and model.before(now, "12:30:00")
+        return event["kind"] != "RUNNING_BREAK" and model.before(now, "11:35:00")
     end = start+pd.Timedelta(minutes=5)
     if event["kind"] == "RUNNING_BREAK":
         return start <= now < end  # NEVER send a provisional alert after close
@@ -1866,7 +1866,7 @@ def late_entry_candidate(st, event, now, discovery_price):
     delay = (model.stamp(now) - close_time).total_seconds()
     if delay <= MAX_LAG or delay > late_alert_window_seconds():
         return None
-    if not model.before(now, "12:30:00"):
+    if not model.before(now, "11:35:00"):
         return None
     sign = 1 if event["side"] == "BUY" else -1
     try:
