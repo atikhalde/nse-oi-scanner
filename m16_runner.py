@@ -493,7 +493,7 @@ def sample_alert_event(symbol="AXISBANK", price=1259.70):
 def sample_alert_text():
     """Exactly what a live alert looks like, prefixed so it can never read as a signal."""
     return ("🧪 M16 SAMPLE ALERT — format check only, not a trade.\n"
-            "Tap the stock name for its chart, then 'open in Dhan app'.\n\n"
+            "Tap the stock name for its chart, then 'Chart' to open the Dhan app.\n\n"
             + alert_text(sample_alert_event(), markup=True))
 
 
@@ -828,14 +828,21 @@ ORIGINAL_KIND_LABELS = {
 
 
 def alert_text(e, markup=False):
-    """One alert message. `markup=True` bolds the symbol and links it to its chart.
+    """One alert message. `markup=True` bolds the trigger line and links the symbol to its chart.
 
     Everything else is escaped, so symbols such as M&M or GVT&D cannot break
-    Telegram's HTML parser.
+    Telegram's HTML parser. One field per line, emoji-led, no section headers:
+
+        🟢/🔴 M16 BUY/SELL · SYMBOL @ price · Tier A/B
+        ✅/⚠️/⏳/🔁 TRIGGER — status
+        🎯 setup · entry        📊 sector · 📈 movers · ⚡ edge · 🏆 conviction/combo
+        🔁 original/this entry (re-entries only)
+        🛡️ risk notes · ℹ️ notes
+        🕐 candle/observed · 📱 Chart · disclaimer
     """
     # A reclaim that was not delivered is an audit record, not an entry. Say it
-    # in the header the same way CLOSE_FAILED does, so a reader (or a replay of
-    # the archive) can never mistake one for a trade.
+    # in the status line the same way CLOSE_FAILED does, so a reader (or a replay
+    # of the archive) can never mistake one for a trade.
     reclaim_late = bool(e.get("kind") == "PULLBACK_EMA_RECLAIM"
                         and e.get("pullback_reclaim") and not e.get("live"))
     labels = dict(DIRECT_BOS_CONFIRMED="ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED",
@@ -849,7 +856,7 @@ def alert_text(e, markup=False):
     coincident = e.get("coincident_original_signals", [])
     extra = "".join(f"Coincident final labels: {x['signal']}\n" for x in coincident[:1])
     ext = entry_extension_pct(e)
-    entry_line = f"Entry {ext:+.2f}% beyond BOS" if ext is not None else "Entry level unavailable"
+    entry_line = f"entry {ext:+.2f}% beyond BOS" if ext is not None else "entry level unavailable"
     pullback = e.get("pullback_reclaim")
     if pullback:
         # No BOS to measure against on a re-entry: report the reclaim itself.
@@ -865,7 +872,9 @@ def alert_text(e, markup=False):
         entry_line += " · early window (wider noise)"
     gate = e.get("sector_gate_at_send") or e.get("sector_gate") or {}
     sector_line, risk_line = sector_context_lines(gate)
-    movers_line = movers_context_line(e)
+    movers_line, movers_risk = movers_context_line(e)
+    if movers_risk:
+        risk_line = ((risk_line + "\n") if risk_line else "") + movers_risk
     # Edge-score context line (alerts-only): composite + sub-scores + OI
     # direction. Mirrors the sector-persistence line; never affects the gate.
     edge_line, edge_risk = m16_edge.alert_edge_line(e)
@@ -877,22 +886,37 @@ def alert_text(e, markup=False):
     # Best-combo-rank line: separate ranking (dir_day_chg + persist_bull + OI).
     # Shown alongside conviction so both can be compared. Alerts-only.
     best_combo_line = m16_conviction.best_combo_line(e)
+    perf_line = " · ".join(ln for ln in (conviction_line, best_combo_line) if ln)
     if e.get("ema_undercut"):
         risk_line = ((risk_line + "\n") if risk_line else "") + (
             f"Pullback undercut EMA9/10 by {float(e['ema_undercut']):.2f}% "
             f"(tolerance {model.ema_tolerance_pct():.2f}%) — watched, not invalidated.")
+    # Late discovery keeps the label that fired but states the delay: the entry
+    # price was the discovery price, not the candle's close. The signal stays an
+    # audit record (live=False), never a fill.
     late = e.get("late") or {}
     if late:
         extra += (f"Delayed discovery: breakout candle closed {late['delay_minutes']:.1f} min before "
                   f"detection; price {late['extension_pct']:.2f}% beyond BOS "
                   f"(breakout candle close {late['original_price']:.2f}). Entry level is the discovery "
                   "price, not the BOS close.\n")
-        header = (f"M16 · DELAYED — {labels.get(e['kind'], e['kind'])} "
-                  f"(found {late['delay_minutes']:.1f} min late)")
+        status_text = (f"DELAYED — {labels.get(e['kind'], e['kind'])} "
+                       f"(found {late['delay_minutes']:.1f} min late)")
+        status_emoji = "⚠️"
     else:
-        header = f"M16 · {labels.get(e['kind'], e['kind'])}"
+        status_text = labels.get(e["kind"], e["kind"])
+        if reclaim_late or e.get("kind") == "CLOSE_FAILED":
+            status_emoji = "⚠️"
+        elif e.get("kind") == "RUNNING_BREAK":
+            status_emoji = "⏳"
+        elif e.get("kind") == "PULLBACK_EMA_RECLAIM":
+            status_emoji = "🔁"
+        else:
+            status_emoji = "✅"
     seed_time = model.stamp(e["seed"]).strftime("%H:%M")
     direct = e.get("direct_kind")
+    # Tier rides in the header; the seed is spelled out ("seed HH:MM") because
+    # a bare 10:20 reads as an entry time.
     if pullback:
         # A re-entry has no BOS and no fib band: it is defined by the EMA pair
         # and the original entry it followed, so that is what the line says.
@@ -904,19 +928,17 @@ def alert_text(e, markup=False):
         bos_line = (f"Pullback after the {anchor_hhmm} original entry · "
                     f"EMA9 {float(pullback.get('ema9') or 0):.2f} / "
                     f"EMA15 {float(pullback.get('ema15') or 0):.2f} · "
-                    f"{e.get('signal') or 'no label'} · tier {signal_tier(e.get('signal'))}")
+                    f"{e.get('signal') or 'no label'}")
     elif direct == "SWING_BOS_WATCH":
         # The label's own candle closed short of the level and the close that
         # cleared it came later; say how much later, since that is the entry lag.
         lag_minutes = (model.stamp(e["bar"]) - model.stamp(e["seed"])).total_seconds() / 60
         bos_line = (f"BOS {e['bos']:.2f} · level cleared {lag_minutes:.0f} min after the "
-                    f"{seed_time} label · {e['signal']} · tier {signal_tier(e['signal'])}")
+                    f"{seed_time} label · {e['signal']}")
     elif direct == "SWING_BOS":
-        bos_line = (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} "
-                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}")
+        bos_line = (f"BOS {e['bos']:.2f} · first swing break, no pullback · {e['signal']} · seed {seed_time}")
     else:
-        bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} "
-                    f"(seed {seed_time}) · tier {signal_tier(e['signal'])}")
+        bos_line = (f"BOS {e['bos']:.2f} · pullback {e['pullback']} · {e['signal']} · seed {seed_time}")
 
     # A re-entry alert is asked to carry the same detail a BOS alert does.
     # The Context block (sector / movers / edge / conviction / combo) and the
@@ -979,71 +1001,60 @@ def alert_text(e, markup=False):
         except (TypeError, ValueError, ZeroDivisionError):
             pass
 
-    # Assemble the alert in labeled sections so every field is easy to scan.
-    # Layout: header, symbol, then Signal / Context / Risk / Notes / Timing.
-    # Each section header is its own line; content lines keep their own labels
-    # (Sector / Movers / Edge / Entry) so the text stays self-describing.
+    header = (f"{'🟢' if e['side'] == 'BUY' else '🔴'} M16 {e['side']} · "
+              f"{e['symbol']} @ {e['price']:.2f} · Tier {signal_tier(e.get('signal'))}")
     bar_time = model.stamp(e["bar"]).strftime("%H:%M")
     obs_time = model.stamp(e["observed"]).strftime("%H:%M:%S")
-    # (text, is_section_header) segments.
-    segments = [
-        (header, False),
-        (f"{e['symbol']} · {e['side']} @ {e['price']:.2f}", False),
-        ("Signal", True),
-        (bos_line, False),
-        (entry_line, False),
+    # Assemble the alert: header, trigger, context, entries, risk, notes, timing.
+    lines = [
+        header,
+        f"{status_emoji} {status_text}",
+        f"🎯 {bos_line} · {entry_line}",
     ]
+    for emoji, ln in (("📊", sector_line), ("📈", movers_line),
+                      ("⚡", edge_line), ("🏆", perf_line)):
+        if ln:
+            lines.append(f"{emoji} {ln}")
     if original_lines:
-        segments.append(("Original entry", True))
-        for ln in original_lines:
-            segments.append((ln, False))
+        lines.append(f"🔁 Original entry · {original_lines[0]}")
+        lines.extend(f"🔁 {ln}" for ln in original_lines[1:])
     if entry_lines:
-        segments.append(("This entry", True))
-        for ln in entry_lines:
-            segments.append((ln, False))
-    context = [ln for ln in (sector_line, movers_line, edge_line, conviction_line, best_combo_line) if ln]
-    if context:
-        segments.append(("Context", True))
-        for ln in context:
-            segments.append((ln, False))
-    if risk_line:
-        segments.append(("Risk", True))
-        segments.append((risk_line, False))
-    if extra.strip():
-        segments.append(("Notes", True))
-        segments.append((extra.rstrip("\n"), False))
-    segments.append(("Timing", True))
-    segments.append((f"{'Reclaim candle' if pullback else 'Breakout candle'} "
-                     f"{bar_time} · observed {obs_time} IST", False))
-    segments.append(("Feed-polled observation, not a guaranteed tick-time fill. "
-                     "Alerts only; no live order.", False))
-
+        lines.append(f"🔁 This entry · {entry_lines[0]}")
+        lines.extend(f"🔁 {ln}" for ln in entry_lines[1:])
+    for ln in (risk_line or "").splitlines():
+        if ln.strip():
+            # The ⚠ marker is redundant next to the shield emoji.
+            lines.append("🛡️ " + ln.strip().removeprefix("⚠ "))
+    for ln in extra.splitlines():
+        if ln.strip():
+            lines.append("ℹ️ " + ln.strip())
+    lines.append(f"🕐 {'Reclaim candle' if pullback else 'Breakout candle'} {bar_time} · "
+                 f"observed {obs_time} IST")
+    disclaimer = ("Feed-polled observation, not a guaranteed tick-time fill. "
+                  "Alerts only; no live order.")
     sid = security_id(e["symbol"])
     if not markup:
-        text = "\n".join(t for t, _ in segments)
-        return text + (f"\n📱 Open in Dhan app: {tg.app_url(e['symbol'], sid)}"
-                       if tg.app_link_enabled() else "")
-    # markup: escape, bold the section headers, link the symbol.
+        app = tg.app_url(e["symbol"], sid) if tg.app_link_enabled() else None
+        footer = f"📱 Chart: {app} · {disclaimer}" if app else f"📱 Chart · {disclaimer}"
+        return "\n".join(lines) + "\n" + footer
     parts = []
-    for t, is_hdr in segments:
+    for i, t in enumerate(lines):
         t = tg.esc(t)
-        if is_hdr:
+        if i == 1:                     # the trigger line is the one to read first
             t = f"<b>{t}</b>"
         parts.append(t)
     text = "\n".join(parts)
-    symbol = tg.esc(str(e["symbol"]))
     # The bold symbol is a chart deep link: one tap opens the stock's chart on
     # Dhan's own charts. F&O names carry their Dhan security id; the extras only
     # have their NSE ticker, which is TradingCharts' published instrument.
-    body = text.replace(f"{symbol} · {e['side']} @",
-                        f"{tg.chart_link(e['symbol'], sid)} · {e['side']} @", 1)
-    if not tg.app_link_enabled():
-        return body
-    # Android opens the browser for the chart link above; this second, optional
-    # tap hands the phone to the Dhan app itself (Dhan's own Adjust entry link).
-    return body + (f'\n📱 <a href="{_html_escape_url(tg.app_url(e["symbol"], sid))}">'
-                   "open in Dhan app</a>")
-
+    esc_sym = tg.esc(str(e["symbol"]))
+    text = text.replace(f"{esc_sym} @", f"{tg.chart_link(e['symbol'], sid)} @", 1)
+    if tg.app_link_enabled():
+        footer = (f'📱 <a href="{_html_escape_url(tg.app_url(e["symbol"], sid))}">Chart</a>'
+                  f" · {disclaimer}")
+    else:
+        footer = f"📱 Chart · {disclaimer}"
+    return text + "\n" + footer
 
 def _html_escape_url(url):
     """Escape a URL for a quoted attribute (only & has to change, but be strict)."""
@@ -1064,20 +1075,34 @@ def security_id(symbol):
 
 
 def movers_context_line(event):
-    """Where this stock stood on the movers list, and what the gate did with it."""
+    """Where this stock stood on the movers list, plus any gate note as risk.
+
+    Returns (line, risk): the alert's line carries no source lead-in (the audit
+    is where the exchange-list/own-bars provenance is spelled out) and reads
+    "· day ±x%" instead of ", day ±x%". The gate's own words ride separately as
+    a risk note, so they render under the shield emoji with the other risks.
+    """
     import m16_movers
     event = event or {}
     value = event.get("movers")
-    lines = [m16_movers.line(value)] if value else []
+    line = m16_movers.line(value) if value else ""
+    for lead in ("NSE movers: ", "Movers (own bars): ", "Movers: "):
+        if line.startswith(lead):
+            line = line[len(lead):]
+            break
+    line = line.replace(", day ", " · day ")
+    if line[:1].islower():
+        line = line[0].upper() + line[1:]
     gate = event.get("movers_gate") or {}
     action = gate.get("action")
+    note = ""
     if action == "pass_unchecked":
-        lines.append(f"Movers gate: passed unchecked — {gate.get('reason')}")
+        note = f"Movers gate: passed unchecked — {gate.get('reason')}"
     elif action == "block_unchecked":
-        lines.append(f"Movers gate: would be blocked — {gate.get('reason')}")
+        note = f"Movers gate: would be blocked — {gate.get('reason')}"
     elif action == "advisory":
-        lines.append("Movers gate: advisory — the list says no; the alert is kept and marked")
-    return "\n".join(line for line in lines if line)
+        note = "Movers gate: advisory — the list says no; the alert is kept and marked"
+    return line, note
 
 
 def sector_context_lines(gate):
@@ -1096,13 +1121,15 @@ def sector_context_lines(gate):
             return f"Sector context unavailable ({reason}) — sector unverified", ""
         return "", ""
     slope, rank, breadth = gate.get("slope15"), gate.get("known_rank"), gate.get("boards_above70")
-    bits = [f"Sector {sector} {float(score):.2f}"]
+    first = f"{sector} {float(score):.2f}"
     if slope is not None:
-        bits.append(f"15m {float(slope):+.1f} {'↓' if slope < -0.5 else ('↑' if slope > 0.5 else '→')}")
+        arrow = '↓' if slope < -0.5 else ('↑' if slope > 0.5 else '→')
+        first += f" ({float(slope):+.1f} {arrow})"
+    bits = [first]
     if rank:
         bits.append(f"rank {rank}")
     if breadth is not None:
-        bits.append(f"{breadth} sectors above 70")
+        bits.append(f"{breadth} sector{'' if breadth == 1 else 's'} above 70")
     if status == "unknown":
         bits.append("board not published — sector unverified")
     elif status == "block":

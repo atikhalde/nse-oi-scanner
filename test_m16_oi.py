@@ -140,7 +140,7 @@ class AlertLineTests(unittest.TestCase):
     def test_no_oi_leaves_the_line_as_it_was(self):
         line, _ = E.alert_edge_line(dict(
             edge_signals=dict(volume=40.0), edge_detail=dict()))
-        self.assertEqual(line, "Edge · Vol 40")
+        self.assertEqual(line, "Vol 40")
 
 
 class CompareAndTapeTests(unittest.TestCase):

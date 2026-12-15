@@ -308,15 +308,15 @@ class AlertAndAuditTests(unittest.TestCase):
     def test_alert_carries_one_movers_line_under_the_sector_line(self):
         text = R.alert_text(self.event(live=False))
         lines = text.splitlines()
-        sector_at = next(i for i, line in enumerate(lines) if line.startswith("Sector "))
-        self.assertEqual(lines[sector_at + 1], "NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%")
+        sector_at = next(i for i, line in enumerate(lines) if line.startswith("📊 "))
+        self.assertEqual(lines[sector_at + 1], "📈 #2 of 3 F&O gainers at 10:45 · day +7.08%")
 
     def test_an_own_bars_alert_says_own_bars_and_never_unchecked(self):
         M.set_snapshot(None)
         M.set_derived(M.derive(quotes(MOTHERSON=7.08, BOSCHLTD=7.99),
                                at=ts("2026-11-30 10:45")))
         text = R.alert_text(self.event(live=False))
-        self.assertIn("Movers (own bars): #2 of 2 F&O gainers at 10:45, day +7.08%", text)
+        self.assertIn("📈 #2 of 2 F&O gainers at 10:45 · day +7.08%", text)
         self.assertNotIn("unchecked", text)
         self.assertNotIn("NSE movers", text)
 
