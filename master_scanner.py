@@ -471,23 +471,38 @@ class _Inputs:
         self.is_strong = self.total_score >= p.strong_thresh
 
         # ------------------------------------------------------------------
-        # request.security("D", ...) with gaps_off + lookahead_on (historical)
+        # request.security("D", ...) - judged AS OF each bar.
+        #
+        # The live runner never scans a finished day: m16_runner.analyze()
+        # re-runs run_symbol on prefix = closed.iloc[:i+1] and reads only the
+        # last row, so a bar's "daily high/low/close" is the day's running
+        # max/min and that bar's own close. A caller that DOES pass a longer
+        # frame (backtest, replay, EOD tooling) must reproduce that same
+        # per-bar verdict instead of leaking the finished day backwards - the
+        # 2026-12-15 BANDHANBNK divergence: with full-day values the 09:35
+        # bar scored 21/21 and became SELL-EX15 (what the chart shows in
+        # hindsight), while the live prefix scored 20/21 (scond16:
+        # dClose < ema39_D false) and stayed the excluded 290 preview.
         # ------------------------------------------------------------------
         day = pd.DataFrame({"d": date_arr, "o": o, "h": h, "l": l, "c": c})
         g = day.groupby("d", sort=True)
-        day_ohlc = pd.DataFrame({"dOpen": g["o"].first(), "dHigh": g["h"].max(),
-                                 "dLow": g["l"].min(), "dClose": g["c"].last()})
-        day_ohlc["prevClose"] = day_ohlc["dClose"].shift(1)
-        day_ohlc["prevHigh"] = day_ohlc["dHigh"].shift(1)
-        day_ohlc["prevLow"] = day_ohlc["dLow"].shift(1)
-        day_map = day_ohlc.reindex(date_arr)
-        self.dOpen = day_map["dOpen"].to_numpy(float)
-        self.dHigh = day_map["dHigh"].to_numpy(float)
-        self.dLow = day_map["dLow"].to_numpy(float)
-        self.dClose = day_map["dClose"].to_numpy(float)            # full-day close (lookahead)
-        self.prev_day_close = day_map["prevClose"].to_numpy(float)
-        self.prev_day_high = day_map["prevHigh"].to_numpy(float)
-        self.prev_day_low = day_map["prevLow"].to_numpy(float)
+        day_final = pd.DataFrame({"dHigh": g["h"].max(),
+                                  "dLow": g["l"].min(), "dClose": g["c"].last()})
+        day_final["prevClose"] = day_final["dClose"].shift(1)
+        day_final["prevHigh"] = day_final["dHigh"].shift(1)
+        day_final["prevLow"] = day_final["dLow"].shift(1)
+        prev_map = day_final[["prevClose", "prevHigh", "prevLow"]].reindex(date_arr)
+        # The prior day is complete at any judged bar, so its finals are known.
+        self.prev_day_close = prev_map["prevClose"].to_numpy(float)
+        self.prev_day_high = prev_map["prevHigh"].to_numpy(float)
+        self.prev_day_low = prev_map["prevLow"].to_numpy(float)
+        # The current day is still forming at the judged bar: running max/min
+        # and the bar's own close - identical to the live prefix, and for the
+        # prefix's last row bit-for-bit what the old full-day code produced.
+        self.dOpen = g["o"].transform("first").to_numpy(float)
+        self.dHigh = g["h"].cummax().to_numpy(float)
+        self.dLow = g["l"].cummin().to_numpy(float)
+        self.dClose = np.asarray(c, float).copy()
 
         # daily pivots
         daily_pivot = (self.dHigh + self.dLow + self.dClose) / 3.0
@@ -535,8 +550,31 @@ class _Inputs:
         self.trend15m_up = _bsafe(self.ema20_15 > self.ema50_15)
         self.trend15m_down = _bsafe(self.ema20_15 < self.ema50_15)
 
-        # EMA39 computed ON THE CHART from the mapped series (exactly like the Pine)
-        self.ema39_D = pine_ema(self.dClose, 39)
+        # EMA39 of the daily close, per-bar as-of: the live prefix feeds this
+        # EMA [finals of completed days][current day's rows all carrying the
+        # close known at the judged bar], so a bar at position m of its day
+        # evaluates to c + (E_before_day - c) * (1-alpha)**m (alpha = 2/40).
+        # E_before comes from the same forward pine_ema pass over day-final
+        # closes, which is what the old code evaluated at the frame's last
+        # row - so live cut-frame verdicts are unchanged bit-for-bit, while a
+        # full-day frame now reproduces every bar's live verdict instead of
+        # only the final row's (the EX15 divergence).
+        finals_close = day_final["dClose"].reindex(date_arr).to_numpy(float)
+        ema39_D = pine_ema(finals_close, 39)
+        alpha39 = 2.0 / 40.0
+        _pos = pd.Series(np.arange(n))
+        for _key, _seg in _pos.groupby(np.asarray(date_arr), sort=False):
+            _ii = _seg.to_numpy()
+            if _ii[0] == 0:
+                # Frame-opening day: the live prefix is nothing but this day,
+                # seeded from the first close (pine_ema's first-value seed).
+                ema39_D[_ii] = np.asarray(c, float)[_ii]
+            else:
+                _e0 = ema39_D[_ii[0] - 1]
+                _m = np.arange(1, len(_ii) + 1, dtype=float)
+                ema39_D[_ii] = np.asarray(c, float)[_ii] + \
+                    (_e0 - np.asarray(c, float)[_ii]) * ((1.0 - alpha39) ** _m)
+        self.ema39_D = ema39_D
         self.ema39_15 = pine_ema(self._15, 39)
 
         # --- misc price refs ---------------------------------------------------
