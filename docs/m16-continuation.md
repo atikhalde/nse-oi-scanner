@@ -489,15 +489,16 @@ place.
 a name with an F&O contract, the non-F&O own-bars reference otherwise), the list
 its side answers to (BUY → gainers, SELL → losers), its rank and position count,
 the exchange's `perChange`, and the snapshot time. The alert prints one line
-under the sector context:
+under the sector context (the source lead-in belongs to the audit, not the
+alert):
 
-    NSE movers: #2 of 3 F&O gainers at 10:45, day +7.08%
-    NSE movers: not on the F&O gainers top-3 at 10:45
-    NSE movers: unchecked (list 25 min old)
-    Movers (own bars): #7 of 20 F&O gainers at 10:45, day +2.10%
-    Movers (own bars): not on the non-F&O reference gainers top-20 at 10:45
+    📈 #2 of 3 F&O gainers at 10:45 · day +7.08%
+    📈 Not on the F&O gainers top-3 at 10:45
+    📈 Unchecked (list 25 min old)
+    📈 #7 of 20 F&O gainers at 10:45 · day +2.10%
+    📈 Not on the non-F&O reference gainers top-20 at 10:45
         (no. #14 on the all-securities gainers, context only)
-    Movers: unchecked (no NSE list and no own-bars reference yet)
+    📈 Unchecked (no NSE list and no own-bars reference yet)
 
 **Two sources, and every line says which.** The exchange's lists are preferred:
 `live-analysis-variations?index=gainers|loosers` over a Chrome-fingerprinted
@@ -512,8 +513,9 @@ fallback costs no extra request.
 
 Provenance is never blurred:
 
-- the line says `Movers (own bars)` and the audit tag says `own bars`, so an
-  own-bars rank is never read as "the exchange published this";
+- the audit line says `Movers (own bars)` and the audit tag says `own bars`, so
+  an own-bars rank is never read as "the exchange published this" (the alert
+  itself carries the position only);
 - the telemetry block carries `source` per candle, and `coverage` counts
   `candles_with_list` (exchange) and `candles_derived` (own bars) apart;
 - a fresh exchange list always wins; a fresh own-bars ranking beats a stale
