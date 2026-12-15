@@ -793,6 +793,10 @@ def apply(st, symbol, rows, now):
         # Ask every watched level again on this close: POWERINDIA cleared its
         # 32,350 swing high at 10:05 and used to wait until 11:55 to say so.
         model.watch_swing_bos(st, symbol, bar, frame, now, MAX_LAG + credit)
+        # Ruled 2026-12-15: a setup whose first DIRECT_BOS_CONFIRMED fired on
+        # the 09:40-09:45 candle or earlier may fire exactly one more BOS on a
+        # later close - asked on every candle, labelled or not (see m16_model).
+        model.second_bos(st, symbol, bar, frame, now, MAX_LAG + credit)
         record_transitions(st, previous, now, "closed candle "+bar["dt"])
         st["cursors"][symbol] = bar["dt"]
         annotate_gap_sensitivity(st, symbol, bar)
