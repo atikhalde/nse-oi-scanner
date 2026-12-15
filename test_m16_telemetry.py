@@ -461,3 +461,98 @@ class VolumeSubScoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HandoffTests(unittest.TestCase):
+    """The plain trail is git-ignored; the committed gzip twin is the handoff.
+
+    2026-12-15: no twin existed at all, so every fresh checkout (a shift spans
+    several workflow runs) started from zero and the EOD stock/sector/movers
+    and edge reports covered only the last segment's 10 of 72 candles — the
+    same tail loss the movers tape had before its pack/restore pair.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+
+    def trail(self):
+        return T.path_for(DAY, ".jsonl", root=self.root)
+
+    def append(self, label):
+        """Append the candle whose bar starts at `label` (09:15 -> close 09:20)."""
+        hour, minute = map(int, label.split(":"))
+        minute += 5
+        T.append(self.trail(), T.record(snapshot(f"{DAY}T{hour:02d}:{minute:02d}:00+05:30")))
+
+    def test_the_gzip_twin_round_trips_a_handoff(self):
+        self.append("09:15")
+        self.append("15:10")
+        target = T.pack(DAY, root=self.root)
+        self.assertTrue(target.exists())
+        self.trail().unlink()                     # a fresh checkout
+        self.assertEqual(T.restore(DAY, root=self.root), 2)
+        self.assertEqual([r["t"] for r in T.load(self.trail())], ["09:15", "15:10"])
+
+    def test_packing_never_drops_the_committed_segments(self):
+        """The 2026-12-15 regression: pack must merge, not overwrite."""
+        self.append("09:15")
+        self.append("09:20")
+        T.pack(DAY, root=self.root)
+        self.trail().unlink()                     # fresh checkout, next segment
+        self.append("09:25")                      # this segment's only candle
+        T.pack(DAY, root=self.root)
+        self.assertEqual([r["t"] for r in T.load(self.trail())],
+                         ["09:15", "09:20", "09:25"])
+
+    def test_load_sees_the_whole_day_from_the_twin_alone(self):
+        self.append("09:15")
+        self.append("09:20")
+        T.pack(DAY, root=self.root)
+        self.trail().unlink()                     # EOD runs before any append
+        self.assertEqual([r["t"] for r in T.load(self.trail())], ["09:15", "09:20"])
+
+    def test_the_running_segment_wins_over_the_twin(self):
+        self.append("09:15")
+        T.pack(DAY, root=self.root)
+        later = snapshot(f"{DAY}T09:20:00+05:30",
+                         sectors={"AUTO": {"persist_bull": 88.0, "persist_bear": 10.0}})
+        T.append(self.trail(), T.record(later))    # re-recorded in this segment
+        rows = T.load(self.trail())
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["sectors"]["AUTO"]["persist_bull"], 88.0)
+
+    def test_the_twin_is_byte_stable(self):
+        """Committed every segment: an unchanged trail must not churn the repo."""
+        self.append("09:15")
+        first = T.pack(DAY, root=self.root).read_bytes()
+        second = T.pack(DAY, root=self.root).read_bytes()
+        self.assertEqual(first, second)
+
+    def test_a_missing_trail_and_twin_pack_to_nothing(self):
+        self.assertIsNone(T.pack(DAY, root=self.root))
+        self.assertEqual(T.restore(DAY, root=self.root), 0)
+
+
+class HandoffWiringTests(unittest.TestCase):
+    """The workflow, the readiness check and the session start must all know
+    about the third tape — the movers tape's wiring is the pattern."""
+
+    workflow_text = (Path(__file__).resolve().parent /
+                     ".github" / "workflows" / "16_live_m16.yml").read_text(encoding="utf-8")
+
+    def test_the_workflow_packs_and_commits_the_trail_twin(self):
+        self.assertIn("m16_telemetry.py --pack", self.workflow_text)
+        self.assertIn("reports/M16/telemetry_M16_*.jsonl.gz", self.workflow_text)
+
+    def test_the_readiness_check_watches_the_trail_handoff(self):
+        import inspect
+        source = inspect.getsource(R.readiness_check)
+        self.assertIn("m16_telemetry.py --pack", source)
+        self.assertIn("reports/M16/telemetry_M16_*.jsonl.gz", source)
+
+    def test_the_session_restores_the_trail_before_appending(self):
+        import inspect
+        source = inspect.getsource(R.main)
+        self.assertIn("m16_telemetry.restore", source)

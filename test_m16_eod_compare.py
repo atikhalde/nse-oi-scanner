@@ -257,6 +257,16 @@ class IsolationTests(unittest.TestCase):
         C.rows_for_day(st)
         self.assertEqual(before, json.dumps(st, sort_keys=True, default=str))
 
+    def test_the_cli_reads_the_candle_trail(self):
+        # The standalone sheet must rebuild from the JSONL trail (or its
+        # committed gzip twin). It asked `existing_path` for suffix "stocks" —
+        # `telemetry_M16_<day>stocks`, a file nothing writes — so the rebuild
+        # was dead code and the CLI always ran without telemetry context.
+        import inspect
+        source = inspect.getsource(C.main)
+        self.assertIn('existing_path(args.day, ".jsonl"', source)
+        self.assertNotIn('existing_path(args.day, "stocks"', source)
+
 
 if __name__ == "__main__":
     unittest.main()

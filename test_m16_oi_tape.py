@@ -11,7 +11,9 @@ reader can check, not against constants invented to make the code pass.
 import gzip
 import json
 import shutil
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -605,3 +607,71 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(m16_edge.oi_pct_from_score(0.0, "flat", "BUY"), 0.0)
         self.assertIsNone(m16_edge.oi_pct_from_score(30.0, "sideways", "BUY"))
         self.assertIsNone(m16_edge.oi_pct_from_score(None, "rise", "BUY"))
+
+
+class _FakeResp:
+    status_code = 200
+    ok = True
+
+    def __init__(self, payload):
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class _FakeSession:
+    def __init__(self, payload):
+        self._payload = payload
+        self.headers = {}
+
+    def get(self, *args, **kwargs):
+        return _FakeResp(self._payload)
+
+
+class GateSampleTests(unittest.TestCase):
+    """`gate.oi_sample()` is the tape's fetch; its contract is "Never raises".
+
+    2026-12-15: the default whole-page request passed `None` instead of the
+    `OI_ALL` sentinel into `_oi_rows`, the first published row hit
+    `sym not in None`, the TypeError escaped, and all 73 five-minute buckets
+    of the day recorded `unavailable TypeError` — while the alert path stayed
+    healthy because `nse_oi_data` always builds a real set.
+    """
+
+    PAYLOAD = {"data": [
+        {"symbol": "TCS", "pChangeinOI": 12.5, "changeInOI": 25000, "prevOI": 200000},
+        {"symbol": "INFY", "pct": -3.25, "changeInOI": -100, "prevOI": 5000},
+    ]}
+
+    def sample(self, **kwargs):
+        """Run `oi_sample` against a fake NSE page; no transport reaches the network."""
+        import gate
+        stub = types.ModuleType("curl_cffi")
+        fake_requests = types.SimpleNamespace(Session=lambda: _FakeSession(self.PAYLOAD))
+        with patch.dict(sys.modules, {"curl_cffi": stub}), \
+                patch.object(gate, "_curlcffi_session", return_value=_FakeSession(self.PAYLOAD)), \
+                patch.object(gate, "requests", fake_requests):
+            return gate.oi_sample(**kwargs)
+
+    def test_the_default_universe_keeps_the_whole_published_page(self):
+        rows, meta = self.sample()
+        self.assertEqual(meta["status"], "OK")
+        self.assertEqual(set(rows), {"TCS", "INFY"})
+        self.assertEqual(rows["TCS"]["pct_oi"], 12.5)
+        self.assertEqual(rows["TCS"]["direction"], "rise")
+        self.assertEqual(rows["INFY"]["direction"], "fall")
+
+    def test_a_collection_filters_the_page_for_the_alert_path(self):
+        rows, meta = self.sample(universe=["TCS"])
+        self.assertEqual(meta["status"], "OK")
+        self.assertEqual(set(rows), {"TCS"})
+
+    def test_a_row_the_parser_cannot_walk_is_a_reason_not_an_escape(self):
+        import gate
+        with patch.object(gate, "_oi_rows",
+                          side_effect=TypeError("argument of type 'NoneType' is not iterable")):
+            rows, meta = self.sample()
+        self.assertEqual(rows, {})
+        self.assertEqual(meta["status"], "OFFLINE")
+        self.assertIn("TypeError", meta["reason"])
