@@ -434,12 +434,12 @@ def alert_edge_line(event):
             # were a quantity a reader could interpret - "OI 30" told nobody
             # whether open interest rose or fell, or by how much.
             parts.insert(0, "OI n/a")
-    line = "Edge · " + " · ".join(parts)
+    line = " · ".join(parts)
     # Print the RVOL next to the score when it is the reason the score is low:
-    # "Vol 4" reads as broken, "Vol 4 (rvol 0.25x)" reads as a quiet bar.
+    # "Vol 4" reads as broken, "Vol 4 · rvol 0.25x" reads as a quiet bar.
     rvol = detail.get("rvol")
     if rvol is not None and signals.get("volume") is not None:
-        line += f" (rvol {float(rvol):.2f}x)"
+        line += f" · rvol {float(rvol):.2f}x"
     # A reading taken from an older candle must say so; it is context, and
     # silently presenting it as this candle's would be misleading.
     lag = event.get("edge_stale_minutes")

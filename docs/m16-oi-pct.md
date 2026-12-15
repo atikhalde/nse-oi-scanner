@@ -56,7 +56,7 @@ they were the strongest short builds, scored as if they were the weakest.
 
 | Surface | Before | Now |
 |---|---|---|
-| Alert text | `Edge · OI 14 ↑ · Vol 0 · Flow 29` | `Edge · OI +6.8% · Vol 0 · Flow 29` |
+| Alert text | `Edge · OI 14 ↑ · Vol 0 · Flow 29` | `⚡ OI +6.8% · Vol 0 · Flow 29` |
 | Audit ledger | *(no OI at all)* | `… \| OI +6.80% \| ext +0.05%` |
 | EOD compare | `OI` (0-100) | `OI%` **and** `OIscore`, side by side |
 | Edge tape PDF | `OI best` / `OI avg` only | plus `OI% last` / `OI% avg` |

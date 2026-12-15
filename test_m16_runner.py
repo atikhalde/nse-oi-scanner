@@ -260,14 +260,14 @@ class AdvisoryAndDuplicateTests(unittest.TestCase):
         st = self.emitted(gate=GATE_BLOCK, price=111.2)
         event = st['events'][0]
         text = R.alert_text(event)
-        self.assertIn('Sector BANK 41.00 · 15m -2.6 ↓ · rank 9 · 5 sectors above 70', text)
+        self.assertIn('BANK 41.00 (-2.6 ↓) · rank 9 · 5 sectors above 70', text)
         self.assertIn('below the old gate — advisory only', text)
         self.assertIn('Sector score is falling', text)
-        self.assertIn('Entry +1.09% beyond BOS', text)
-        self.assertIn('tier B', text)
+        self.assertIn('entry +1.09% beyond BOS', text)
+        self.assertIn('Tier B', text)
         markup = R.alert_text(event, markup=True)
         self.assertIn('<b><a href="https://charts.dhan.co/?symbol=NSEE5900:AXISBANK">'
-                      'AXISBANK</a></b> · BUY @ 111.20', markup)
+                      'AXISBANK</a></b> @ 111.20', markup)
         self.assertNotIn('&lt;', markup)
 
     def test_symbol_with_an_ampersand_is_escaped_inside_the_bold_tag(self):
@@ -276,7 +276,7 @@ class AdvisoryAndDuplicateTests(unittest.TestCase):
         event['symbol'] = 'M&M'
         markup = R.alert_text(event, markup=True)
         self.assertIn('<b><a href="https://charts.dhan.co/?symbol=NSEE2031:M%26M">'
-                      'M&amp;M</a></b> · BUY @', markup)
+                      'M&amp;M</a></b> @', markup)
         self.assertNotIn('&lt;', markup)
 
     def test_extended_entry_and_tier_a_are_labelled(self):
@@ -286,7 +286,7 @@ class AdvisoryAndDuplicateTests(unittest.TestCase):
         event['bar'] = at('10:30').isoformat()
         text = R.alert_text(event)
         self.assertIn('EXTENDED — a retest of BOS is the better entry', text)
-        self.assertIn('tier A', text)
+        self.assertIn('Tier A', text)
         self.assertNotIn('early window', text)
 
     def test_ema_undercut_is_reported_in_the_alert(self):
@@ -312,7 +312,7 @@ class ChartLinkTests(unittest.TestCase):
         self.assertEqual(markup.count("<a href="), 2)          # chart + Dhan app
         self.assertIn('<b><a href="https://charts.dhan.co/?symbol=NSEE5900:AXISBANK">'
                       'AXISBANK</a></b>', markup)
-        self.assertIn("</a></b> · BUY @ 111.20", markup)
+        self.assertIn("</a></b> @ 111.20", markup)
 
     def test_a_second_link_opens_the_dhan_android_app(self):
         markup = R.alert_text(self.event(), markup=True)
@@ -321,7 +321,7 @@ class ChartLinkTests(unittest.TestCase):
         self.assertIn("adj_deeplink=dhan%3A%2F%2FLogin", app_line)
         self.assertIn("adj_fallback=https%3A%2F%2Fcharts.dhan.co%2F%3Fsymbol%3DNSEE5900%3AAXISBANK",
                       app_line)
-        self.assertIn(">open in Dhan app</a>", app_line)
+        self.assertIn(">Chart</a>", app_line)
         self.assertNotIn("&adj_", app_line)      # every & must be escaped in an attribute
         self.assertIn("&amp;adj_", app_line)
 
@@ -352,8 +352,8 @@ class ChartLinkTests(unittest.TestCase):
     def test_plain_text_alerts_stay_plain(self):
         text = R.alert_text(self.event(), markup=False)
         self.assertNotIn("<a", text)
-        self.assertIn("AXISBANK · BUY @ 111.20", text)
-        self.assertIn("📱 Open in Dhan app: https://dhan.go.link/", text)   # TXT/PDF keeps it
+        self.assertIn("M16 BUY · AXISBANK @ 111.20", text)
+        self.assertIn("📱 Chart: https://dhan.go.link/", text)   # TXT/PDF keeps it
 
     def test_the_template_is_configurable_and_ampersands_are_escaped(self):
         with patch.dict(os.environ, {"M16_CHART_URL_TEMPLATE":
@@ -422,7 +422,7 @@ class TestAlertSelfTest(unittest.TestCase):
         self.assertTrue(sample.startswith("🧪 M16 SAMPLE ALERT"))
         self.assertIn('<b><a href="https://charts.dhan.co/?symbol=', sample)
         self.assertIn("dhan.go.link", sample)
-        self.assertIn(">open in Dhan app</a>", sample)
+        self.assertIn(">Chart</a>", sample)
         self.assertNotIn('&adj_', sample)          # attributes stay escaped
 
     def test_a_failed_sample_send_fails_the_self_test(self):

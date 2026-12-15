@@ -231,7 +231,7 @@ def conviction_line(event):
     """The conviction-rank line for the alert text.
 
     Returns a one-line string like:
-        Conviction · #3 of 7 · score 0.72 · fresh breakout
+        Conv #3/7 · 0.72 (fresh breakout)
 
     Returns '' when the event has no conviction data attached (e.g. risk
     updates that bypass the ranking).
@@ -244,13 +244,18 @@ def conviction_line(event):
     breakout = event.get("conviction_breakout") or _breakout_label(event)
     parts = []
     if rank is not None and total:
-        parts.append(f"# {rank} of {total}")
+        parts.append(f"#{rank}/{total}")
     elif rank is not None:
-        parts.append(f"# {rank}")
+        parts.append(f"#{rank}")
     if score is not None:
-        parts.append(f"score {float(score):.2f}")
-    parts.append(breakout)
-    return "Conviction · " + " · ".join(parts)
+        parts.append(f"{float(score):.2f}")
+    if breakout:
+        # The qualifier reads as part of the score: "0.39 (confirmed breakout)".
+        if parts:
+            parts[-1] += f" ({breakout})"
+        else:
+            parts.append(f"({breakout})")
+    return "Conv " + " · ".join(parts)
 
 
 # --- Best combo score ------------------------------------------------------
@@ -372,7 +377,7 @@ def best_combo_line(event):
     """The best-combo-rank line for the alert text.
 
     Returns a one-line string like:
-        Combo · #1 of 7 · score 0.73 · 3/3 gates
+        Combo #1/7 · 0.73 (3/3 gates)
 
     Returns '' when the event has no best combo data attached.
     """
@@ -384,11 +389,15 @@ def best_combo_line(event):
     gates = event.get("best_combo_gates")
     parts = []
     if rank is not None and total:
-        parts.append(f"# {rank} of {total}")
+        parts.append(f"#{rank}/{total}")
     elif rank is not None:
-        parts.append(f"# {rank}")
+        parts.append(f"#{rank}")
     if score is not None:
-        parts.append(f"score {float(score):.2f}")
+        parts.append(f"{float(score):.2f}")
     if gates is not None:
-        parts.append(f"{gates}/3 gates")
-    return "Combo · " + " · ".join(parts)
+        # The gates read as part of the score: "0.17 (0/3 gates)".
+        if parts:
+            parts[-1] += f" ({gates}/3 gates)"
+        else:
+            parts.append(f"({gates}/3 gates)")
+    return "Combo " + " · ".join(parts)

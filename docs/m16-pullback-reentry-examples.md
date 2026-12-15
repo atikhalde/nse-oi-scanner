@@ -42,13 +42,11 @@ Its original entry is the `BUY-EX11` seed on the **10:00** candle. The dip is th
 close, 7,379.50 at 10:30, is back above EMA9 7,375.73.
 
 ```
-M16 · PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)
-ABB · BUY @ 7379.50
-Signal
-Pullback after the 10:00 original entry · EMA9 7375.73 / EMA15 7365.79 · BUY-EX11 · tier B
-Dip 10:25 closed 7361.00 below EMA9+EMA15 · reclaimed by the next close 7379.50 back above EMA9
-Timing
-Reclaim candle 10:30 · observed 10:35:30 IST
+🟢 M16 BUY · ABB @ 7379.50 · Tier B
+⚠️ PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)
+🎯 Pullback after the 10:00 original entry · EMA9 7375.73 / EMA15 7365.79 · BUY-EX11 · Dip 10:25 closed 7361.00 below EMA9+EMA15 · reclaimed by the next close 7379.50 back above EMA9
+🕐 Reclaim candle 10:30 · observed 10:35:30 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 Rendered by the production `alert_text()`. "(not an entry)" and the replay
@@ -154,13 +152,11 @@ not a quirk: a re-entry needs a dip *after* the seed, the earliest seeds land at
 ## 3. A real SELL, for the mirror
 
 ```
-M16 · PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)
-MPHASIS · SELL @ 2420.00
-Signal
-Pullback after the 10:10 original entry · EMA9 2422.28 / EMA15 2422.62 · SELL-EX1 · tier A
-Dip 10:25 closed 2423.60 above EMA9+EMA15 · reclaimed by the next close 2420.00 back below EMA9
-Timing
-Reclaim candle 10:30 · observed 10:35:30 IST
+🔴 M16 SELL · MPHASIS @ 2420.00 · Tier A
+⚠️ PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)
+🎯 Pullback after the 10:10 original entry · EMA9 2422.28 / EMA15 2422.62 · SELL-EX1 · Dip 10:25 closed 2423.60 above EMA9+EMA15 · reclaimed by the next close 2420.00 back below EMA9
+🕐 Reclaim candle 10:30 · observed 10:35:30 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 ## 4. What this exercise actually settled — the anchor is the SEED

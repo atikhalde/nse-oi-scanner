@@ -174,34 +174,27 @@ EMA9 to count as reclaimed.
 
 ## 4. What the alert looks like
 
-A re-entry alert carries **the same detail a BOS alert carries**. The Context
-block (Sector / Movers / Edge / Conviction / Combo) and the Risk notes always
-rode on the same event; what was added is the **Original entry** section and a
-**This entry** comparison, so the message stands on its own and can be paired
-with the first alert without scrolling back through chat.
+A re-entry alert carries **the same detail a BOS alert carries**. The context
+lines (sector / movers / edge / conviction+combo) and the risk notes always
+rode on the same event; what was added is the **🔁 Original entry** lines and
+a **🔁 This entry** comparison, so the message stands on its own and can be
+paired with the first alert without scrolling back through chat.
 
 ```
-M16 · PULLBACK RE-ENTRY — EMA9 RECLAIMED
-GODREJCP · BUY @ 904.50
-Signal
-Pullback after the 09:45 original entry · EMA9 902.00 / EMA15 903.20 · BUY-EX · tier B
-Dip 10:05 closed 895.00 below EMA9+EMA15 · reclaimed by the next close 904.50 back above EMA9
-Original entry
-09:45 direct BOS · BOS 902.90 · entry 903.65
-Sent 09:50:59 IST at 903.65 · seed 09:45 · BUY-EX · tier B
-This entry
-Worse than the original entry by 0.09% (903.65 → 904.50)
-Dip closed 0.67% below EMA9+EMA15 it broke
-Context
-Sector FMCG 59.78 · 15m +4.8 ↑ · rank 4 · 1 sectors above 70 · below the old gate — advisory only
-NSE movers: #16 of 20 F&O gainers at 09:47, day +1.09%
-Edge · OI -3.3% · Vol 100 · Flow 27 · Struct 100 (rvol 6.26x)
-Conviction · # 1 of 1 · score 0.46 · fresh breakout
-Risk
-Sector score rising on a narrow board — the early-rotation shape.
-Timing
-Reclaim candle 10:10 · observed 10:15:30 IST
-Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
+🟢 M16 BUY · GODREJCP @ 904.50 · Tier B
+🔁 PULLBACK RE-ENTRY — EMA9 RECLAIMED
+🎯 Pullback after the 09:45 original entry · EMA9 902.00 / EMA15 903.20 · BUY-EX · Dip 10:05 closed 895.00 below EMA9+EMA15 · reclaimed by the next close 904.50 back above EMA9
+📊 FMCG 59.78 (+4.8 ↑) · rank 4 · 1 sector above 70 · below the old gate — advisory only
+📈 #16 of 20 F&O gainers at 09:47 · day +1.09%
+⚡ OI -3.3% · Vol 100 · Flow 27 · Struct 100 (rvol 6.26x)
+🏆 Conv #1/1 · 0.46 (fresh breakout)
+🔁 Original entry · 09:45 direct BOS · BOS 902.90 · entry 903.65
+🔁 Sent 09:50:59 IST at 903.65 · seed 09:45 · BUY-EX · tier B
+🔁 This entry · Worse than the original entry by 0.09% (903.65 → 904.50)
+🔁 Dip closed 0.67% below EMA9+EMA15 it broke
+🛡️ Sector score rising on a narrow board — the early-rotation shape.
+🕐 Reclaim candle 10:10 · observed 10:15:30 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 Every field, and why it is there:
@@ -210,19 +203,19 @@ Every field, and why it is there:
 |---|---|---|
 | `Pullback after the 09:45 original entry` | `signal_bar` | the **seed**, not the delivery time (§1a) |
 | `EMA9 / EMA15` | the reclaim candle | the pair the dip broke |
-| `Original entry · BOS / pullback / entry` | the delivered original, else the setup | **omits `BOS` when it is `0.0`** — that is the "no level" sentinel, not a level at zero |
+| `🔁 Original entry · BOS / pullback / entry` | the delivered original, else the setup | **omits `BOS` when it is `0.0`** — that is the "no level" sentinel, not a level at zero |
 | `Sent … IST` | the original's `observed` | **never invented** — an undelivered seed prints `Not delivered` instead |
 | `Better / Worse than the original entry` | original price vs this price | direction-aware: for a SELL, lower is better |
 | `Dip closed N% below …` | dip close vs the EMA it broke | the depth of the pullback, not a raw price |
-| Context / Risk | unchanged | inherited from `emit()`, exactly as a BOS alert |
+| context / 🛡️ risk lines | unchanged | inherited from `emit()`, exactly as a BOS alert |
 
 There is still **no `beyond BOS` line and no BOS level for the re-entry itself** —
 a re-entry has no BOS of its own and claiming one would be false. The BOS figure
 shown is the *original's*, labelled as such.
 
-**Adding the section does not touch the BOS alerts.** `test_the_bos_alert_text_is_untouched`
+**Adding these lines does not touch the BOS alerts.** `test_the_bos_alert_text_is_untouched`
 pins that: a BOS event renders with no `Original entry` and no `This entry`
-section.
+lines.
 
 ## 5. Volume on the real tape
 

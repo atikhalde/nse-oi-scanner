@@ -4,11 +4,11 @@ Every example below is rendered by **`m16_runner.alert_text()`**, the production
 message builder, using 2026-12-11's real figures. Nothing here is hand-written:
 run the same events through the code and you get these bytes.
 
-The only line that changed is in **Context**:
+The only line that changed is the ⚡ edge line:
 
 ```
-Edge · OI +6.3% · Vol 0 · Flow 68 · Struct 96 (rvol 0.46x)
-       ^^^^^^^ the new part
+⚡ OI +6.3% · Vol 0 · Flow 68 · Struct 96 (rvol 0.46x)
+   ^^^^^^^ the new part
 ```
 
 `OI +6.3%` is the **signed change in open interest since the previous close** —
@@ -23,20 +23,15 @@ GVT&D, 10:20, `DIRECT_BOS_CONFIRMED`. NSE's published close for that day is
 **+6.34%**; the alert caught +6.3% at 10:20.
 
 ```
-M16 · ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED
-GVT&D · SELL @ 4141.50
-Signal
-BOS 4153.10 · pullback FIB_0.150_0.382 + EMA9 + EMA10 · SELL-EX11 (seed 09:55) · tier B
-Entry +0.28% beyond BOS · EXTENDED — a retest of BOS is the better entry
-Context
-Sector CAPGOODS 56.40 · 15m +10.7 ↑ · rank 7 · below the old gate — advisory only
-NSE movers: not on the F&O losers top-20
-Edge · OI +6.3% · Vol 0 · Flow 68 · Struct 96 (rvol 0.46x)
-Conviction · # 2 of 6 · score 0.58 · confirmed breakout
-Combo · # 1 of 6 · score 0.74 · 3/3 gates
-Timing
-Breakout candle 10:20 · observed 10:20:25 IST
-Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
+🔴 M16 SELL · GVT&D @ 4141.50 · Tier B
+✅ ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED
+🎯 BOS 4153.10 · pullback FIB_0.150_0.382 + EMA9 + EMA10 · SELL-EX11 · seed 09:55 · entry +0.28% beyond BOS · EXTENDED — a retest of BOS is the better entry
+📊 CAPGOODS 56.40 (+10.7 ↑) · rank 7 · below the old gate — advisory only
+📈 Not on the F&O losers top-20
+⚡ OI +6.3% · Vol 0 · Flow 68 · Struct 96 (rvol 0.46x)
+🏆 Conv #2/6 · 0.58 (confirmed breakout) · Combo #1/6 · 0.74 (3/3 gates)
+🕐 Breakout candle 10:20 · observed 10:20:25 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 **Why this one matters.** Rising OI means positions were added. On a SELL into a
@@ -47,19 +42,15 @@ a 6.3% move shown as a number that looked like a small one.
 ## B. A BUY with OI gently up — shown as the small number it is
 
 ```
-M16 · RUNNING BOS — unconfirmed
-M&M · BUY @ 3459.00
-Signal
-BOS 3446.20 · pullback EMA9 wick · BUY-EX12 (seed 09:20) · tier B
-Entry +0.37% beyond BOS · EXTENDED — a retest of BOS is the better entry · early window (wider noise)
-Context
-Sector AUTO 75.70 · 15m +14.7 ↑ · rank 2
-NSE movers: not on the F&O gainers top-20
-Edge · OI +0.5% · Vol 0 · Flow 91 · Struct 96 (rvol 0.72x)
-Conviction · # 3 of 14 · score 0.45 · extended breakout
-Combo · # 5 of 14 · score 0.52 · 2/3 gates
-Timing
-Breakout candle 09:55 · observed 09:56:14 IST
+🟢 M16 BUY · M&M @ 3459.00 · Tier B
+⏳ RUNNING BOS — unconfirmed
+🎯 BOS 3446.20 · pullback EMA9 wick · BUY-EX12 · seed 09:20 · entry +0.37% beyond BOS · EXTENDED — a retest of BOS is the better entry · early window (wider noise)
+📊 AUTO 75.70 (+14.7 ↑) · rank 2
+📈 Not on the F&O gainers top-20
+⚡ OI +0.5% · Vol 0 · Flow 91 · Struct 96 (rvol 0.72x)
+🏆 Conv #3/14 · 0.45 (extended breakout) · Combo #5/14 · 0.52 (2/3 gates)
+🕐 Breakout candle 09:55 · observed 09:56:14 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 `+0.5%` is honest about being a small addition of positions. Formerly `OI 3 ↑` —
@@ -68,19 +59,15 @@ bigger-looking, and meaningless to a reader.
 ## C. A genuinely opposed read — OI falling
 
 ```
-M16 · CANDLE CLOSE — BOS CONFIRMED
-GODREJCP · BUY @ 903.65
-Signal
-BOS 899.10 · pullback FIB_0.150_0.382 · BUY-EX11 (seed 09:30) · tier B
-Entry +0.51% beyond BOS · EXTENDED — a retest of BOS is the better entry · early window (wider noise)
-Context
-Sector FMCG 59.80 · 15m +4.8 ↑ · rank 4 · below the old gate — advisory only
-NSE movers: not on the F&O gainers top-20
-Edge · OI -3.3% · Vol 41 · Flow 60 · Struct 71 (rvol 1.10x)
-Conviction · # 4 of 8 · score 0.41 · extended breakout
-Combo · # 6 of 8 · score 0.39 · 1/3 gates
-Timing
-Breakout candle 09:50 · observed 09:50:59 IST
+🟢 M16 BUY · GODREJCP @ 903.65 · Tier B
+✅ CANDLE CLOSE — BOS CONFIRMED
+🎯 BOS 899.10 · pullback FIB_0.150_0.382 · BUY-EX11 · seed 09:30 · entry +0.51% beyond BOS · EXTENDED — a retest of BOS is the better entry · early window (wider noise)
+📊 FMCG 59.80 (+4.8 ↑) · rank 4 · below the old gate — advisory only
+📈 Not on the F&O gainers top-20
+⚡ OI -3.3% · Vol 41 · Flow 60 · Struct 71 (rvol 1.10x)
+🏆 Conv #4/8 · 0.41 (extended breakout) · Combo #6/8 · 0.39 (1/3 gates)
+🕐 Breakout candle 09:50 · observed 09:50:59 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 The minus sign is the whole point. OI **fell 3.3%** into a BUY: positions being
@@ -90,19 +77,15 @@ and it is now visible at a glance instead of hidden behind a rank.
 ## D. No OI feed — the line degrades, it does not lie
 
 ```
-M16 · ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED
-NTPC · BUY @ 321.25
-Signal
-BOS 321.15 · pullback FIB_0.150_0.382 + EMA10 · BUY-EX11 (seed 09:40) · tier B
-Entry +0.03% beyond BOS · early window (wider noise)
-Context
-Sector ENE 32.50 · 15m +6.3 ↑ · rank 11 · below the old gate — advisory only
-NSE movers: not on the F&O gainers top-20
-Edge · Vol 0 · Flow 43 · Struct 97 (rvol 0.88x)
-Conviction · # 1 of 6 · score 0.57 · fresh breakout
-Combo · # 3 of 6 · score 0.61 · 2/3 gates
-Timing
-Breakout candle 10:07 · observed 10:07:06 IST
+🟢 M16 BUY · NTPC @ 321.25 · Tier B
+✅ ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED
+🎯 BOS 321.15 · pullback FIB_0.150_0.382 + EMA10 · BUY-EX11 · seed 09:40 · entry +0.03% beyond BOS · early window (wider noise)
+📊 ENE 32.50 (+6.3 ↑) · rank 11 · below the old gate — advisory only
+📈 Not on the F&O gainers top-20
+⚡ Vol 0 · Flow 43 · Struct 97 (rvol 0.88x)
+🏆 Conv #1/6 · 0.57 (fresh breakout) · Combo #3/6 · 0.61 (2/3 gates)
+🕐 Breakout candle 10:07 · observed 10:07:06 IST
+📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.
 ```
 
 `OI` is simply absent. A missing feed never prints `0%` and never prints a
@@ -114,9 +97,9 @@ number it does not have.
 
 | Event | Line reads |
 |---|---|
-| OI exactly unchanged | `Edge · OI flat · Vol 40` |
-| Direction known, size unreadable | `Edge · OI rising · …` |
-| Score present but nothing rebuildable | `Edge · OI n/a · …` |
+| OI exactly unchanged | `⚡ OI flat · Vol 40` |
+| Direction known, size unreadable | `⚡ OI rising · …` |
+| Score present but nothing rebuildable | `⚡ OI n/a · …` |
 
 None of these prints a 0-100 score. A bare number told nobody whether open
 interest rose or fell, or by how much.

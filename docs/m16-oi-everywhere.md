@@ -11,7 +11,7 @@ A full pass over every place a person can read an OI number, with the real
 
 | Surface | 12-11 PIIND | State |
 |---|---|---|
-| Alert text | `Edge · OI +2.1% · Vol 0 · Flow 77` | ✓ |
+| Alert text | `⚡ OI +2.1% · Vol 0 · Flow 77` | ✓ |
 | Audit ledger, per alert | `10:40:08 PIIND SELL … \| OI +2.06%` | ✓ |
 | Audit section **10** (new) | `Change in open interest … Five-minute OI tape` | ✓ |
 | EOD compare column | `OI%` beside `OIscore` | ✓ |
