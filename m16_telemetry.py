@@ -21,13 +21,25 @@ day return, member/coverage counts and the sector's leading stock per side.
 The live session appends one JSON line per candle (`<date>.jsonl`) as the boards
 arrive, so a crashed shift loses nothing; `build()` turns those lines into the
 two reports. Persistence scores are M6's own board values, never recomputed.
+
+The plain trail is a working file (git-ignored, like the tapes' JSONL): a shift
+spans several workflow runs with a fresh checkout each time, so the committed
+gzip twin `telemetry_M16_<date>.jsonl.gz` is the handoff — the same twin
+pattern that carries the movers/OI tapes across segments (their 2026-12-01
+tail loss is this file's warning). `load()` reads twin then plain (the plain
+file wins per candle) and `pack()` writes the twin from that merge, so a
+segment can never drop what the earlier ones recorded.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import math
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
 
 # EOD documents live in `reports/` (see report.py). The replay CLI resolves its
 # inputs from the same directory first and the checkout root second, so an
@@ -109,29 +121,73 @@ def append(path, record):
         handle.write(json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n")
 
 
+def packed_path(day, root="."):
+    """The committed gzip twin of the trail — the segment handoff file."""
+    return path_for(day, ".jsonl.gz", root)
+
+
 def load(path):
-    """Read a JSONL trail; the last line for a candle wins."""
+    """Read a JSONL trail; the last line for a candle wins.
+
+    The committed gzip twin (`<path>.gz`) is read first and the plain file
+    overrides it candle by candle, so a fresh checkout that only has the twin
+    still sees the whole day while the segment running now still wins. Same
+    precedence the movers/OI tapes use in their own `load`.
+    """
     path = Path(path)
-    if not path.exists():
-        return []
-    records, seen = [], {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
+    records = {}
+    for source in (Path(str(path) + ".gz"), path):
+        if not source.exists():
             continue
         try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
+            text = (gzip.open(source, "rt", encoding="utf-8").read()
+                    if source.suffix == ".gz" else source.read_text(encoding="utf-8"))
+        except (OSError, EOFError, UnicodeDecodeError):
             continue
-        candle = record.get("t")
-        if not candle:
-            continue
-        if candle in seen:
-            records[seen[candle]] = record
-        else:
-            seen[candle] = len(records)
-            records.append(record)
-    return sorted(records, key=lambda r: r["t"])
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            candle = record.get("t")
+            if candle:
+                records[candle] = record
+    return [records[candle] for candle in sorted(records)]
+
+
+def pack(day, root="."):
+    """Write the gzip twin the repository keeps; the plain JSONL stays ignored.
+
+    Merges the twin already committed with whatever the current segment
+    appended (plain wins per candle) before writing, so packing after a
+    handoff never drops the earlier segments — the 2026-12-15 failure mode,
+    where the EOD reports saw 10 of 72 candles.
+    """
+    plain, target = path_for(day, ".jsonl", root), packed_path(day, root)
+    records = load(plain)
+    if not records:
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    raw = "".join(json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n"
+                  for record in records)
+    target.write_bytes(gzip.compress(raw.encode("utf-8"), mtime=0))
+    return target
+
+
+def restore(day, root="."):
+    """Unpack the committed gzip twin when the plain file is gone (new runner)."""
+    plain, twin = path_for(day, ".jsonl", root), packed_path(day, root)
+    if plain.exists() or not twin.exists():
+        return 0
+    plain.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        plain.write_bytes(gzip.decompress(twin.read_bytes()))
+    except (OSError, EOFError):
+        return 0
+    return len(load(plain))
 
 
 def stock_metrics(bars, prev_close, close_ts):
@@ -458,7 +514,19 @@ def main(argv):
 
         python m16_telemetry.py 2026-12-01                     # from the live trail
         python m16_telemetry.py 2026-11-30 --replay --state state16.json --out /tmp/t
+        python m16_telemetry.py --pack                         # write the committed .gz twin
+        python m16_telemetry.py --restore                      # unpack it into the plain file
     """
+    if "--pack" in argv or "--restore" in argv:
+        positional = [a for a in argv if not a.startswith("--")]
+        day = positional[0] if positional else datetime.now(IST).strftime("%Y-%m-%d")
+        if "--restore" in argv:
+            print(f"telemetry trail {day}: restored {restore(day)} candle(s)")
+        if "--pack" in argv:
+            target = pack(day)
+            print(f"telemetry trail {day}: packed -> {target.name}" if target
+                  else f"telemetry trail {day}: nothing to pack")
+        return 0
     args = [a for a in argv if not a.startswith("--")]
     if not args:
         raise SystemExit(__doc__.strip().splitlines()[4].strip())

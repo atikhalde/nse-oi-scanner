@@ -622,7 +622,10 @@ def main(argv=None):
     out_dir = Path(args.out) if args.out else root / "reports" / "M16"
 
     movers_payload = stocks_payload = None
-    records = m16_telemetry.load(m16_telemetry.existing_path(args.day, "stocks", root=root))
+    # The candle trail itself (plain or its committed gzip twin). The old
+    # suffix "stocks" asked for `telemetry_M16_<day>stocks` — a file nothing
+    # writes — so `records` was always empty and this rebuild never ran.
+    records = m16_telemetry.load(m16_telemetry.existing_path(args.day, ".jsonl", root=root))
     if records:
         stocks_payload, _sectors = m16_telemetry.build(args.day, records)
         movers_payload = m16_telemetry.build_movers(args.day, records)

@@ -155,7 +155,13 @@ def oi_sample(universe=OI_ALL, timeout=12):
     a reason a reader can act on. An empty ``rows`` means no usable feed, never
     "no OI moved".
     """
-    wanted = None if universe == OI_ALL else set(universe)
+    # `_oi_rows` filters with `allowed is not OI_ALL and sym not in allowed`, so
+    # the tape's whole-page request must carry the SENTINEL, not None: passing
+    # None made the first row evaluate `sym not in None`, the TypeError escaped
+    # this "Never raises" contract, and every five-minute OI bucket of
+    # 2026-12-15 recorded `unavailable TypeError` (the alert path was immune —
+    # `nse_oi_data` always builds a real set).
+    wanted = OI_ALL if universe == OI_ALL else set(universe)
     for transport in ("curl_cffi", "requests"):
         if transport == "curl_cffi":
             try:
@@ -198,7 +204,15 @@ def oi_sample(universe=OI_ALL, timeout=12):
                     if not items:
                         _oi_note(transport, host, url, note="unrecognised payload")
                         break
-                    data = _oi_rows(items, wanted)
+                    try:
+                        data = _oi_rows(items, wanted)
+                    except Exception as exc:
+                        # Never raises: a row the parser cannot walk is a failed
+                        # bucket with a reason the tape can record, not an
+                        # exception out of here.
+                        _oi_note(transport, host, url,
+                                 error=f"{type(exc).__name__}: {exc}"[:100])
+                        break
                     if not data:
                         _oi_note(transport, host, url, note="no usable OI rows")
                         break

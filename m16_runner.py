@@ -3025,6 +3025,15 @@ def readiness_check(target_day=None, probe_movers=None):
             workflow_issues.append("the OI tape is not packed into the commit (it would die at the handoff)")
         if "reports/M16/oi_tape_*.jsonl.gz" not in wf_text:
             workflow_issues.append("the OI tape twin is not committed by the live workflow")
+        # The per-candle telemetry trail has the same handoff constraint and its
+        # own twin: the plain .jsonl is git-ignored, so without the committed
+        # gzip every fresh checkout starts the EOD reports from the last
+        # segment only (2026-12-15: stocks/sectors/edge covered 10 of 72
+        # candles; the movers tape had the identical bug on 2026-12-01).
+        if "m16_telemetry.py --pack" not in wf_text:
+            workflow_issues.append("the telemetry trail is not packed into the commit (it would die at the handoff)")
+        if "reports/M16/telemetry_M16_*.jsonl.gz" not in wf_text:
+            workflow_issues.append("the telemetry trail twin is not committed by the live workflow")
         # The prior-day history is the one input every seed and every sector score
         # depends on, and it is git-ignored (see .gitignore): it reaches this runner
         # only through the cache ladder. On 2026-12-10 the transport was missing and
@@ -3235,6 +3244,12 @@ def main():
                 print("M16 OI tape: restored today's committed snapshot file")
         except Exception as exc:
             print(f"M16 OI tape restore skipped: {type(exc).__name__}: {exc}")
+        try:
+            import m16_telemetry
+            if m16_telemetry.restore(st["date"]):
+                print("M16 telemetry trail: restored today's committed snapshot file")
+        except Exception as exc:
+            print(f"M16 telemetry restore skipped: {type(exc).__name__}: {exc}")
     st["sector_gate_required"] = True
     cache = {sym: shared.symbol_history(sym, st["date"]) for sym in shared.L.SYMS}
     dormant = sorted(inactive_symbols(cache))
