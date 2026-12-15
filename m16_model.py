@@ -560,11 +560,16 @@ def arm_swing_watch(st, key, bar, context):
 def watch_swing_bos(st, symbol, bar, context, now, max_lag=30):
     """Ask the missed labels' levels again on this close. First clear wins.
 
-    Only bars *after* the label candle are judged, only before the same 11:00
-    boundary `momentum_bos` uses, and only while the setup is still waiting as a
-    rally. Measured on the three 2026 sessions: 16 extra closes clear their level
-    inside the window at +0.44% to the close (+0.39% with the -0.75% stop, 62% up)
-    against +0.27%/+0.37% for the labels that clear on their own candle.
+    Only bars *after* the label candle are judged, only on candles that START
+    before the same 11:00 morning boundary `momentum_bos` uses, and only while
+    the setup is still waiting as a rally. Labels are seeded only up to the
+    10:50 candle, so 10:55 - closing exactly at 11:00 - is the last candle
+    that may confirm one: judging by candle END stranded every late label with
+    an empty watch window (BAJAJ-AUTO, 15-Dec: level 10,678 cleared at 10,706
+    on that candle, no alert could ever fire). Measured on the three 2026
+    sessions: 16 extra closes clear their level inside the window at +0.44% to
+    the close (+0.39% with the -0.75% stop, 62% up) against +0.27%/+0.37% for
+    the labels that clear on their own candle.
     """
     required = {"dt", "open", "high", "low", "close", "ema9", "ema10"}
     watching = [k for k, s in st["setups"].items()
@@ -574,7 +579,11 @@ def watch_swing_bos(st, symbol, bar, context, now, max_lag=30):
         return False
     t, now = stamp(bar["dt"]), stamp(now)
     end = t + pd.Timedelta(minutes=5)
-    if end > now or not before(end, "11:00:00"):
+    # The candle must be closed, and must START before 11:00. momentum_bos's
+    # end-based boundary is equivalent for label candles (seeded only up to
+    # 10:50, ending by 10:55) - on a later confirming candle it excluded
+    # 10:55 itself, the only candle a 10:50 label has left.
+    if end > now or not before(t, "11:00:00"):
         return False
     ctx = context.copy()
     ctx["dt"] = ctx["dt"].map(stamp)

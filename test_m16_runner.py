@@ -1421,6 +1421,16 @@ class SwingWatchTests(unittest.TestCase):
         key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
         return st, key, rows
 
+    def late_rows(self):
+        """The same shape as `rows()`, shifted so the label lands on 10:50.
+
+        BAJAJ-AUTO, 15-Dec: the 10:50 BUY-EX closed just under its swing high
+        and the level was cleared by the NEXT candle, 10:55 - the last candle
+        that starts before 11:00.
+        """
+        return [dict(b, dt=(pd.Timestamp(b['dt']) + pd.Timedelta(minutes=65)).isoformat())
+                for b in self.rows()]
+
     def test_missed_label_level_is_watched_until_a_close_clears_it(self):
         st, key, rows = self.seeded()
         self.assertFalse(M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:01')))
@@ -1460,11 +1470,34 @@ class SwingWatchTests(unittest.TestCase):
         self.assertFalse(M.watch_swing_bos(st, 'A', bars[-1], pd.DataFrame(bars), at('10:00:01')))
         self.assertEqual(st['setups'][key]['phase'], 'rally')
 
-    def test_watch_stops_at_the_same_eleven_oclock_boundary(self):
-        st, key, rows = self.seeded()
+    def test_watch_can_confirm_on_the_last_morning_candle(self):
+        # BAJAJ-AUTO, 15-Dec: a 10:50 label's only clearing candle is 10:55,
+        # which starts before 11:00 but closes exactly at 11:00. The boundary
+        # judges candles by their START, so the clear is no longer stranded.
+        rows = self.late_rows()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
+        self.assertEqual(st['setups'][key]['signal_bar'][11:16], '10:50')
+        self.assertEqual(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)), 105)
+        clears = rows + [bar('10:55', o=104.9, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)]
+        self.assertTrue(M.watch_swing_bos(st, 'A', clears[-1], pd.DataFrame(clears), at('11:00:05')))
+        self.assertEqual(st['setups'][key]['phase'], 'confirmed')
+        self.assertEqual(st['setups'][key]['direct_kind'], 'SWING_BOS_WATCH')
+        self.assertEqual(len(st['events']), 1)
+        event = st['events'][0]
+        self.assertEqual(event['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(event['bos'], 105)
+        self.assertEqual(event['price'], 105.4)
+
+    def test_watch_still_refuses_candles_at_or_after_eleven(self):
+        # The morning boundary itself stays: an 11:00-starting candle can
+        # never confirm, even when close, EMA and first-clear all pass.
+        rows = self.late_rows()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX', rows[-1], pd.DataFrame(rows))
         M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows))
-        late = rows + [bar('10:55', o=106, h=106.5, l=105.8, c=106.2, e9=105, e10=104.6)]
-        self.assertFalse(M.watch_swing_bos(st, 'A', late[-1], pd.DataFrame(late), at('11:00:01')))
+        late = rows + [bar('11:00', o=104.9, h=105.6, l=104.2, c=105.4, e9=104, e10=103.8)]
+        self.assertFalse(M.watch_swing_bos(st, 'A', late[-1], pd.DataFrame(late), at('11:05:05')))
         self.assertFalse(st['events'])
 
     def test_watch_expires_after_an_hour(self):
