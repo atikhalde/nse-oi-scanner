@@ -428,7 +428,23 @@ def swing_level(prior, sign):
     return level, at
 
 
-def momentum_bos(st, key, bar, context, now, max_lag=30):
+def first_direct_before_0946(st, setup):
+    """Ruled 2026-12-15: a second BOS only if the first DIRECT_BOS_CONFIRMED
+    fired before 09:46 - i.e. on the 09:40-09:45 candle or an earlier one.
+    Exactly one first direct alert may exist: none yet, or the second one
+    already fired, closes the gate."""
+    firsts = [e for e in st["events"]
+              if e.get("kind") == "DIRECT_BOS_CONFIRMED"
+              and e.get("symbol") == setup["symbol"]
+              and e.get("side") == setup["side"]
+              and e.get("seed") == setup["signal_bar"]]
+    if len(firsts) != 1:
+        return False
+    end = stamp(firsts[0]["bar"]) + pd.Timedelta(minutes=5)
+    return before(end, "09:46:00")
+
+
+def momentum_bos(st, key, bar, context, now, max_lag=30, second=False):
     """The original label closed beyond its own swing extreme: first BOS, no pullback.
 
     `direct_original_bos` reconstructs a rally -> pullback -> arm pattern and only
@@ -445,10 +461,23 @@ def momentum_bos(st, key, bar, context, now, max_lag=30):
     same EMA rule) but asks the question the chart asks: did THIS candle close
     beyond the prior swing extreme, freshly? `bos` becomes that extreme - the line
     the chart draws - instead of a later peak.
+
+    `second=True` is the ruled exception (2026-12-15): a CONFIRMED setup whose
+    first DIRECT_BOS_CONFIRMED fired on the 09:40-09:45 candle or earlier may ask
+    the same question once more on a later close - same 11:00 boundary, same EMA
+    filter, same swing-extreme close test, same freshness, and only once
+    (`second_bos_done`).
     """
     original = st["setups"].get(key)
     required = {"dt", "open", "high", "low", "close", "ema9", "ema10"}
-    if not original or original["phase"] != "rally" or not required.issubset(context.columns):
+    if not original or not required.issubset(context.columns):
+        return False
+    if second:
+        if (original["phase"] != "confirmed" or not original.get("direct_bos")
+                or original.get("second_bos_done")
+                or not first_direct_before_0946(st, original)):
+            return False
+    elif original["phase"] != "rally":
         return False
     t, now = stamp(bar["dt"]), stamp(now)
     end = t + pd.Timedelta(minutes=5)
@@ -470,13 +499,16 @@ def momentum_bos(st, key, bar, context, now, max_lag=30):
         return False
     if sign * (prev_close - level) > 0:
         return False          # broken earlier: this is a continuation, not the first BOS
-    return confirm_swing_bos(
+    fired = confirm_swing_bos(
         st, key, bar, level=level,
         peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
         anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
         pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
         pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), swing_bars=len(prior),
         now=now, end=end, max_lag=max_lag, direct_kind="SWING_BOS")
+    if second and fired:
+        original["second_bos_done"] = True
+    return fired
 
 
 def confirm_swing_bos(st, key, bar, level, peak_bar, anchor, pullback_low, pullback_high,
@@ -609,6 +641,28 @@ def watch_swing_bos(st, symbol, bar, context, now, max_lag=30):
             pullback_low=watch["pullback_low"], pullback_high=watch["pullback_high"],
             pattern_start=watch["pattern_start"], swing_bars=watch["swing_bars"],
             now=now, end=end, max_lag=max_lag, direct_kind="SWING_BOS_WATCH") or fired
+    return fired
+
+
+def second_bos(st, symbol, bar, context, now, max_lag=30):
+    """One more BOS for a setup whose first DIRECT_BOS_CONFIRMED was early.
+
+    Ruled 2026-12-15: "allow second bos only if DIRECT_BOS_CONFIRMED fired
+    before 09:46 (09:40-09:45 candle) ... intact all other as it is". A
+    CONFIRMED setup with exactly one, early, direct alert asks `momentum_bos`
+    the same question again on a later close: same 11:00 boundary, same EMA
+    filter, same swing-extreme close test, same freshness, one second alert
+    per setup (`second_bos_done`). The state machine, the pullback re-entry
+    and the level watch are untouched.
+    """
+    required = {"dt", "open", "high", "low", "close", "ema9", "ema10"}
+    if not required.issubset(context.columns):
+        return False
+    fired = False
+    for key, s in list(st["setups"].items()):
+        if s.get("symbol") != symbol or s.get("phase") != "confirmed" or not s.get("direct_bos"):
+            continue
+        fired = momentum_bos(st, key, bar, context, now, max_lag, second=True) or fired
     return fired
 
 

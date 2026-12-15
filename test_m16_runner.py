@@ -1621,6 +1621,98 @@ class FirstSwingBreakTests(unittest.TestCase):
         self.assertNotIn('Pullback None', sections)
 
 
+class SecondBosTests(unittest.TestCase):
+    """Ruled 2026-12-15: 'allow second bos only if DIRECT_BOS_CONFIRMED fired
+    before 09:46 (09:40-09:45 candle) ... intact all other as it is'.
+
+    First break on the 09:40 candle (ends 09:45, before 09:46), then a later
+    close beyond the NEXT swing extreme - MPHASIS, 15-Dec: first direct at
+    09:35, second break on the 10:50 candle (close 2,503.5 over the 2,499.1
+    window high).
+    """
+
+    def trend(self):
+        rows = [bar('09:10', o=100, h=101, l=99.5, c=100.5, e9=100, e10=100),
+                bar('09:15', o=100.5, h=102, l=100.4, c=101.8, e9=100.6, e10=100.3),
+                bar('09:20', o=101.8, h=104, l=101.5, c=103.0, e9=101.5, e10=100.9),
+                bar('09:25', o=103.0, h=104.5, l=102.8, c=103.5, e9=102.6, e10=101.8),
+                bar('09:30', o=103.5, h=104.8, l=103.2, c=103.8, e9=103.2, e10=102.5),
+                bar('09:35', o=103.8, h=105.0, l=103.6, c=104.2, e9=103.6, e10=102.9),
+                bar('09:40', o=104.2, h=106.0, l=104.0, c=105.5, e9=104.0, e10=103.3),
+                bar('10:00', o=105.5, h=106.2, l=105.0, c=105.8, e9=104.6, e10=104.0),
+                bar('10:05', o=105.8, h=106.4, l=105.4, c=106.0, e9=105.0, e10=104.4),
+                bar('10:10', o=106.0, h=106.6, l=105.6, c=106.2, e9=105.4, e10=104.8),
+                bar('10:15', o=106.2, h=107.0, l=105.8, c=105.9, e9=105.7, e10=105.1),
+                bar('10:20', o=105.9, h=106.5, l=105.5, c=106.1, e9=105.9, e10=105.4),
+                bar('10:25', o=106.1, h=106.6, l=105.7, c=106.2, e9=106.0, e10=105.6),
+                bar('10:30', o=106.2, h=106.7, l=105.8, c=106.0, e9=106.1, e10=105.8),
+                bar('10:35', o=106.0, h=106.5, l=105.6, c=105.9, e9=106.0, e10=105.8),
+                bar('10:40', o=105.9, h=106.4, l=105.5, c=106.2, e9=106.0, e10=105.9),
+                bar('10:45', o=106.2, h=107.8, l=106.0, c=107.5, e9=106.1, e10=106.0)]
+        return rows
+
+    def started(self):
+        """Seed at 09:40, first DIRECT_BOS_CONFIRMED on that early candle."""
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[6], pd.DataFrame(rows[:7]))
+        self.assertTrue(M.momentum_bos(st, key, rows[6], pd.DataFrame(rows[:7]), at('09:45:05')))
+        self.assertEqual(st['events'][0]['bar'], rows[6]['dt'])
+        self.assertEqual(st['setups'][key]['phase'], 'confirmed')
+        return st, key, rows
+
+    def test_early_first_direct_allows_exactly_one_second_bos(self):
+        st, key, rows = self.started()
+        self.assertTrue(M.second_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('10:50:05')))
+        self.assertEqual(len(st['events']), 2)
+        second = st['events'][-1]
+        self.assertEqual(second['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(second['bar'], rows[-1]['dt'])
+        self.assertEqual(second['bos'], 107.0)          # the NEXT window extreme
+        self.assertEqual(second['price'], 107.5)
+        setup = st['setups'][key]
+        self.assertEqual(setup['phase'], 'confirmed')
+        self.assertTrue(setup['second_bos_done'])
+        self.assertEqual(setup['bos'], 107.0)
+        # ...and no third: the flag closes the gate for good.
+        self.assertFalse(M.second_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('10:51:00')))
+        self.assertEqual(len(st['events']), 2)
+
+    def test_first_direct_on_the_0945_candle_is_too_late(self):
+        st, key, rows = self.started()
+        # Same setup, but the first direct landed on the 09:45 candle: it ends
+        # 09:50, not before 09:46 -> no second BOS ever.
+        st['events'][0]['bar'] = at('09:45').isoformat()
+        self.assertFalse(M.second_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('10:50:05')))
+        self.assertEqual(len(st['events']), 1)
+        self.assertNotIn('second_bos_done', st['setups'][key])
+
+    def test_no_second_without_the_first_direct_event(self):
+        st, key, rows = self.started()
+        st['events'] = []                # confirmed without a DIRECT_BOS_CONFIRMED
+        self.assertFalse(M.second_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('10:50:05')))
+        self.assertEqual(st['events'], [])
+
+    def test_a_rally_setup_is_not_a_second_bos_candidate(self):
+        rows = self.trend()
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[6], pd.DataFrame(rows[:7]))
+        self.assertEqual(st['setups'][key]['phase'], 'rally')
+        self.assertFalse(M.second_bos(st, 'A', rows[-1], pd.DataFrame(rows), at('10:50:05')))
+        self.assertEqual(st['events'], [])
+
+    def test_runner_asks_the_second_bos_on_an_unlabeled_candle(self):
+        # The 10:50 candle carries no new indicator code: the runner still has
+        # to ask - second_bos runs beside watch_swing_bos on every close.
+        st, key, rows = self.started()
+        context = [dict(r) for r in rows]
+        R.apply(st, 'A', [(rows[-1], None, None, context)], at('10:50:05'))
+        self.assertEqual(len(st['events']), 2)
+        self.assertEqual(st['events'][-1]['kind'], 'DIRECT_BOS_CONFIRMED')
+        self.assertEqual(st['events'][-1]['bar'], rows[-1]['dt'])
+        self.assertTrue(st['setups'][key]['second_bos_done'])
+
+
 class ShallowPullbackArmTests(unittest.TestCase):
     """A fast leader pulls back less than 23.6% of its leg before breaking out.
 
