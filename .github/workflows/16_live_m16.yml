@@ -34,7 +34,7 @@ concurrency:
 jobs:
   continuation:
     runs-on: ubuntu-latest
-    # Cover 08:55 -> ~14:20 IST in one uninterrupted shift (well past the 12:30
+    # Cover 08:55 -> ~14:20 IST in one uninterrupted shift (well past the 11:35
     # entry cutoff), then hand off once through 15:31 IST EOD report delivery.
     timeout-minutes: 350
     env:

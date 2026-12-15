@@ -483,17 +483,17 @@ class BosParityTests(Harness):
     freshness policy, the same "post-cutoff is an observation, not an entry"."""
 
     def test_the_confirmation_cutoff_applies_like_bos(self):
-        """A candle CLOSING at or after 12:30 can never be a re-entry."""
+        """A candle CLOSING at or after 11:35 can never be a re-entry."""
         st = self.feed(self.state(), [
-            bar("12:20", 99.0, 100.0, 100.5),    # dip, closes 12:25 -> allowed
-            bar("12:25", 101.0, 100.2, 100.6),   # closes 12:30 -> refused
+            bar("11:25", 99.0, 100.0, 100.5),    # dip, closes 11:30 -> allowed
+            bar("11:30", 101.0, 100.2, 100.6),   # closes 11:35 -> refused
         ])
         self.assertEqual([e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
 
     def test_a_close_before_the_cutoff_still_fires(self):
         st = self.feed(self.state(), [
-            bar("12:15", 99.0, 100.0, 100.5),
-            bar("12:20", 101.0, 100.2, 100.6),   # closes 12:25
+            bar("11:20", 99.0, 100.0, 100.5),
+            bar("11:25", 101.0, 100.2, 100.6),   # closes 11:30
         ])
         self.assertEqual(len(st["events"]), 2)   # original + re-entry
         # `live` also depends on the sector/movers gates, which this harness
@@ -531,27 +531,27 @@ class BosParityTests(Harness):
         self.assertFalse(st["events"][-1]["live"])
 
     def test_expiry_inside_the_window_would_have_killed_the_dip(self):
-        """The bug this parity fix removes. `expire()` retires a setup at 12:30;
+        """The bug this parity fix removes. `expire()` retires a setup at 11:35;
         before the fix that made the setup terminal, its pending dip was skipped
-        for the rest of the session. A dip recorded at 12:15 whose reclaim lands
-        at 12:25 must still alert, even though the cycle ends in expiry."""
+        for the rest of the session. A dip recorded at 11:20 whose reclaim lands
+        at 11:25 must still alert, even though the cycle ends in expiry."""
         st = self.state()
-        self.feed(st, [bar("12:15", 99.0, 100.0, 100.5)])
+        self.feed(st, [bar("11:20", 99.0, 100.0, 100.5)])
         self.assertIsNotNone(st["setups"]["k"].get("pb_dip"))
-        # a mid-window expiry is a no-op at 12:20 (the BOS cutoff is 12:30)
-        M.expire(st, at("12:20"))
+        # a mid-window expiry is a no-op at 11:25 (the BOS cutoff is 11:35)
+        M.expire(st, at("11:25"))
         self.assertEqual(st["setups"]["k"]["phase"], "armed")
-        self.feed(st, [bar("12:20", 101.0, 100.2, 100.6)])
+        self.feed(st, [bar("11:25", 101.0, 100.2, 100.6)])
         self.assertEqual(len(st["events"]), 2)   # original + re-entry
 
     def test_expiry_at_the_cutoff_records_why_it_stopped(self):
         st = self.state()
-        # a dip whose candle closed at 12:25 is inside the window; the expiry
-        # at 12:30 then finds it still unreclaimed
-        self.feed(st, [bar("12:20", 99.0, 100.0, 100.5)])
-        M.expire(st, at("12:30"))
+        # a dip whose candle closed at 11:30 is inside the window; the expiry
+        # at 11:35 then finds it still unreclaimed
+        self.feed(st, [bar("11:25", 99.0, 100.0, 100.5)])
+        M.expire(st, at("11:35"))
         self.assertEqual(st["setups"]["k"]["phase"], "expired")
-        self.assertIn("12:30 cutoff", st["setups"]["k"]["pb_dropped_note"])
+        self.assertIn("11:35 cutoff", st["setups"]["k"]["pb_dropped_note"])
 
 
 class AlertTextTests(Harness):
