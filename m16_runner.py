@@ -1288,7 +1288,12 @@ def event_fresh(event, now, grace=0.):
     if event["kind"] == "RUNNING_BREAK":
         return start <= now < end  # NEVER send a provisional alert after close
     # A gate that published late extends only its own alert's window.
-    return 0 <= (now-end).total_seconds() <= MAX_LAG + allowance
+    # The close-window matches the model's own live stamp
+    # (m16_model.FRESH_TOLERANCE_SECONDS, the same `now - close` check): on
+    # 2026-12-16 delivery expired at 30s while the model stamped live at 120s
+    # and 13 alerts died in between (discovered 31-107s after the close).
+    # The age bound above still forces the send within 30s of the observation.
+    return 0 <= (now-end).total_seconds() <= model.FRESH_TOLERANCE_SECONDS + allowance
 
 
 def sector_send_ok(st, event, now):

@@ -132,7 +132,9 @@ class SectorTests(unittest.TestCase):
         st = self.pending_close()
         st['sector_snapshots'] = state()['sector_snapshots']
         with patch.object(R.time, 'monotonic', return_value=0), patch.object(R.tg,'send_message_to') as send:
-            R.flush(st, at('09:55:33'), dry_run=True)
+            # close 09:55 + 135s: past FRESH_TOLERANCE_SECONDS, so the close is
+            # genuinely expired when the board finally arrives.
+            R.flush(st, at('09:57:15'), dry_run=True)
             send.assert_not_called()
         self.assertEqual(next(iter(st['outbox'].values()))['status'], 'expired_unsent')
         self.assertFalse(st['events'][0]['live'])
