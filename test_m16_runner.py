@@ -1846,6 +1846,18 @@ class RunnerTests(unittest.TestCase):
         future['observed'] = at('09:55:30').isoformat()
         self.assertFalse(R.event_fresh(future, at('09:55:25')))  # observation cannot be from the future
 
+    def test_close_window_matches_the_models_live_tolerance(self):
+        # 2026-12-16: delivery expired at close+30s while the model stamped
+        # live at close+120s (FRESH_TOLERANCE_SECONDS) and 13 alerts died in
+        # the gap. A candle discovered inside the model's tolerance must be
+        # sendable; the send itself stays capped at 30s after the observation.
+        event = self.event()                              # bar 09:50, close 09:55
+        event['observed'] = at('09:56:30').isoformat()    # discovered 90s after the close
+        self.assertTrue(R.event_fresh(event, at('09:56:35')))   # age 5s, close+95s
+        self.assertFalse(R.event_fresh(event, at('09:57:10')))  # age 40s: observation gone stale
+        event['observed'] = at('09:57:30').isoformat()    # discovered 150s after the close
+        self.assertFalse(R.event_fresh(event, at('09:57:32')))  # past the model's own tolerance
+
     def test_awaiting_board_is_not_expired_inside_the_wait_cap(self):
         event = self.event()
         st = self.board_state(event, observed='09:50')
