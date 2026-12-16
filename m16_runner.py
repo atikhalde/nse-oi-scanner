@@ -277,7 +277,8 @@ def deliver_telemetry(st):
         ledger = st.setdefault(f"eod_telemetry_{kind}_deliveries", {})
         ok = deliver_targets(st, ledger,
                              lambda token, chat, path=path, caption=caption:
-                             tg.send_document_to(token, chat, str(path), caption=caption)) and ok
+                             tg.send_document_to(token, chat, str(path), caption=caption),
+                             retry_pause=5) and ok
     st["telemetry_health"] = dict(ok=ok, candles=len(records),
                                   files=[str(path) for path, _ in reports.values()])
     save(st)
@@ -391,11 +392,21 @@ def target_id(token, chat):
     return hashlib.sha256((token + "\0" + chat).encode()).hexdigest()[:24]
 
 
-def deliver_targets(st, ledger, sender, can_send=lambda: True):
+def deliver_targets(st, ledger, sender, can_send=lambda: True, retry_pause=0):
     """Persist per-destination acknowledgements; retry failed targets only.
 
     `sending` after a crash is uncertain and is not blindly resent. This does
     not prevent delivery/retry to the OTHER destination.
+
+    A target that answers False records *why* in `st["delivery_fail_reasons"]`
+    (read from telegram_bot.last_fail) so the audit PDF and the EOD notice can
+    name the error instead of a bare `failed` (2026-12-16: the mirror rejected
+    every EOD document and the HTTP status never left the run log).
+
+    `retry_pause` re-attempts a False target once inside the same call, after
+    the pause: EOD documents use it so a transient blip does not cost a
+    destination its whole report for the day. The alert path keeps the default
+    0 — its sends live inside the 30-second freshness window.
     """
     targets = telegram_targets()
     for token, chat in targets:
@@ -408,11 +419,27 @@ def deliver_targets(st, ledger, sender, can_send=lambda: True):
             continue
         ledger[key] = "sending"
         save(st)
-        try:
-            ledger[key] = "sent" if sender(token, chat) else "failed"
-        except Exception:
+        error, ok = None, False
+        for attempt in range(2 if retry_pause else 1):
+            if attempt:
+                time.sleep(retry_pause)
+            try:
+                ok = bool(sender(token, chat))
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                ok = False
+            if ok:
+                break
+        if ok:
+            ledger[key] = "sent"
+            reasons = st.get("delivery_fail_reasons")
+            if isinstance(reasons, dict):
+                reasons.pop(key, None)
+        else:
             ledger[key] = "failed"
-            print("M16 delivery failed for one destination; other targets still attempted")
+            reason = error or tg.last_fail(chat) or "sender returned False"
+            st.setdefault("delivery_fail_reasons", {})[key] = reason
+            print(f"TG_FAIL target={key}: {reason}")
         save(st)
     return all(ledger.get(target_id(*target)) == "sent" for target in targets)
 
@@ -478,6 +505,59 @@ def announce_delivery_health(st):
               f"HTTP 404 'chat not found'.")
         st["delivery_alerts"] = sorted(already | set(broken))
     return broken
+
+
+def announce_eod_failure(st):
+    """One Telegram notice per day when EOD documents missed a destination.
+
+    2026-12-16 the mirror's (token, chat) pair had changed mid-session and
+    rejected every EOD document; the only traces were `failed` rows in the
+    ledgers and an annotation that never printed (no cycle runs after the EOD
+    sends, so announce_delivery_health had its chance only during the session).
+    The destination that DID receive the reports is told exactly what failed
+    and why, once per day, and the state flag stops the retry cron from
+    repeating it.
+    """
+    ledgers = {name: led for name, led in st.items()
+               if isinstance(led, dict) and name.startswith("eod_") and name.endswith("_deliveries")}
+    failed = {}
+    for name, led in ledgers.items():
+        for key, status in led.items():
+            if status == "failed":
+                failed.setdefault(key, []).append(name)
+    if st.get("eod_failure_notice") == st.get("date"):
+        return False
+    reasons = st.get("delivery_fail_reasons") or {}
+    lines = [f"⚠️ M16 EOD delivery incomplete — {st.get('date')}"]
+    for key, names in failed.items():
+        labels = sorted({(name[4:-len('_deliveries')] or 'txt').replace('_', '-') for name in names})
+        reason = str(reasons.get(key) or "unknown (see TG_FAIL lines in the run log)")[:240]
+        lines.append(f"• {key}: {len(names)} document(s) failed — {', '.join(labels)}")
+        lines.append(f"  reason: {reason}")
+    if failed:
+        lines.append("Check M16_BOT_TOKEN_2 / M16_CHAT_ID_2 if this destination should receive reports.")
+    else:
+        lines.append("• an EOD report could not be built or sent; details are in 'diagnostics' of the audit PDF")
+    text = "\n".join(lines)
+    healthy = []
+    try:
+        healthy = [(tok, chat) for tok, chat in telegram_targets()
+                   if ledgers.get("eod_deliveries", {}).get(target_id(tok, chat)) == "sent"]
+        if not healthy:
+            healthy = [credentials()]
+    except Exception:
+        pass
+    attempted = 0
+    for tok, chat in healthy:
+        try:
+            tg.send_message_to(tok, chat, text)
+            attempted += 1
+        except Exception as exc:
+            print(f"TG_FAIL eod-notice chat={chat}: {type(exc).__name__}: {exc}")
+    st["eod_failure_notice"] = st.get("date")
+    save(st)
+    print(f"M16 EOD incomplete-day notice attempted for {attempted} destination(s)")
+    return bool(attempted)
 
 
 def sample_alert_event(symbol="AXISBANK", price=1259.70):
@@ -1440,7 +1520,8 @@ def deliver_movers_report(st):
     ok = deliver_targets(st, st.setdefault("eod_movers_pdf_deliveries", {}),
                          lambda token, chat: tg.send_document_to(
                              token, chat, str(path),
-                             caption=movers_report.CAPTION.format(day=day)))
+                             caption=movers_report.CAPTION.format(day=day)),
+                         retry_pause=5)
     health["movers_report"] = dict(ok=ok, snapshots=facts["recorded"], file=path.name,
                                    coverage=movers_tape.coverage_line(facts),
                                    oi_snapshots=oi_facts["recorded"],
@@ -1493,12 +1574,14 @@ def deliver_edge_report(st):
     ok = deliver_targets(st, st.setdefault("eod_edge_pdf_deliveries", {}),
                          lambda token, chat: tg.send_document_to(
                              token, chat, str(pdf_path),
-                             caption=m16_edge_tape.CAPTION.format(day=day)))
+                             caption=m16_edge_tape.CAPTION.format(day=day)),
+                         retry_pause=5)
     ok_json = deliver_targets(st, st.setdefault("eod_edge_json_deliveries", {}),
                               lambda token, chat: tg.send_document_to(
                                   token, chat, str(json_path),
                                   caption=f"M16 edge tape {day} - OI % change / edge "
-                                          "scores, every 5 min (JSON)"))
+                                          "scores, every 5 min (JSON)"),
+                              retry_pause=5)
     health["edge_report"] = dict(ok=ok and ok_json, snapshots=facts["recorded"],
                                  symbols=facts["symbols"], oi_candles=facts["oi_candles"],
                                  pdf=pdf_path.name, json=json_path.name)
@@ -1559,12 +1642,14 @@ def deliver_eod_compare(st):
         lambda token, chat: tg.send_document_to(
             token, chat, str(md_path),
             caption=(f"M16 EOD factor comparison {day} (TXT) - {len(rows)} alerts "
-                     f"delivered, {entries} entries")))
+                     f"delivered, {entries} entries")),
+        retry_pause=5)
     ok_csv = deliver_targets(
         st, st.setdefault("eod_compare_csv_deliveries", {}),
         lambda token, chat: tg.send_document_to(
             token, chat, str(csv_path),
-            caption=f"M16 EOD factor comparison {day} (CSV)"))
+            caption=f"M16 EOD factor comparison {day} (CSV)"),
+        retry_pause=5)
     health["eod_compare"] = dict(ok=ok_text and ok_csv, rows=len(rows), entries=entries,
                                  txt=md_path.name, csv=csv_path.name)
     st["telemetry_health"] = health
@@ -1586,7 +1671,8 @@ def finish(st, dry_run=False):
     report = reports_dir() / f"activity_M16_{st['date']}.txt"
     report.write_text(text, encoding="utf-8")
     txt_ok = deliver_targets(st, st.setdefault("eod_deliveries", {}), lambda token, chat: tg.send_document_to(
-        token, chat, str(report), caption=f"M16 full-day review {st['date']} (TXT)"))
+        token, chat, str(report), caption=f"M16 full-day review {st['date']} (TXT)"),
+        retry_pause=5)
     pdf_ok = False
     try:
         pdf = m16_audit.build_pdf(st, reports_dir() / f"audit_M16_{st['date']}.pdf")
@@ -1596,7 +1682,8 @@ def finish(st, dry_run=False):
         print("M16 PDF build failed; TXT delivery preserved, PDF can retry")
     else:
         pdf_ok = deliver_targets(st, st.setdefault("eod_pdf_deliveries", {}), lambda token, chat: tg.send_document_to(
-            token, chat, str(pdf), caption=f"M16 detailed full-day audit {st['date']} (PDF)"))
+            token, chat, str(pdf), caption=f"M16 detailed full-day audit {st['date']} (PDF)"),
+            retry_pause=5)
     json_ok = True
     if telemetry_enabled():
         try:
@@ -1641,6 +1728,11 @@ def finish(st, dry_run=False):
         compare_ok = False
     st["eod_done"] = txt_ok and pdf_ok and json_ok and movers_ok and edge_ok and compare_ok
     save(st)
+    # No cycle runs after the EOD sends, so the session-loop announcement never
+    # sees an EOD failure: re-check here and tell the healthy destinations.
+    announce_delivery_health(st)
+    if not st["eod_done"]:
+        announce_eod_failure(st)
 
 
 def cycle(st, now, bars_map, cache, pool=None, dry_run=False):

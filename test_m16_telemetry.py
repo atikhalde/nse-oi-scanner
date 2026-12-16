@@ -358,7 +358,7 @@ class RunnerTelemetryTests(unittest.TestCase):
         R.record_telemetry(state, snapshot())
         sent = []
         with patch.object(R, "deliver_targets",
-                          side_effect=lambda st, ledger, sender, can_send=lambda: True: (
+                          side_effect=lambda st, ledger, sender, can_send=lambda: True, retry_pause=0: (
                               sent.append(sender("t", "c")) or True)), \
              patch.object(R.tg, "send_document_to", return_value=True) as document:
             ok = R.deliver_telemetry(state)
@@ -379,11 +379,16 @@ class RunnerTelemetryTests(unittest.TestCase):
                      eod_deliveries={}, eod_pdf_deliveries={})
         with patch.object(R, "telegram_targets", return_value=[("token", "chat")]), \
              patch.object(R.tg, "send_document_to", return_value=True), \
+             patch.object(R.tg, "send_message_to") as msg, \
              patch.object(R, "deliver_telemetry", side_effect=RuntimeError("boom")):
             R.finish(state)
         self.assertFalse(state["eod_done"])
         self.assertIn("telemetry delivery failed", state["diagnostics"][-1]["reason"])
         self.assertFalse(state["telemetry_health"]["ok"])
+        # The day is open and the healthy destination was told about it.
+        self.assertEqual(msg.call_count, 1)
+        self.assertIn("M16 EOD delivery incomplete", msg.call_args.args[2])
+        self.assertEqual(state["eod_failure_notice"], DAY)
 
     def test_no_trail_does_not_block_the_eod_review(self):
         state = dict(date=DAY, events=[], setups={}, diagnostics=[])

@@ -386,8 +386,14 @@ def alert_ledger(st):
                      for v in outbox.values())
     lines.insert(0, f"Outbox summary: {dict(counts)}")
     lines.extend(['TXT delivery acknowledgements: '+pformat(st.get('eod_deliveries', {})),
-                  'PDF delivery acknowledgements (snapshot before sending): '+pformat(st.get('eod_pdf_deliveries', {})),
-                  'Sending after a crash is uncertain, not proof of delivery. Reports cannot contain acknowledgements received after their own creation.'])
+                  'PDF delivery acknowledgements (snapshot before sending): '+pformat(st.get('eod_pdf_deliveries', {}))])
+    # Why a destination failed, when an earlier attempt in the same day already
+    # recorded it: a bare `failed` sent nobody looking at the HTTP status
+    # (2026-12-16: the mirror rejected every EOD document).
+    fail_reasons = st.get('delivery_fail_reasons', {})
+    if fail_reasons:
+        lines.append('Delivery failure reasons: '+pformat(fail_reasons))
+    lines.append('Sending after a crash is uncertain, not proof of delivery. Reports cannot contain acknowledgements received after their own creation.')
     return lines
 
 
