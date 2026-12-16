@@ -164,6 +164,23 @@ def _err(r):
         return r.text[:200]
 
 
+# Why the most recent send to each chat failed, keyed by chat id. The delivery
+# ledgers can only store `failed`; without this the audit PDF and the EOD
+# notice would say a destination failed but never why (2026-12-16: every EOD
+# document failed for the mirror and the HTTP status lived only in the run
+# log). Read through `last_fail()` immediately after a False return.
+LAST_FAIL = {}
+
+
+def last_fail(chat):
+    """The recorded failure detail for this chat, or '' if the last send worked."""
+    return LAST_FAIL.get(str(chat), "")
+
+
+def _note_fail(chat, where, detail):
+    LAST_FAIL[str(chat)] = f"{where}: {detail}"
+
+
 def _is_parse_reject(r):
     return r.status_code == 400 and "parse entities" in r.text.lower()
 
@@ -197,6 +214,7 @@ def send_message_to(tok, chat, text, silent=False):
                "disable_web_page_preview": True, "disable_notification": bool(silent)}
     r = _post(url, json=payload)
     if r is None:
+        _note_fail(chat, "sendMessage", "network/exception (see TG error above)")
         print(f"TG_FAIL sendMessage chat={chat}: network/exception (see TG error above)")
         return False
     if _is_parse_reject(r):
@@ -204,11 +222,14 @@ def send_message_to(tok, chat, text, silent=False):
         payload["text"] = _heal_html(text)
         r = _post(url, json=payload)
         if r is None:
+            _note_fail(chat, "sendMessage", "network/exception on escaped retry")
             print(f"TG_FAIL sendMessage chat={chat}: network/exception on escaped retry")
             return False
     if not r.ok:
+        _note_fail(chat, "sendMessage", f"HTTP {r.status_code} — {_err(r)}")
         print(f"TG_FAIL sendMessage chat={chat}: HTTP {r.status_code} — {_err(r)}")
         return False
+    LAST_FAIL.pop(str(chat), None)
     return True
 
 
@@ -230,9 +251,11 @@ def send_document_to(tok, chat, path, caption=""):
             r = _post(url, data={"chat_id": chat, "caption": caption, "parse_mode": "HTML"},
                       files={"document": f}, timeout=60)
     except Exception as e:
+        _note_fail(chat, "sendDocument", f"{type(e).__name__}: {e}")
         print(f"TG_FAIL sendDocument chat={chat}: {type(e).__name__}: {e}")
         return False
     if r is None:
+        _note_fail(chat, "sendDocument", "network/exception (see TG error above)")
         print(f"TG_FAIL sendDocument chat={chat}: network/exception (see TG error above)")
         return False
     if _is_parse_reject(r):
@@ -242,14 +265,18 @@ def send_document_to(tok, chat, path, caption=""):
                 r = _post(url, data={"chat_id": chat, "caption": _heal_html(caption),
                                      "parse_mode": "HTML"}, files={"document": f}, timeout=60)
         except Exception as e:
+            _note_fail(chat, "sendDocument", f"{type(e).__name__}: {e}")
             print(f"TG_FAIL sendDocument chat={chat}: {type(e).__name__}: {e}")
             return False
         if r is None:
+            _note_fail(chat, "sendDocument", "network/exception on escaped retry")
             print(f"TG_FAIL sendDocument chat={chat}: network/exception on escaped retry")
             return False
     if not r.ok:
+        _note_fail(chat, "sendDocument", f"HTTP {r.status_code} — {_err(r)}")
         print(f"TG_FAIL sendDocument chat={chat}: HTTP {r.status_code} — {_err(r)}")
         return False
+    LAST_FAIL.pop(str(chat), None)
     return True
 
 

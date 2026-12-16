@@ -94,17 +94,31 @@ class AuditTests(unittest.TestCase):
     def test_pdf_failure_preserves_txt_then_retries_pdf_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
             R, 'credentials', return_value=('own', 'chat')), patch.dict(R.os.environ, {}, clear=True), patch.object(
+            R.tg, 'send_message_to') as msg, patch.object(
             R.tg, 'send_document_to', return_value=True) as doc:
             st, _ = armed()
             with patch.object(A, 'build_pdf', side_effect=RuntimeError('renderer unavailable')):
                 R.finish(st)
             self.assertFalse(st['eod_done'])
             self.assertEqual(doc.call_count, 1)
+            # The open day is announced once, to the destination that got the TXT.
+            self.assertEqual(msg.call_count, 1)
+            self.assertIn('M16 EOD delivery incomplete', msg.call_args.args[2])
             R.finish(st)
             self.assertTrue(st['eod_done'])
             self.assertEqual(doc.call_count, 2)
+            self.assertEqual(msg.call_count, 1)
             self.assertTrue(doc.call_args.args[2].endswith('.pdf'))
             self.assertTrue(st['diagnostics'])
+
+    def test_delivery_failure_reasons_are_named_in_the_report(self):
+        st, _ = armed()
+        quiet = '\n'.join(A.section(st, 'Bot delivery and stale-send audit'))
+        self.assertNotIn('Delivery failure reasons', quiet)
+        st['delivery_fail_reasons'] = {'deadbeef': 'sendDocument HTTP 404 — Not Found'}
+        lines = '\n'.join(A.section(st, 'Bot delivery and stale-send audit'))
+        self.assertIn('Delivery failure reasons', lines)
+        self.assertIn('sendDocument HTTP 404 — Not Found', lines)
 
     def test_dormant_symbols_excluded_from_provider_summary(self):
         st = M.fresh_state(DAY)

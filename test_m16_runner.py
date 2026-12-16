@@ -2174,11 +2174,15 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
             R, 'credentials', return_value=('own', 'chat')), patch.object(
             R.tg, 'send_document_to', return_value=True), patch.object(
+            R.tg, 'send_message_to') as msg, patch.object(
             R, 'deliver_movers_report', return_value=False) as tape:
             st, _ = armed()
             R.finish(st)
         self.assertTrue(tape.called)
         self.assertFalse(st['eod_done'])
+        # The healthy destination is told the day is incomplete, once.
+        self.assertEqual(msg.call_count, 1)
+        self.assertIn('M16 EOD delivery incomplete', msg.call_args.args[2])
 
     def test_eod_txt_and_pdf_attachments_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
@@ -2503,16 +2507,73 @@ class MirrorTests(unittest.TestCase):
 
     def test_txt_pdf_both_targets_without_duplicate_on_retry(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(R, 'STATE', Path(tmp)/'state16.json'), patch.object(
-            R, 'deliver_movers_report', return_value=True), patch.object(
-            R.tg, 'send_document_to', side_effect=[True, False, True, True, True]) as doc:
+            R, 'deliver_movers_report', return_value=True), patch.object(R.time, 'sleep'), patch.object(
+            R, 'announce_eod_failure') as notice, patch.object(
+            R.tg, 'send_document_to', side_effect=[True, False, False, True, True, True]) as doc:
             st = self.event_state()
             R.finish(st)
+            # The mirror fails its first TXT attempt and the in-call retry
+            # (retry_pause) fails too, so the day stays open and the incomplete
+            # EOD is announced exactly once.
             self.assertFalse(st['eod_done'])
+            notice.assert_called_once()
             R.finish(st)
             R.finish(st)
             self.assertTrue(st['eod_done'])
             self.assertEqual([c.args[0] for c in doc.call_args_list],
-                             ['primary-secret', 'mirror-secret', 'primary-secret', 'mirror-secret', 'mirror-secret'])
+                             ['primary-secret', 'mirror-secret', 'mirror-secret',
+                              'primary-secret', 'mirror-secret', 'mirror-secret'])
+            notice.assert_called_once()  # a completed retry must not repeat the notice
+
+    def test_deliver_targets_records_and_clears_the_failure_reason(self):
+        st = self.event_state()
+        ledger = {}
+        tok, chat = R.telegram_targets()[0]
+        key = R.target_id(tok, chat)
+        with patch.object(R, 'save'), patch.object(R.tg, 'send_message_to', return_value=False), \
+             patch.object(R.tg, 'last_fail', return_value='sendMessage HTTP 404 — Not Found'):
+            self.assertFalse(R.deliver_targets(st, ledger, lambda t, c: R.tg.send_message_to(t, c)))
+        self.assertEqual(ledger[key], 'failed')
+        self.assertEqual(st['delivery_fail_reasons'][key], 'sendMessage HTTP 404 — Not Found')
+        serialized = json.dumps(st)
+        self.assertNotIn('primary-secret', serialized)
+        with patch.object(R, 'save'), patch.object(R.tg, 'send_message_to', return_value=True):
+            self.assertTrue(R.deliver_targets(st, ledger, lambda t, c: R.tg.send_message_to(t, c)))
+        self.assertEqual(set(ledger.values()), {'sent'})
+        self.assertEqual(st.get('delivery_fail_reasons', {}), {})
+
+    def test_eod_retry_pause_re_attempts_a_transient_failure_in_the_same_call(self):
+        st = self.event_state()
+        ledger = {}
+        with patch.object(R, 'save'), patch.object(R.time, 'sleep') as sleep, \
+             patch.object(R.tg, 'send_message_to', side_effect=[False, True, True]) as send:
+            self.assertTrue(R.deliver_targets(st, ledger,
+                                              lambda t, c: R.tg.send_message_to(t, c),
+                                              retry_pause=5))
+        self.assertEqual(send.call_count, 3)
+        sleep.assert_called_once_with(5)
+        self.assertEqual(set(ledger.values()), {'sent'})
+        self.assertEqual(st.get('delivery_fail_reasons', {}), {})
+
+    def test_eod_failure_notice_goes_to_the_healthy_destination_once(self):
+        primary = R.target_id('primary-secret', 'primary-chat')
+        mirror = R.target_id('mirror-secret', 'mirror-chat')
+        st = dict(date=DAY,
+                  eod_deliveries={primary: 'sent', mirror: 'failed'},
+                  eod_pdf_deliveries={primary: 'sent', mirror: 'failed'},
+                  delivery_fail_reasons={mirror: 'sendDocument HTTP 404 — Not Found'})
+        with patch.object(R, 'save'), patch.object(R.tg, 'send_message_to', return_value=True) as msg:
+            self.assertTrue(R.announce_eod_failure(st))
+            self.assertFalse(R.announce_eod_failure(st))
+        self.assertEqual(msg.call_count, 1)
+        tok, chat, text = msg.call_args.args[:3]
+        self.assertEqual((tok, chat), ('primary-secret', 'primary-chat'))
+        self.assertIn('M16 EOD delivery incomplete', text)
+        self.assertIn('sendDocument HTTP 404 — Not Found', text)
+        self.assertIn('2 document(s) failed', text)
+        self.assertIn('pdf, txt', text)
+        self.assertIn('M16_BOT_TOKEN_2', text)
+        self.assertEqual(st['eod_failure_notice'], DAY)
 
     def test_slow_primary_cannot_send_expired_running_alert_to_mirror(self):
         st = self.event_state()
