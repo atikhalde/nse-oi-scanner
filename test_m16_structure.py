@@ -1,0 +1,264 @@
+"""SMC structure levels, the broker closed-bar path and the reversal-label
+movers exemption — the two 2026-12-17 root causes plus the reversal ruling.
+
+`struct_levels` is verdict-pinned: STRUCT_K=2 over real 15/16/12 + 17/12
+bars reproduces 10 of the 11 2026-12-17 BOS verdicts (K=1 scored 4/11, K=5
+9/11) — it kills the BHEL/POWERINDIA/BANKINDIA/GODREJCP false first-alerts and
+keeps MCX/SHRIRAMFIN/TRENT/COROMANDEL/ZYDUSLIFE, with COROMANDEL's level
+(2,060.60) coming from yesterday's pivot, the line the chart drew.
+"""
+import unittest
+from unittest.mock import patch, Mock
+
+import pandas as pd
+
+import m16_model as M
+import m16_runner as R
+
+DAY = "2026-11-20"
+
+
+def at(t):
+    return pd.Timestamp(f"{DAY} {t}", tz=M.IST)
+
+
+def bar(t, o=104, h=105, l=103, c=104, e9=104, e10=104):
+    return dict(dt=at(t).isoformat(), open=o, high=h, low=l, close=c, volume=100,
+                ema9=e9, ema10=e10)
+
+
+def invert(b):
+    r = dict(b)
+    r.update(open=200 - b['open'], high=200 - b['low'], low=200 - b['high'],
+             close=200 - b['close'], ema9=200 - b['ema9'], ema10=200 - b['ema10'])
+    return r
+
+
+def frame_of(bars):
+    df = pd.DataFrame([dict(b) for b in bars])
+    df.index = pd.DatetimeIndex(pd.to_datetime(list(df["dt"]), utc=True)).tz_convert(M.IST)
+    return df[["open", "high", "low", "close", "volume"]]
+
+
+class StructLevelsTests(unittest.TestCase):
+    def test_tiny_or_missing_frames_have_no_structure(self):
+        for frame in (None, frame_of([bar('09:15'), bar('09:20')])):
+            buy, buy_at, sell, sell_at = M.struct_levels(frame)
+            self.assertTrue(buy != buy)
+            self.assertTrue(sell != sell)
+            self.assertIsNone(buy_at)
+            self.assertIsNone(sell_at)
+
+    def test_most_recent_confirmed_pivot_wins(self):
+        # Highs: a pivot at 09:25 (104) and a later one at 09:40 (105).
+        rows = [bar('09:15', h=100), bar('09:20', h=102), bar('09:25', h=104),
+                bar('09:30', h=103), bar('09:35', h=101), bar('09:40', h=105),
+                bar('09:45', h=100), bar('09:50', h=98)]
+        buy, buy_at, _, _ = M.struct_levels(frame_of(rows))
+        self.assertEqual(buy, 105.0)
+        self.assertEqual(buy_at, at('09:40').isoformat())
+
+    def test_sell_side_pivot_low(self):
+        # 09:40 must not itself be a pivot low (09:30's 96 would tie it).
+        rows = [bar('09:15', l=99), bar('09:20', l=97), bar('09:25', l=95),
+                bar('09:30', l=96), bar('09:35', l=98), bar('09:40', l=97),
+                bar('09:45', l=99), bar('09:50', l=100)]
+        _, _, sell, sell_at = M.struct_levels(frame_of(rows))
+        self.assertEqual(sell, 95.0)
+        self.assertEqual(sell_at, at('09:25').isoformat())
+
+    def test_pivot_without_two_right_bars_is_not_confirmed(self):
+        # Best high sits one bar from the end: no K=2 right side inside the
+        # frame, so nothing is structure yet (NaN → session-extreme fallback).
+        rows = [bar('09:15', h=100, l=99), bar('09:20', h=101, l=98),
+                bar('09:25', h=102, l=97), bar('09:30', h=103, l=96),
+                bar('09:35', h=104, l=95), bar('09:40', h=103, l=96)]
+        buy, _, sell, _ = M.struct_levels(frame_of(rows))
+        self.assertTrue(buy != buy)
+        self.assertTrue(sell != sell)
+
+
+class MomentumStructureTests(unittest.TestCase):
+    """momentum_bos reads the injected structure level; absent/NaN = old rule."""
+
+    def trend(self, break_close=111.0, prev_close=106.6):
+        return [bar('09:15', o=100, h=101, l=99.5, c=100.5, e9=100, e10=100),
+                bar('09:20', o=100.5, h=102, l=100.4, c=101.8, e9=100.6, e10=100.3),
+                bar('09:25', o=101.8, h=104, l=101.5, c=103.8, e9=101.5, e10=100.9),
+                bar('09:30', o=103.8, h=110, l=103.6, c=109.5, e9=103.9, e10=102.6),
+                bar('09:35', o=109.5, h=109.6, l=106.5, c=107.0, e9=105.6, e10=104.3),
+                bar('09:40', o=107, h=107.8, l=105.8, c=prev_close, e9=106.2, e10=105.3),
+                bar('09:45', o=107.8, h=111.5, l=107.4, c=break_close, e9=107.4, e10=106.0)]
+
+    def seed(self, rows):
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        return st, key
+
+    def test_first_close_beyond_the_structure_level_fires(self):
+        rows = self.trend()
+        rows[-1]['struct_buy'] = 108.0
+        rows[-1]['struct_buy_at'] = at('09:30').isoformat()
+        st, key = self.seed(rows)
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(st['setups'][key]['bos'], 108.0)   # structure, not 110.0
+
+    def test_prior_close_already_beyond_structure_is_not_a_first_bos(self):
+        # BHEL shape: the structure level broke on an earlier candle, so the
+        # label's close is a continuation, not the first break.
+        rows = self.trend()
+        rows[-1]['struct_buy'] = 106.0
+        st, key = self.seed(rows)
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertFalse(st['events'])
+
+    def test_structure_above_the_close_blocks_the_fire(self):
+        rows = self.trend()
+        rows[-1]['struct_buy'] = 112.0
+        st, key = self.seed(rows)
+        self.assertFalse(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+
+    def test_nan_structure_falls_back_to_the_session_extreme(self):
+        rows = self.trend()
+        rows[-1]['struct_buy'] = float('nan')
+        rows[-1]['struct_buy_at'] = None
+        st, key = self.seed(rows)
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(st['setups'][key]['bos'], 110.0)
+
+    def test_sell_side_uses_struct_sell(self):
+        rows = list(map(invert, self.trend()))
+        rows[-1]['struct_sell'] = 92.0        # prev inverted close 93.4, break 89.0
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 210, 'SELL-EX10', rows[-1], pd.DataFrame(rows))
+        self.assertTrue(M.momentum_bos(st, key, rows[-1], pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(st['setups'][key]['bos'], 92.0)
+
+    def test_arm_watches_the_structure_level(self):
+        rows = self.trend()                    # close 111 under structure 112
+        rows[-1]['struct_buy'] = 112.0
+        rows[-1]['struct_buy_at'] = at('09:30').isoformat()
+        st, key = self.seed(rows)
+        self.assertEqual(M.arm_swing_watch(st, key, rows[-1], pd.DataFrame(rows)), 112.0)
+        watch = st['setups'][key]['swing_watch']
+        self.assertEqual(watch['level'], 112.0)
+        self.assertEqual(watch['peak_bar'], at('09:30').isoformat())
+
+
+class ScannerClosedTests(unittest.TestCase):
+    """Dhan-first closed bars for the scanner; Yahoo never loses the cycle."""
+
+    def yahoo(self, *hhmm):
+        rows = [dict(dt=at(t), open=1.0, high=1.0, low=1.0, close=1.0, volume=1.0)
+                for t in hhmm]
+        df = pd.DataFrame(rows)
+        df['t'] = [t for t in hhmm]
+        return df
+
+    def dhan(self, *hhmm):
+        rows = [dict(dt=at(t), open=2.0, high=2.0, low=2.0, close=2.0, volume=2.0)
+                for t in hhmm]
+        return pd.DataFrame(rows)
+
+    def run_helper(self, yahoo_df, dhan_df=None, cursor=None, now='09:52',
+                   dhan_ok=True, raises=None, sid='TCS'):
+        fetch = Mock(return_value=dhan_df)
+        if raises is not None:
+            fetch.side_effect = raises
+        with patch.object(R.shared.L, 'SID', {'TCS': 123}), \
+                patch.object(R.feeds, 'dhan_ok', return_value=dhan_ok), \
+                patch.object(R.feeds, 'fetch_bars_dhan', fetch):
+            out = R._scanner_closed('TCS', yahoo_df, cursor, at(now))
+        return out, fetch
+
+    def test_no_token_keeps_yahoo_and_spends_no_broker_call(self):
+        y = self.yahoo('09:45')
+        out, fetch = self.run_helper(y, dhan_ok=False)
+        self.assertIs(out, y)
+        fetch.assert_not_called()
+
+    def test_broker_bars_replace_yahoo_when_a_new_bar_exists(self):
+        y = self.yahoo('09:45')
+        out, fetch = self.run_helper(y, self.dhan('09:45', '09:50'),
+                                     cursor=at('09:40').isoformat(), now='09:56')
+        self.assertEqual(list(out['t']), ['09:45', '09:50'])
+        self.assertTrue((out['close'] == 2.0).all())     # broker rows, not Yahoo's
+        fetch.assert_called_once()
+
+    def test_no_new_closed_bar_spends_no_broker_call(self):
+        y = self.yahoo('09:45')
+        out, fetch = self.run_helper(y, self.dhan('09:50'),
+                                     cursor=at('09:45').isoformat())
+        self.assertIs(out, y)
+        fetch.assert_not_called()
+
+    def test_broker_error_falls_back_to_yahoo(self):
+        y = self.yahoo('09:45')
+        out, _ = self.run_helper(y, raises=RuntimeError('429'))
+        self.assertIs(out, y)
+
+    def test_broker_behind_the_feed_keeps_yahoo(self):
+        y = self.yahoo('09:45')
+        out, _ = self.run_helper(y, self.dhan('09:40'),
+                                 cursor=at('09:40').isoformat())
+        self.assertIs(out, y)
+
+    def test_forming_broker_bar_is_excluded(self):
+        y = self.yahoo('09:45')
+        out, _ = self.run_helper(y, self.dhan('09:45', '09:50'),
+                                 cursor=at('09:40').isoformat(), now='09:52')
+        self.assertEqual(list(out['t']), ['09:45'])      # 09:50+5m > 09:52
+
+    def test_empty_closed_feed_returns_unchanged(self):
+        y = self.yahoo()
+        out, fetch = self.run_helper(y, self.dhan('09:45'))
+        self.assertIs(out, y)
+        fetch.assert_not_called()
+
+
+class ReversalMoversExemptionTests(unittest.TestCase):
+    """Reversal labels bypass ONLY the movers gate (2026-12-17 user spec)."""
+
+    def emit_event(self, signal, side='BUY'):
+        st = M.fresh_state(DAY)
+        setup = dict(symbol='AXISBANK', side=side,
+                     signal_bar=at('09:45').isoformat(), signal=signal, bos=110.0)
+        block = dict(mode='gate', action='block', status='OK', on_list=False,
+                     rank=None, of=20, list='gainers' if side == 'BUY' else 'losers',
+                     category='F&O', source='NSE', reason='not on the list')
+        with patch.object(M.m16_movers, 'enabled', return_value=True), \
+                patch.object(M.m16_movers, 'decision', return_value=block), \
+                patch.object(M.m16_movers, 'verdict',
+                             return_value={'on_list': False, 'rank': None}), \
+                patch.object(M.m16_sector, 'decision',
+                             return_value=dict(status='pass')), \
+                patch.object(M, 'advisory', return_value=True):
+            M.emit(st, setup, 'CLOSE_CONFIRMED', at('09:50'), 111.0,
+                   at('09:50:10'), True)
+        return st['events'][0]
+
+    def test_buy_reversal_bypasses_the_movers_block(self):
+        event = self.emit_event('BUY-REVERSAL2')
+        self.assertTrue(event['live'])
+        self.assertFalse(event['movers_blocked_at_emit'])
+        self.assertTrue(event['movers_exempt_reversal'])
+
+    def test_sell_reversal_bypasses_the_movers_block(self):
+        event = self.emit_event('SELL-REVERSAL2', side='SELL')
+        self.assertTrue(event['live'])
+        self.assertTrue(event['movers_exempt_reversal'])
+
+    def test_plain_label_stays_blocked(self):
+        event = self.emit_event('BUY-EX11')
+        self.assertFalse(event['live'])
+        self.assertTrue(event['movers_blocked_at_emit'])
+        self.assertFalse(event['movers_exempt_reversal'])
+
+    def test_reversal_still_records_the_movers_verdict_for_the_audit(self):
+        event = self.emit_event('BUY-REVERSAL1')
+        self.assertEqual(event['movers_gate']['action'], 'block')
+        self.assertTrue(event['live'])
+
+
+if __name__ == '__main__':
+    unittest.main()

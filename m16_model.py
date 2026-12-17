@@ -248,7 +248,12 @@ def emit(st, setup, kind, bar_time, price, now, live):
     # about an alert already sent are never suppressed by it.
     movers_gate = (m16_movers.decision(setup["symbol"], setup["side"], at=now)
                    if m16_movers.enabled() else dict(mode="off", action="off", reason="movers disabled"))
-    if not risk_update and movers_gate["action"] in {"block", "block_unchecked"}:
+    # Reversal labels bypass ONLY this movers gate (user spec 2026-12-17):
+    # BUY-REVERSAL*/SELL-REVERSAL* entries must alert even when the stock sits
+    # outside the gainers/losers top-20. Freshness, the sector board, the
+    # non-F&O block, the cutoff and every other gate are untouched.
+    reversal_label = "REVERSAL" in str(setup.get("signal") or "").upper()
+    if not risk_update and not reversal_label and movers_gate["action"] in {"block", "block_unchecked"}:
         # The movers gate blocked this entry: the stock is not on the
         # gainers/losers list at the moment the BOS signal fires. Block the
         # alert permanently — no delayed re-queue later. The event is still
@@ -276,7 +281,8 @@ def emit(st, setup, kind, bar_time, price, now, live):
                  if m16_movers.enabled() else None,
                  movers_gate=movers_gate,
                  sector_gate=gate, sector_mode='advisory' if advisory() else 'gate',
-                 movers_blocked_at_emit=movers_blocked_at_emit)
+                 movers_blocked_at_emit=movers_blocked_at_emit,
+                 movers_exempt_reversal=reversal_label)
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
     if kind == PULLBACK_RECLAIM_KIND:
@@ -430,6 +436,71 @@ def swing_level(prior, sign):
     return level, at
 
 
+# SMC-style structure (root cause #2, 2026-12-17): a swing needs STRUCT_K bars
+# each side respecting its extreme before it counts as structure. Validated on
+# the 2026-12-17 verdicts against 15/16/12 + 17/12 real bars: K=2 matches 10 of
+# 11 (K=1 4/11, K=5 9/11) — it kills the BHEL/POWERINDIA/BANKINDIA/GODREJCP
+# false first-alerts and keeps MCX/SHRIRAMFIN/TRENT/COROMANDEL/ZYDUSLIFE fires,
+# with COROMANDEL's level coming from yesterday's pivot (2,060.60), the line
+# the chart drew.
+STRUCT_K = 2
+
+
+def struct_levels(frame):
+    """Most recent CONFIRMED pivot high/low asof `frame`'s last bar.
+
+    `frame` is the engine history (prior days) plus today's closed prefix, so
+    the level can come from a prior day — the chart marks its structure off
+    multi-day swings, not off the session's running extreme (the session-extreme
+    rule was measured against the chart's own marks on 2026-12-17 and missed:
+    BHEL 454.35 vs chart no-BOS, COROMANDEL chart line at 2060.60 vs session
+    max 2060.30 from the wrong bar's perspective). Causal by construction: the
+    frame only ever contains bars up to the bar being decided.
+
+    Returns (buy_level, buy_at, sell_level, sell_at). Levels are NaN when no
+    pivot is confirmed yet — callers fall back to the same-day swing extreme.
+    """
+    nan = float("nan")
+    if frame is None or len(frame) < 2 * STRUCT_K + 1:
+        return nan, None, nan, None
+    try:
+        hi = frame["high"].to_numpy(dtype=float)
+        lo = frame["low"].to_numpy(dtype=float)
+        idx = list(frame.index)
+    except Exception:
+        return nan, None, nan, None
+    n = len(hi)
+    buy, buy_at, sell, sell_at = nan, None, nan, None
+    # Ascending scan: a later confirmation overwrites, so the most recent
+    # confirmed pivot of each side wins — the structure a chart draws.
+    for i in range(STRUCT_K, n - STRUCT_K):
+        h = hi[i]
+        if all(h >= hi[j] for j in range(i - STRUCT_K, i + STRUCT_K + 1) if j != i):
+            buy, buy_at = h, stamp(idx[i]).isoformat()
+        l = lo[i]
+        if all(l <= lo[j] for j in range(i - STRUCT_K, i + STRUCT_K + 1) if j != i):
+            sell, sell_at = l, stamp(idx[i]).isoformat()
+    return buy, buy_at, sell, sell_at
+
+
+def _struct_level(bar, sign):
+    """The structure level `analyze()` injected on the bar dict.
+
+    Returns (level, at) — (None, None) when absent or NaN, which sends the
+    caller down the original same-day swing-extreme path unchanged (tests and
+    any run without engine history keep their behaviour).
+    """
+    key = "struct_buy" if sign > 0 else "struct_sell"
+    try:
+        value = float(bar.get(key, float("nan")))
+    except (TypeError, ValueError):
+        return None, None
+    if value != value:                 # NaN: no confirmed pivot yet
+        return None, None
+    at = bar.get(key + "_at")
+    return value, (at if isinstance(at, str) and at else None)
+
+
 def first_direct_before_0946(st, setup):
     """Ruled 2026-12-15: a second BOS only if the first DIRECT_BOS_CONFIRMED
     fired before 09:46 - i.e. on the 09:40-09:45 candle or an earlier one.
@@ -494,6 +565,12 @@ def momentum_bos(st, key, bar, context, now, max_lag=30, second=False):
         return False
     prior = ctx.iloc[:-1]
     level, extreme_at = swing_level(prior, sign)
+    struct_level, struct_at = _struct_level(bar, sign)
+    if struct_level is not None:
+        # SMC structure (most recent confirmed pivot, possibly a prior day)
+        # supersedes the session running extreme. The first-close-beyond test
+        # below is unchanged — only the level moved.
+        level = struct_level
     if level is None:
         return False
     close, prev_close = float(bar["close"]), float(prior.iloc[-1]["close"])
@@ -501,9 +578,11 @@ def momentum_bos(st, key, bar, context, now, max_lag=30, second=False):
         return False
     if sign * (prev_close - level) > 0:
         return False          # broken earlier: this is a continuation, not the first BOS
+    peak = (struct_at if struct_level is not None and struct_at
+            else stamp(prior.loc[extreme_at, "dt"]).isoformat())
     fired = confirm_swing_bos(
         st, key, bar, level=level,
-        peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
+        peak_bar=peak,
         anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
         pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
         pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), swing_bars=len(prior),
@@ -577,13 +656,19 @@ def arm_swing_watch(st, key, bar, context):
         return None
     prior = ctx.iloc[:-1]
     level, extreme_at = swing_level(prior, sign)
+    struct_level, struct_at = _struct_level(bar, sign)
+    if struct_level is not None:
+        # Same structure level momentum_bos uses: the watch arms on the chart's
+        # swing, not on the session running extreme.
+        level = struct_level
     if level is None:
         return None
     if sign * (float(bar["close"]) - level) > 0:
         return None                      # it closed beyond the level: momentum_bos owns this
     original["swing_watch"] = dict(
         level=level, from_bar=t.isoformat(), until=(t + pd.Timedelta(minutes=SWING_WATCH_MINUTES)).isoformat(),
-        peak_bar=stamp(prior.loc[extreme_at, "dt"]).isoformat(),
+        peak_bar=(struct_at if struct_level is not None and struct_at
+                  else stamp(prior.loc[extreme_at, "dt"]).isoformat()),
         anchor=float(prior["low"].min() if sign > 0 else prior["high"].max()),
         pullback_low=float(prior["low"].min()), pullback_high=float(prior["high"].max()),
         pattern_start=stamp(prior.iloc[0]["dt"]).isoformat(), swing_bars=len(prior),

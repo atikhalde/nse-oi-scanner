@@ -21,6 +21,7 @@ import master_scanner as scanner
 import telegram_bot as tg
 import m16_model as model
 import m16_feed
+import feeds
 import m16_calendar
 import m16_sector
 import m16_edge
@@ -703,6 +704,47 @@ def inactive_symbols(cache, stale_days=7):
     return dormant
 
 
+def _scanner_closed(symbol, yahoo_closed, cursor, now):
+    """Broker-data path for the scanner (root cause #1, 2026-12-17).
+
+    Yahoo's intraday aggregation diverges from the chart's broker bars: on
+    2026-12-17 seven of thirteen verdict symbols carried labels the chart never
+    printed, because `master_scanner` — a line-by-line port of the chart's own
+    v6.3 — was fed Yahoo bars instead of the broker's. When a Dhan token is
+    configured the closed bars come from Dhan, the same broker the chart uses;
+    Yahoo stays the fallback so one broker miss never kills the cycle.
+
+    Spent only when the feed already shows a new closed bar (cursor gate): one
+    broker call per symbol per 5-minute bar, never one per polling cycle.
+    """
+    if yahoo_closed is None or getattr(yahoo_closed, "empty", True):
+        return yahoo_closed
+    sid = shared.L.SID.get(symbol)
+    if not sid or not feeds.dhan_ok():
+        return yahoo_closed
+    try:
+        if cursor and model.stamp(yahoo_closed["dt"].max()) <= model.stamp(cursor):
+            return yahoo_closed         # nothing new: never spend a broker call
+        now_ts = model.stamp(now)
+        day = now_ts.strftime("%Y-%m-%d")
+        df = feeds.fetch_bars_dhan(sid, f"{day} 09:15:00",
+                                   now_ts.strftime("%Y-%m-%d %H:%M:%S"), "5")
+    except Exception as exc:
+        print(f"M16 {symbol}: dhan bars {type(exc).__name__}: {exc} — yahoo fallback")
+        return yahoo_closed
+    if df is None or getattr(df, "empty", True) or "dt" not in getattr(df, "columns", ()):
+        return yahoo_closed
+    df = df.copy()
+    df["dt"] = pd.to_datetime(df["dt"], utc=True)
+    df = df[[model.stamp(v) + pd.Timedelta(minutes=5) <= now_ts for v in df["dt"]]]
+    df = normalize(df, day)            # tz, dedupe, OHLC quality, 5-min grid, session
+    if df is None or df.empty:
+        return yahoo_closed
+    if model.stamp(df["dt"].max()) < model.stamp(yahoo_closed["dt"].max()):
+        return yahoo_closed            # broker behind the feed we already hold
+    return df
+
+
 def analyze(job):
     """Independent worker: causal indicator evaluation, every EX switch enabled.
 
@@ -712,6 +754,7 @@ def analyze(job):
     symbol, bars, cache, cursor, now = job
     cache = _resolve_worker_cache(symbol, cache)
     closed = shared._closed_bars(bars, now)
+    closed = _scanner_closed(symbol, closed, cursor, now)
     if closed is None or closed.empty or not cache.get("ok"):
         return symbol, []
     output = []
@@ -737,6 +780,12 @@ def analyze(job):
                     name = str(res.iloc[-1].get("scan_name", raw_code))
         bar = {k: float(row[k]) for k in ("open", "high", "low", "close", "volume")}
         bar.update(dt=t.isoformat(), ema9=float(ema9), ema10=float(ema10), ema15=float(ema15))
+        # SMC structure asof this bar: the most recent confirmed pivot over the
+        # engine history + today's prefix (root cause #2). NaN sends momentum/
+        # arm back to the same-day swing extreme, unchanged.
+        s_buy, s_buy_at, s_sell, s_sell_at = model.struct_levels(frame)
+        bar.update(struct_buy=float(s_buy), struct_buy_at=s_buy_at,
+                   struct_sell=float(s_sell), struct_sell_at=s_sell_at)
         # Closed session context only; includes pre-label pattern evidence for
         # original signals that first appear on the BOS breakout itself.
         pattern = prefix.tail(24).copy()
