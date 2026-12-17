@@ -14,6 +14,20 @@ later, clean single-dip pullback. A slide is not a pullback. A redelivery
 of the same dip candle is not a second dip; dips before the seed never
 count.
 
+Tightened 2026-12-16 (user ruling): the reclaim candle must ALSO clear
+the dip candle's own extreme and close beyond the session VWAP — BUY:
+(close > dip high OR wick high > dip high) AND close > VWAP; SELL:
+(close < dip low OR wick low < dip low) AND close < VWAP. Refined the
+same day: the dip-extreme test may be met by the close OR the reclaim
+candle's own wick, but the EMA9 reclaim and the VWAP test stay
+close-based — a wick alone never sends the alert, all three conditions
+must hold together. The VWAP is the normal chart one — typical price x
+volume, cumulative from the open of the session — and cannot be
+computed (no volume) means the reclaim is blocked. A reclaim that
+clears EMA9 but fails these conditions consumes that pullback only: the
+dip is dropped, the symbol stays eligible for a fresh single dip; only
+consecutive closes beyond the EMA still void and disqualify the day.
+
 It is deliberately NOT a BOS test: no swing level, no fib band, no second
 pullback. The original BOS engine is untouched — this adds a new entry kind
 beside it, and these tests pin both the new behaviour and the fact that the old
@@ -37,8 +51,20 @@ IST = "Asia/Kolkata"
 SEED = "2026-12-11"
 
 
-def bar(hhmm, close, ema9, ema15, day=SEED):
-    return dict(dt=f"{day}T{hhmm}:00+05:30", close=close, ema9=ema9, ema15=ema15)
+def bar(hhmm, close, ema9, ema15, day=SEED, high=None, low=None, volume=1000.0):
+    """A synthetic 5-minute candle.
+
+    high/low default to the close (a wickless bar) unless a test sets them:
+    since the 2026-12-16 ruling the reclaim must close beyond the DIP
+    candle's own extreme, and a wickless default keeps the original
+    fixtures' intent (reclaim close is already beyond the dip close) while
+    new tests can raise a real wick. volume feeds the session VWAP, which
+    the reclaim is also ruled against.
+    """
+    return dict(dt=f"{day}T{hhmm}:00+05:30", close=close, ema9=ema9, ema15=ema15,
+                high=close if high is None else high,
+                low=close if low is None else low,
+                volume=volume)
 
 
 def at(hhmm, day=SEED):
@@ -93,8 +119,14 @@ class Harness(unittest.TestCase):
 
         `fresh=True` is the normal live case (a poll seconds after the close).
         `fresh=False` models a bar recovered late -- recorded, never delivered.
+
+        The runner records every completed bar in `st["audit_bars"]` BEFORE
+        evaluating the reclaim (m16_runner.apply); the session VWAP the
+        reclaim is ruled against reads that record, so the harness stores
+        the bars the same way.
         """
         for b in bars:
+            st.setdefault("audit_bars", {}).setdefault("TESTSYM", {})[b["dt"]] = dict(b)
             M.pullback_reclaim(st, "TESTSYM", b,
                                closed_at(b["dt"][11:16], lag_seconds), fresh)
         return st
@@ -440,8 +472,16 @@ class BosCoexistenceTests(Harness):
         st["setups"]["k"] = dict(setup(), bos=100.0, pullback="FIB_0.150_0.382",
                                  phase="confirmed",
                                  pb_dip=dict(bar=f"{SEED}T10:00:00+05:30", close=99.0,
-                                             ema9=100.0, ema15=100.5, below="EMA9"))
+                                             ema9=100.0, ema15=100.5, below="EMA9",
+                                             high=99.5, low=98.9))
         b = bar("10:05", 101.2, 100.5, 100.6)
+        # The reclaim reads the session VWAP from the recorded bars (runner
+        # stores them before evaluating); seed the dip candle and this one.
+        st.setdefault("audit_bars", {}).setdefault("TESTSYM", {})
+        st["audit_bars"]["TESTSYM"][f"{SEED}T10:00:00+05:30"] = dict(
+            dt=f"{SEED}T10:00:00+05:30", open=99.4, high=99.5, low=98.9,
+            close=99.0, volume=1000.0)
+        st["audit_bars"]["TESTSYM"][b["dt"]] = dict(b)
         now = M.stamp(b["dt"]) + pd.Timedelta(minutes=5, seconds=30)
         # apply() evaluates the re-entry BEFORE the BOS engine on each candle.
         M.pullback_reclaim(st, "TESTSYM", b, now, True)
@@ -590,6 +630,167 @@ class AlertTextTests(Harness):
         ], fresh=False)
         text = R.alert_text(st["events"][-1])
         self.assertIn("(not an entry)", text)
+
+
+class ReclaimQualityTests(Harness):
+    """The 2026-12-16 tightening: dip extreme + session VWAP, both sides."""
+
+    def test_a_reclaim_that_does_not_clear_the_dip_high_does_not_fire(self):
+        """BUY: close back beyond EMA9 but not above the dip's HIGH is no reclaim.
+
+        The failed attempt consumes THIS pullback only — the symbol must
+        stay eligible for a fresh single dip later in the day.
+        """
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5, high=101.0),  # dip with a high wick at 101
+            bar("10:10", 101.0, 100.2, 100.6),             # >= EMA9 but NOT > 101.0
+            bar("10:15", 99.0, 100.3, 100.7),              # fresh single dip
+            bar("10:20", 101.5, 100.4, 100.8),             # clears dip high + VWAP
+        ])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual([e["bar"][11:16] for e in pb], ["10:20"],
+                         "only the clean reclaim may fire; the wick-blocked one must not")
+        self.assertTrue(st["setups"]["k"].get("pb_done"))
+
+    def test_a_failed_reclaim_does_not_disqualify_the_symbol_for_the_day(self):
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5, high=101.0),  # fails the dip-high test
+            bar("10:10", 101.0, 100.2, 100.6),
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertFalse(st["setups"]["k"].get("pb_done"),
+                         "a quality miss consumes the pullback, not the day")
+
+    def test_a_reclaim_below_the_session_vwap_does_not_fire(self):
+        """BUY: clears the dip high but sits under the VWAP — blocked.
+
+        The pre-dip rally at 105 pulls the session VWAP above the reclaim
+        close, so the close cannot prove it is above the line.
+        """
+        st = self.feed(self.state(), [
+            bar("10:00", 105.0, 100.0, 99.5),              # rally bar, no dip
+            bar("10:05", 99.0, 100.0, 100.5),              # the dip
+            bar("10:10", 100.5, 100.2, 100.6),             # > dip high, >= EMA9, < VWAP
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertIsNone(st["setups"]["k"].get("pb_dip"))
+
+    def test_the_sell_mirror_requires_below_the_dip_low_and_below_vwap(self):
+        st = self.feed(self.state("SELL"), [
+            bar("10:05", 101.0, 100.0, 99.0, low=99.5),    # dip with a low wick at 99.5
+            bar("10:10", 100.0, 100.5, 99.1),              # <= EMA9 but NOT < 99.5
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+
+    def test_a_sell_reclaim_below_the_dip_low_but_above_vwap_does_not_fire(self):
+        """SELL: a low session VWAP (early weakness) sits under the reclaim."""
+        st = self.feed(self.state("SELL"), [
+            bar("10:00", 96.0, 100.0, 101.0),              # weak bar, not a SELL dip
+            bar("10:05", 101.0, 100.0, 99.0),              # the dip
+            bar("10:10", 100.0, 100.5, 99.1),              # < dip low, but > VWAP
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+
+    def test_no_session_vwap_blocks_the_reclaim(self):
+        """No volume anywhere -> no computable VWAP -> unprovable, so blocked."""
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5, volume=0.0),
+            bar("10:10", 101.0, 100.2, 100.6, volume=0.0),
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertIsNone(st["setups"]["k"].get("pb_dip"))
+
+    def test_a_clean_reclaim_records_the_vwap_it_was_ruled_against(self):
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),
+            bar("10:10", 101.0, 100.2, 100.6),
+        ])
+        e = [x for x in st["events"] if x["kind"] == M.PULLBACK_RECLAIM_KIND][0]
+        self.assertEqual(e["pullback_reclaim"]["vwap"], 100.0)   # mean(99, 101)
+        self.assertEqual(e["pullback_reclaim"]["dip"]["high"], 99.0)
+
+    def test_the_alert_states_the_dip_high_and_vwap_evidence(self):
+        import m16_runner as R
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),
+            bar("10:10", 101.0, 100.2, 100.6),
+        ])
+        text = R.alert_text(st["events"][-1])
+        self.assertIn("reclaimed by the next close 101.00 back above EMA9", text)
+        self.assertIn("· above dip high 99.00 and VWAP 100.00", text)
+
+    def test_the_sell_alert_states_below_dip_low_and_vwap(self):
+        import m16_runner as R
+        st = self.feed(self.state("SELL"), [
+            bar("10:05", 105.0, 103.0, 102.5),
+            bar("10:10", 101.0, 103.2, 102.7),
+        ])
+        text = R.alert_text(st["events"][-1])
+        self.assertIn("· below dip low 105.00 and VWAP 103.00", text)
+
+    def test_the_wick_can_clear_the_dip_high_when_the_close_cannot(self):
+        """BUY: the close stays under the dip's HIGH, the wick goes above it.
+
+        The other two conditions (close >= EMA9, close > VWAP) still hold,
+        so the reclaim fires — the wick counts for the dip extreme only.
+        """
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5, high=100.8),    # dip, wick to 100.8
+            bar("10:10", 100.6, 100.2, 100.6, high=101.0),   # close 100.6 < 100.8, wick 101.0 > 100.8
+        ])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)
+        import m16_runner as R
+        text = R.alert_text(pb[0])
+        # The line names the wick so it never implies the close cleared it.
+        self.assertIn("above dip high 100.80 (reclaim high 101.00) and VWAP", text)
+
+    def test_the_sell_wick_can_clear_the_dip_low_when_the_close_cannot(self):
+        st = self.feed(self.state("SELL"), [
+            bar("10:05", 101.0, 100.0, 99.5, low=100.2),     # dip, wick to 100.2
+            # close 100.3 is back on the safe side of BOTH EMAs (a close
+            # above either would be another dip), stays above the dip low
+            # 100.2, and the wick 99.8 goes below it; close < VWAP too.
+            bar("10:10", 100.3, 100.5, 100.4, low=99.8),
+        ])
+        pb = [e for e in st["events"] if e["kind"] == M.PULLBACK_RECLAIM_KIND]
+        self.assertEqual(len(pb), 1)
+        import m16_runner as R
+        self.assertIn("below dip low 100.20 (reclaim low 99.80) and VWAP",
+                      R.alert_text(pb[0]))
+
+    def test_the_wick_cannot_reach_over_the_vwap_for_the_close(self):
+        """BUY: wick above both lines but the CLOSE sits under the VWAP.
+
+        The VWAP test stays close-based — the wick alone never sends the
+        alert ("close > ema9, close or wick > dip high, close > vwap").
+        """
+        st = self.feed(self.state(), [
+            bar("10:00", 104.0, 100.0, 99.5),                # rally bar pulls the VWAP up
+            bar("10:05", 99.0, 100.0, 100.5),                # the dip
+            bar("10:10", 100.5, 100.2, 100.6, high=103.0),   # clears dip extreme, close < VWAP
+        ])
+        self.assertEqual([e for e in st["events"]
+                          if e["kind"] == M.PULLBACK_RECLAIM_KIND], [])
+        self.assertIsNone(st["setups"]["k"].get("pb_dip"))
+
+    def test_an_event_without_a_recorded_vwap_keeps_the_original_line(self):
+        """Events recorded before the ruling render verbatim (replay/audit)."""
+        import m16_runner as R
+        st = self.feed(self.state(), [
+            bar("10:05", 99.0, 100.0, 100.5),
+            bar("10:10", 101.0, 100.2, 100.6),
+        ])
+        e = st["events"][-1]
+        e["pullback_reclaim"].pop("vwap")
+        text = R.alert_text(e)
+        self.assertIn("reclaimed by the next close 101.00 back above EMA9", text)
+        self.assertNotIn("VWAP", text)
 
 
 class WiringTests(unittest.TestCase):
