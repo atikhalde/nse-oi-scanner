@@ -946,6 +946,17 @@ def alert_text(e, markup=False):
                       f"{float(dip.get('close') or 0):.2f} {side_word} "
                       f"{dip.get('below') or 'EMA9/EMA15'} · reclaimed by the next close "
                       f"{float(e['price']):.2f} back {'above' if e['side'] == 'BUY' else 'below'} EMA9")
+        # Ruled 2026-12-16: the reclaim also had to clear the dip's own
+        # extreme and the session VWAP — the alert states that evidence
+        # (format addendum confirmed by the user). Events recorded before
+        # the ruling carry no VWAP and keep the original line verbatim.
+        vwap = pullback.get("vwap")
+        if vwap is not None:
+            buy = e["side"] == "BUY"
+            ext = dip.get("high") if buy else dip.get("low")
+            label = "dip high" if buy else "dip low"
+            target = f"{label} {float(ext):.2f} and " if ext is not None else ""
+            entry_line += f" · {'above' if buy else 'below'} {target}VWAP {float(vwap):.2f}"
     elif ext is not None and ext > 0.2:
         entry_line += " · EXTENDED — a retest of BOS is the better entry"
     if model.stamp(e["bar"]).strftime("%H:%M") < "10:15":
