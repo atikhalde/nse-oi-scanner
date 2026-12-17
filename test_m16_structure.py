@@ -145,6 +145,63 @@ class MomentumStructureTests(unittest.TestCase):
         self.assertEqual(watch['peak_bar'], at('09:30').isoformat())
 
 
+class DirectPatternStructureTests(unittest.TestCase):
+    """`direct_original_bos` defers to the structure-governed momentum path.
+
+    The pattern reconstruction tracks session peaks only, so without this
+    delegation it re-fired the BHEL/POWERINDIA/BANKINDIA false first-alerts
+    that the confirmed pivot (#166) was ruled to kill — the pattern walk can
+    bypass the first-close test, never satisfy it.
+    """
+
+    def trend(self, break_close=111.0, prev_close=106.6):
+        return [bar('09:15', o=100, h=101, l=99.5, c=100.5, e9=100, e10=100),
+                bar('09:20', o=100.5, h=102, l=100.4, c=101.8, e9=100.6, e10=100.3),
+                bar('09:25', o=101.8, h=104, l=101.5, c=103.8, e9=101.5, e10=100.9),
+                bar('09:30', o=103.8, h=110, l=103.6, c=109.5, e9=103.9, e10=102.6),
+                bar('09:35', o=109.5, h=109.6, l=106.5, c=107.0, e9=105.6, e10=104.3),
+                bar('09:40', o=107, h=107.8, l=105.8, c=prev_close, e9=106.2, e10=105.3),
+                bar('09:45', o=107.8, h=111.5, l=107.4, c=break_close, e9=107.4, e10=106.0)]
+
+    def seed(self, rows):
+        st = M.fresh_state(DAY)
+        key = M.seed(st, 'A', 110, 'BUY-EX11', rows[-1], pd.DataFrame(rows))
+        return st, key
+
+    def test_structure_above_the_close_kills_the_pattern_path(self):
+        # BHEL shape: structure 112 sits above the break close 111, so neither
+        # the pattern walk nor momentum may fire.
+        rows = self.trend()
+        rows[-1]['struct_buy'] = 112.0
+        rows[-1]['struct_buy_at'] = at('09:30').isoformat()
+        st, key = self.seed(rows)
+        self.assertFalse(M.direct_original_bos(st, key, rows[-1],
+                                               pd.DataFrame(rows), at('09:50:10')))
+        self.assertFalse(st['events'])
+
+    def test_first_close_beyond_structure_fires_with_the_pivot_level(self):
+        # The delegation must keep the structure level as the BOS, not the
+        # pattern's session peak (110.0).
+        rows = self.trend()
+        rows[-1]['struct_buy'] = 108.0
+        rows[-1]['struct_buy_at'] = at('09:30').isoformat()
+        st, key = self.seed(rows)
+        self.assertTrue(M.direct_original_bos(st, key, rows[-1],
+                                              pd.DataFrame(rows), at('09:50:10')))
+        self.assertEqual(st['setups'][key]['bos'], 108.0)
+        self.assertTrue(st['events'])
+
+    def test_nan_structure_keeps_the_original_path(self):
+        rows = self.trend()
+        rows[-1]['struct_buy'] = float('nan')
+        rows[-1]['struct_buy_at'] = None
+        st, key = self.seed(rows)
+        fired = M.direct_original_bos(st, key, rows[-1], pd.DataFrame(rows),
+                                      at('09:50:10'))
+        self.assertTrue(fired)
+        self.assertEqual(st['setups'][key]['bos'], 110.0)   # session extreme
+
+
 class ScannerClosedTests(unittest.TestCase):
     """Dhan-first closed bars for the scanner; Yahoo never loses the cycle."""
 
