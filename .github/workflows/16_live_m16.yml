@@ -42,6 +42,11 @@ jobs:
       M16_CHAT_ID: ${{ secrets.M16_CHAT_ID }}
       M16_BOT_TOKEN_2: ${{ secrets.M16_BOT_TOKEN_2 }}
       M16_CHAT_ID_2: ${{ secrets.M16_CHAT_ID_2 }}
+      # Broker bars for the scanner (root cause #1, 2026-12-17): closed bars
+      # come from Dhan — the broker the chart uses — whenever this is set, so
+      # master_scanner sees the same bars as the chart. Yahoo stays the
+      # fallback; the M1-M15 workflows already read this same secret.
+      DHAN_TOKEN: ${{ secrets.DHAN_TOKEN }}
       M16_POLL_SECONDS: "1"
       # Latency knobs (26-Nov post-mortem). The post-close sweep re-reads every
       # tracked setup once per candle at close+2s, so a CLOSE_CONFIRMED/DIRECT_BOS
