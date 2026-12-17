@@ -218,56 +218,56 @@
    "nbars": 33
   },
   "AUROPHARMA": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "CIPLA": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "DIVISLAB": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "GLENMARK": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "LAURUSLABS": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "ZYDUSLIFE": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "BIOCON": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "ALKEM": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "DRREDDY": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "LUPIN": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "MANKIND": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "SUNPHARMA": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "TORNTPHARM": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "ANANDRATHI": {
    "last_bar": "13:05",
@@ -318,60 +318,84 @@
    "nbars": 47
   },
   "RVNL": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:00",
+   "nbars": 70
   },
   "IRFC": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:00",
+   "nbars": 70
   },
   "INFY": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "LTM": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "PERSISTENT": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "TCS": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "HCLTECH": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "COFORGE": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "KPITTECH": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "MPHASIS": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "OFSS": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "TATAELXSI": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "TECHM": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
   },
   "WIPRO": {
-   "last_bar": "14:50",
-   "nbars": 68
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "HDFCLIFE": {
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "ICICIGI": {
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "MFSL": {
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "POLICYBZR": {
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "LICI": {
+   "last_bar": "15:20",
+   "nbars": 74
+  },
+  "SBILIFE": {
+   "last_bar": "15:20",
+   "nbars": 74
   }
  },
  "trades": {
@@ -547,22 +571,27 @@
    "trail_style": "structure swings",
    "legs": [
     [
-     "OPEN 14:50",
+     "EOD 15:20",
      33,
-     812.5,
-     "14:50"
+     812.0,
+     "15:20"
     ]
    ],
-   "exit_text": "OPEN",
-   "leg2_time": "14:50",
-   "pnl": -592.0,
-   "r_total": -0.66,
-   "closed": false,
+   "exit_text": "100% EOD 15:20",
+   "leg2_time": "15:20",
+   "pnl": -609.0,
+   "r_total": -0.68,
+   "closed": true,
    "events": [
     {
      "key": "ENTRY",
      "time": "09:35",
      "price": 830.45
+    },
+    {
+     "key": "EXIT_EOD",
+     "time": "15:20",
+     "price": 812.0
     }
    ],
    "sector": "CAPGOODS"
@@ -590,22 +619,27 @@
    "trail_style": "structure swings",
    "legs": [
     [
-     "OPEN 14:50",
+     "EOD 15:20",
      1,
-     31750.0,
-     "14:50"
+     32090.0,
+     "15:20"
     ]
    ],
-   "exit_text": "OPEN",
-   "leg2_time": "14:50",
-   "pnl": -685.0,
-   "r_total": -0.78,
-   "closed": false,
+   "exit_text": "100% EOD 15:20",
+   "leg2_time": "15:20",
+   "pnl": -345.0,
+   "r_total": -0.39,
+   "closed": true,
    "events": [
     {
      "key": "ENTRY",
      "time": "09:35",
      "price": 32435.0
+    },
+    {
+     "key": "EXIT_EOD",
+     "time": "15:20",
+     "price": 32090.0
     }
    ],
    "sector": "CAPGOODS"
@@ -618,30 +652,30 @@
    "setup": "PULLBACK",
    "sl_mode": "structure",
    "entry": 197.96,
-   "sl": 196.78,
+   "sl": 196.8,
    "sl_anchor": "pullback-high/low",
-   "risk_pts": 1.18,
-   "risk_pct": 0.598,
-   "risk_rs": 298.0,
+   "risk_pts": 1.16,
+   "risk_pct": 0.584,
+   "risk_rs": 291.0,
    "qty": 252,
    "qty_full": 252,
    "qty_capped": false,
    "capital": 49886.0,
-   "tp1": 315.18,
-   "tp2": 315.18,
+   "tp1": 312.4,
+   "tp2": 312.4,
    "trail_armed": false,
    "trail_style": "structure swings",
    "legs": [
     [
      "SL 10:35",
      252,
-     196.77595002433094,
+     196.80404669246857,
      "10:35"
     ]
    ],
    "exit_text": "100% SL 10:35",
    "leg2_time": "10:35",
-   "pnl": -298.0,
+   "pnl": -291.0,
    "r_total": -1.0,
    "closed": true,
    "events": [
@@ -653,7 +687,7 @@
     {
      "key": "EXIT_SL",
      "time": "10:35",
-     "price": 196.77595002433094
+     "price": 196.80404669246857
     }
    ],
    "sector": "PSUBK"
@@ -681,22 +715,27 @@
    "trail_style": "structure swings",
    "legs": [
     [
-     "OPEN 14:50",
+     "EOD 15:20",
      10,
-     4877.2998046875,
-     "14:50"
+     4888.5,
+     "15:20"
     ]
    ],
-   "exit_text": "OPEN",
-   "leg2_time": "14:50",
-   "pnl": -394.0,
-   "r_total": -0.54,
-   "closed": false,
+   "exit_text": "100% EOD 15:20",
+   "leg2_time": "15:20",
+   "pnl": -506.0,
+   "r_total": -0.69,
+   "closed": true,
    "events": [
     {
      "key": "ENTRY",
      "time": "10:05",
      "price": 4837.9
+    },
+    {
+     "key": "EXIT_EOD",
+     "time": "15:20",
+     "price": 4888.5
     }
    ],
    "sector": "FMCG"
@@ -714,15 +753,18 @@
   "ABB:EXIT_SL",
   "GVT&D:EXIT_SL",
   "SIEMENS:EXIT_SL",
-  "UNIONBANK:EXIT_SL"
+  "UNIONBANK:EXIT_SL",
+  "CGPOWER:EXIT_EOD",
+  "POWERINDIA:EXIT_EOD",
+  "BRITANNIA:EXIT_EOD"
  ],
  "gate": {
   "status": "OK",
   "source": "official 17/17 \u00b7 synth 13/13"
  },
- "eod_done": false,
- "cycles": 65,
- "live_cycles": 65,
+ "eod_done": true,
+ "cycles": 71,
+ "live_cycles": 71,
  "skipped": [
   {
    "symbol": "INDHOTEL",
@@ -1479,6 +1521,114 @@
    "entry": null,
    "sector": "IT",
    "why": "discovered late (10:30 < 14:05) \u2014 not alerted"
+  },
+  {
+   "symbol": "COFORGE",
+   "side": "BUY",
+   "signal": "BUY-REVERSAL9",
+   "time": "10:15",
+   "entry": null,
+   "sector": "IT",
+   "why": "discovered late (10:15 < 14:55) \u2014 not alerted"
+  },
+  {
+   "symbol": "WIPRO",
+   "side": "BUY",
+   "signal": "BUY-REVERSAL3",
+   "time": "10:30",
+   "entry": null,
+   "sector": "IT",
+   "why": "discovered late (10:30 < 14:55) \u2014 not alerted"
+  },
+  {
+   "symbol": "HDFCLIFE",
+   "side": "SELL",
+   "signal": "SELL-EX1",
+   "time": "09:30",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:30 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "ICICIGI",
+   "side": "SELL",
+   "signal": "SELL-EX5",
+   "time": "09:30",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:30 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "MFSL",
+   "side": "SELL",
+   "signal": "SELL-EX1",
+   "time": "09:30",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:30 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "MFSL",
+   "side": "BUY",
+   "signal": "BUY-REVERSAL9",
+   "time": "11:15",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (11:15 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "POLICYBZR",
+   "side": "SELL",
+   "signal": "ENTRY SELL",
+   "time": "09:35",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:35 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "POLICYBZR",
+   "side": "SELL",
+   "signal": "SELL-EX2",
+   "time": "10:05",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (10:05 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "POLICYBZR",
+   "side": "BUY",
+   "signal": "BUY-REVERSAL1",
+   "time": "11:15",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (11:15 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "LICI",
+   "side": "SELL",
+   "signal": "SELL-EX1",
+   "time": "09:55",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:55 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "SBILIFE",
+   "side": "SELL",
+   "signal": "SELL-EX1",
+   "time": "09:30",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (09:30 < 15:15) \u2014 not alerted"
+  },
+  {
+   "symbol": "SBILIFE",
+   "side": "BUY",
+   "signal": "BUY-EX6",
+   "time": "11:15",
+   "entry": null,
+   "sector": "INSURANCE",
+   "why": "discovered late (11:15 < 15:15) \u2014 not alerted"
   }
  ],
  "suppressed": [],
@@ -1547,64 +1697,73 @@
   1.0,
   1.0,
   1.0,
+  1.0,
+  1.0,
+  1.0,
+  1.0,
+  1.0,
+  1.0,
   1.0
  ],
  "sector_board": {
-  "time": "14:50",
-  "net_tilt": 9.4,
+  "time": "15:20",
+  "net_tilt": 8.5,
   "tilt": "STRONG BULLISH",
   "bull_q": [
    [
-    "PHA",
-    83.61
+    "FMCG",
+    59.33
    ],
    [
-    "CHEMICALS",
-    66.46
+    "ENE",
+    56.44
    ]
   ],
   "bear_q": [
    [
     "IT",
+    75.57
+   ],
+   [
+    "INSURANCE",
     73.49
    ]
   ],
   "persist_bull": [
    [
     "PHA",
-    97.39
+    95.51
    ],
    [
     "RAILWAYS",
-    91.46
+    80.32
    ],
    [
-    "CAPMKTS",
-    66.7
+    "CHEMICALS",
+    65.64
    ]
   ],
   "persist_bear": [
    [
-    "IT",
-    79.23
+    "TRAVEL",
+    84.15
    ],
    [
-    "TRAVEL",
-    75.57
+    "IT",
+    83.25
    ],
    [
     "INSURANCE",
-    64.27
+    75.54
    ]
   ],
   "hold": "timed",
   "held_bull": [
    "BANK",
-   "CAPMKTS",
    "CHEMICALS",
-   "HOSPITALS",
+   "ENE",
+   "FMCG",
    "PHA",
-   "PSUBK",
    "RAILWAYS"
   ],
   "held_bear": [
@@ -1614,276 +1773,316 @@
  },
  "stock_leaders": {
   "IT:SELL": {
-   "time": "14:50",
+   "time": "15:20",
    "stocks": {
-    "TCS": {
+    "LTM": {
      "rank": 1,
-     "score": 94.55,
+     "score": 83.64,
+     "components": {
+      "strength": 0.9091,
+      "momentum": 1.0,
+      "volume": 0.4545,
+      "structure": 0.9091
+     }
+    },
+    "TCS": {
+     "rank": 2,
+     "score": 70.91,
      "components": {
       "strength": 1.0,
-      "momentum": 0.7273,
-      "volume": 1.0,
-      "structure": 1.0
-     }
-    },
-    "MPHASIS": {
-     "rank": 2,
-     "score": 77.27,
-     "components": {
-      "strength": 0.7273,
-      "momentum": 0.8182,
-      "volume": 0.7273,
-      "structure": 0.8636
-     }
-    },
-    "LTM": {
-     "rank": 3,
-     "score": 76.36,
-     "components": {
-      "strength": 0.8182,
-      "momentum": 0.9091,
-      "volume": 0.4545,
-      "structure": 0.8182
+      "momentum": 0.3636,
+      "volume": 0.2727,
+      "structure": 0.9091
      }
     },
     "INFY": {
-     "rank": 4,
+     "rank": 3,
      "score": 69.09,
      "components": {
-      "strength": 0.9091,
-      "momentum": 0.1818,
-      "volume": 0.8182,
+      "strength": 0.8182,
+      "momentum": 0.5455,
+      "volume": 0.6364,
       "structure": 0.6364
-     }
-    },
-    "OFSS": {
-     "rank": 5,
-     "score": 59.09,
-     "components": {
-      "strength": 0.6364,
-      "momentum": 0.4545,
-      "volume": 0.5455,
-      "structure": 0.6818
      }
     },
     "HCLTECH": {
-     "rank": 6,
-     "score": 52.73,
+     "rank": 4,
+     "score": 68.18,
      "components": {
-      "strength": 0.5455,
-      "momentum": 0.5455,
+      "strength": 0.7273,
+      "momentum": 0.8182,
       "volume": 0.3636,
-      "structure": 0.6364
+      "structure": 0.7727
      }
     },
-    "WIPRO": {
-     "rank": 7,
-     "score": 46.36,
+    "MPHASIS": {
+     "rank": 5,
+     "score": 68.18,
      "components": {
-      "strength": 0.3636,
-      "momentum": 0.3636,
-      "volume": 0.9091,
-      "structure": 0.3182
-     }
-    },
-    "COFORGE": {
-     "rank": 8,
-     "score": 42.73,
-     "components": {
-      "strength": 0.2727,
-      "momentum": 0.6364,
-      "volume": 0.6364,
-      "structure": 0.3182
+      "strength": 0.6364,
+      "momentum": 0.7273,
+      "volume": 0.5455,
+      "structure": 0.8636
      }
     },
     "PERSISTENT": {
-     "rank": 9,
-     "score": 34.55,
+     "rank": 6,
+     "score": 50.0,
      "components": {
-      "strength": 0.4545,
-      "momentum": 0.2727,
-      "volume": 0.0909,
-      "structure": 0.4545
+      "strength": 0.5455,
+      "momentum": 0.1818,
+      "volume": 0.8182,
+      "structure": 0.4091
      }
     },
-    "TATAELXSI": {
-     "rank": 10,
-     "score": 29.09,
+    "OFSS": {
+     "rank": 7,
+     "score": 46.36,
      "components": {
-      "strength": 0.0909,
-      "momentum": 1.0,
+      "strength": 0.4545,
+      "momentum": 0.0909,
+      "volume": 1.0,
+      "structure": 0.3182
+     }
+    },
+    "WIPRO": {
+     "rank": 8,
+     "score": 45.45,
+     "components": {
+      "strength": 0.3636,
+      "momentum": 0.4545,
+      "volume": 0.7273,
+      "structure": 0.3636
+     }
+    },
+    "COFORGE": {
+     "rank": 9,
+     "score": 43.64,
+     "components": {
+      "strength": 0.2727,
+      "momentum": 0.9091,
       "volume": 0.1818,
-      "structure": 0.0909
+      "structure": 0.5455
      }
     },
     "KPITTECH": {
-     "rank": 11,
-     "score": 18.18,
+     "rank": 10,
+     "score": 41.82,
      "components": {
       "strength": 0.1818,
-      "momentum": 0.0909,
-      "volume": 0.2727,
+      "momentum": 0.6364,
+      "volume": 0.9091,
       "structure": 0.1818
+     }
+    },
+    "TATAELXSI": {
+     "rank": 11,
+     "score": 12.73,
+     "components": {
+      "strength": 0.0909,
+      "momentum": 0.2727,
+      "volume": 0.0909,
+      "structure": 0.0909
      }
     }
    }
   },
   "PHA:BUY": {
-   "time": "14:50",
+   "time": "15:20",
    "stocks": {
-    "LUPIN": {
-     "rank": 1,
-     "score": 81.54,
-     "components": {
-      "strength": 0.7692,
-      "momentum": 0.7692,
-      "volume": 0.8462,
-      "structure": 0.9231
-     }
-    },
-    "AUROPHARMA": {
-     "rank": 2,
-     "score": 77.69,
-     "components": {
-      "strength": 0.6923,
-      "momentum": 0.9231,
-      "volume": 0.9231,
-      "structure": 0.6538
-     }
-    },
     "GLENMARK": {
-     "rank": 3,
-     "score": 74.62,
+     "rank": 1,
+     "score": 80.0,
      "components": {
       "strength": 0.9231,
-      "momentum": 0.6154,
-      "volume": 0.3846,
-      "structure": 0.8846
-     }
-    },
-    "DRREDDY": {
-     "rank": 4,
-     "score": 68.46,
-     "components": {
-      "strength": 0.5385,
       "momentum": 1.0,
-      "volume": 1.0,
-      "structure": 0.3462
-     }
-    },
-    "DIVISLAB": {
-     "rank": 5,
-     "score": 63.08,
-     "components": {
-      "strength": 0.4615,
-      "momentum": 0.8462,
-      "volume": 0.5385,
-      "structure": 0.8462
+      "volume": 0.1538,
+      "structure": 1.0
      }
     },
     "ZYDUSLIFE": {
-     "rank": 6,
-     "score": 62.31,
+     "rank": 2,
+     "score": 74.62,
      "components": {
       "strength": 1.0,
-      "momentum": 0.2308,
-      "volume": 0.2308,
-      "structure": 0.6538
+      "momentum": 0.6154,
+      "volume": 0.6154,
+      "structure": 0.5
+     }
+    },
+    "LUPIN": {
+     "rank": 3,
+     "score": 72.31,
+     "components": {
+      "strength": 0.7692,
+      "momentum": 0.8462,
+      "volume": 0.3077,
+      "structure": 0.9231
      }
     },
     "LAURUSLABS": {
-     "rank": 7,
-     "score": 56.15,
+     "rank": 4,
+     "score": 70.0,
      "components": {
       "strength": 0.8462,
-      "momentum": 0.3846,
-      "volume": 0.1538,
-      "structure": 0.5769
-     }
-    },
-    "BIOCON": {
-     "rank": 8,
-     "score": 55.38,
-     "components": {
-      "strength": 0.6154,
-      "momentum": 0.5385,
-      "volume": 0.6154,
-      "structure": 0.3846
-     }
-    },
-    "SUNPHARMA": {
-     "rank": 9,
-     "score": 33.85,
-     "components": {
-      "strength": 0.1538,
-      "momentum": 0.4615,
-      "volume": 0.7692,
-      "structure": 0.1538
-     }
-    },
-    "ALKEM": {
-     "rank": 10,
-     "score": 33.85,
-     "components": {
-      "strength": 0.2308,
-      "momentum": 0.6923,
-      "volume": 0.4615,
-      "structure": 0.0769
-     }
-    },
-    "CIPLA": {
-     "rank": 11,
-     "score": 32.31,
-     "components": {
-      "strength": 0.3846,
-      "momentum": 0.1538,
-      "volume": 0.3077,
-      "structure": 0.3846
-     }
-    },
-    "MANKIND": {
-     "rank": 12,
-     "score": 31.54,
-     "components": {
-      "strength": 0.3077,
-      "momentum": 0.0769,
+      "momentum": 0.9231,
       "volume": 0.0769,
       "structure": 0.8077
      }
     },
-    "TORNTPHARM": {
-     "rank": 13,
-     "score": 29.23,
+    "AUROPHARMA": {
+     "rank": 5,
+     "score": 68.46,
      "components": {
-      "strength": 0.0769,
+      "strength": 0.6923,
+      "momentum": 0.4615,
+      "volume": 1.0,
+      "structure": 0.5769
+     }
+    },
+    "BIOCON": {
+     "rank": 6,
+     "score": 57.69,
+     "components": {
+      "strength": 0.6154,
       "momentum": 0.3077,
       "volume": 0.6923,
+      "structure": 0.6538
+     }
+    },
+    "CIPLA": {
+     "rank": 7,
+     "score": 55.38,
+     "components": {
+      "strength": 0.3846,
+      "momentum": 0.7692,
+      "volume": 0.7692,
+      "structure": 0.4615
+     }
+    },
+    "DIVISLAB": {
+     "rank": 8,
+     "score": 53.08,
+     "components": {
+      "strength": 0.5385,
+      "momentum": 0.3846,
+      "volume": 0.4615,
+      "structure": 0.7308
+     }
+    },
+    "ALKEM": {
+     "rank": 9,
+     "score": 48.46,
+     "components": {
+      "strength": 0.3077,
+      "momentum": 0.6923,
+      "volume": 0.9231,
+      "structure": 0.1923
+     }
+    },
+    "DRREDDY": {
+     "rank": 10,
+     "score": 46.15,
+     "components": {
+      "strength": 0.4615,
+      "momentum": 0.5385,
+      "volume": 0.5385,
       "structure": 0.3077
+     }
+    },
+    "TORNTPHARM": {
+     "rank": 11,
+     "score": 30.0,
+     "components": {
+      "strength": 0.1538,
+      "momentum": 0.1538,
+      "volume": 0.8462,
+      "structure": 0.1923
+     }
+    },
+    "SUNPHARMA": {
+     "rank": 12,
+     "score": 23.08,
+     "components": {
+      "strength": 0.2308,
+      "momentum": 0.2308,
+      "volume": 0.3846,
+      "structure": 0.0769
+     }
+    },
+    "MANKIND": {
+     "rank": 13,
+     "score": 20.77,
+     "components": {
+      "strength": 0.0769,
+      "momentum": 0.0769,
+      "volume": 0.2308,
+      "structure": 0.5769
      }
     }
    }
   },
-  "RAILWAYS:BUY": {
-   "time": "14:50",
+  "INSURANCE:SELL": {
+   "time": "15:20",
    "stocks": {
-    "RVNL": {
+    "POLICYBZR": {
      "rank": 1,
-     "score": 90.0,
+     "score": 75.0,
      "components": {
       "strength": 1.0,
-      "momentum": 1.0,
-      "volume": 0.5,
-      "structure": 1.0
+      "momentum": 0.1667,
+      "volume": 0.6667,
+      "structure": 0.9167
      }
     },
-    "IRFC": {
+    "HDFCLIFE": {
      "rank": 2,
-     "score": 60.0,
+     "score": 71.67,
      "components": {
-      "strength": 0.5,
+      "strength": 0.8333,
       "momentum": 0.5,
       "volume": 1.0,
-      "structure": 0.5
+      "structure": 0.4167
+     }
+    },
+    "ICICIGI": {
+     "rank": 3,
+     "score": 71.67,
+     "components": {
+      "strength": 0.6667,
+      "momentum": 1.0,
+      "volume": 0.3333,
+      "structure": 0.9167
+     }
+    },
+    "LICI": {
+     "rank": 4,
+     "score": 51.67,
+     "components": {
+      "strength": 0.3333,
+      "momentum": 0.8333,
+      "volume": 0.5,
+      "structure": 0.5833
+     }
+    },
+    "MFSL": {
+     "rank": 5,
+     "score": 51.67,
+     "components": {
+      "strength": 0.5,
+      "momentum": 0.3333,
+      "volume": 0.8333,
+      "structure": 0.4167
+     }
+    },
+    "SBILIFE": {
+     "rank": 6,
+     "score": 28.33,
+     "components": {
+      "strength": 0.1667,
+      "momentum": 0.6667,
+      "volume": 0.1667,
+      "structure": 0.25
      }
     }
    }
@@ -67180,18 +67379,6385 @@
     "last_source": "yahoo"
    },
    "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "14:55": {
+   "time": "14:55",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 36.97,
+      "bear": 20.34,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.86,
+      "persist_bear": 45.03,
+      "day_ret": -0.521,
+      "pos": 61.3,
+      "rs": -0.562,
+      "recent": -0.061
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 37/bear 20)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 37/bear 20)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 29.97,
+      "bear": 18.5,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.08,
+      "persist_bear": 23.1,
+      "day_ret": -0.145,
+      "pos": 73.0,
+      "rs": -0.026,
+      "recent": -0.098
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 30/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 30/bear 18)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 1.88,
+      "bear": 75.1,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 2.23,
+      "persist_bear": 81.15,
+      "day_ret": -1.829,
+      "pos": 7.8,
+      "rs": -0.436,
+      "recent": -0.23
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 2/bear 75)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT bear-top2 + Persist- (score 75) \u00b7 Persistent- 81.2 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 19.05,
+      "bear": 33.7,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 9.02,
+      "persist_bear": 53.38,
+      "day_ret": -0.316,
+      "pos": 24.7,
+      "rs": -0.596,
+      "recent": 0.018
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 19/bear 34)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 19/bear 34)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 13.35,
+      "bear": 43.32,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 7.67,
+      "persist_bear": 52.48,
+      "day_ret": -0.273,
+      "pos": 22.7,
+      "rs": -0.503,
+      "recent": -0.154
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 13/bear 43)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 13/bear 43)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 45.01,
+      "bear": 11.01,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 40.95,
+      "persist_bear": 17.73,
+      "day_ret": 0.454,
+      "pos": 55.7,
+      "rs": 0.085,
+      "recent": -0.032
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not bull-qualified (bull 45/bear 11)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 45/bear 11)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 56.22,
+      "bear": 5.56,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 45.43,
+      "persist_bear": 11.3,
+      "day_ret": 0.292,
+      "pos": 88.4,
+      "rs": -0.028,
+      "recent": -0.144
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not bull-qualified (bull 56/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 23.39,
+      "bear": 29.14,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 26.77,
+      "persist_bear": 27.01,
+      "day_ret": -0.066,
+      "pos": 65.9,
+      "rs": -0.111,
+      "recent": -0.024
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 23/bear 29)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 23/bear 29)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 83.78,
+      "bear": 2.37,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 96.29,
+      "persist_bear": 1.63,
+      "day_ret": 1.573,
+      "pos": 94.9,
+      "rs": 1.436,
+      "recent": 0.032
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 84) \u00b7 Persistent+ 96.3 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 84/bear 2)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 30.82,
+      "bear": 21.67,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 32.32,
+      "persist_bear": 21.46,
+      "day_ret": 0.011,
+      "pos": 68.4,
+      "rs": -0.002,
+      "recent": -0.09
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 31/bear 22)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 31/bear 22)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 26.95,
+      "bear": 32.85,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 59.31,
+      "persist_bear": 13.78,
+      "day_ret": 0.652,
+      "pos": 64.6,
+      "rs": 0.762,
+      "recent": -0.168
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 27/bear 33)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 27/bear 33)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 39.57,
+      "bear": 16.33,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 51.87,
+      "persist_bear": 8.84,
+      "day_ret": 0.38,
+      "pos": 74.4,
+      "rs": 0.452,
+      "recent": -0.141
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 40/bear 16)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 40/bear 16)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 37.43,
+      "bear": 15.88,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 33.38,
+      "persist_bear": 21.3,
+      "day_ret": 0.248,
+      "pos": 72.1,
+      "rs": -0.221,
+      "recent": 0.053
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 37/bear 16)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 37/bear 16)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 41.1,
+      "bear": 13.89,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 27.59,
+      "persist_bear": 26.92,
+      "day_ret": -0.224,
+      "pos": 74.7,
+      "rs": -0.183,
+      "recent": -0.011
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 41/bear 14)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 41/bear 14)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 19.23,
+      "bear": 37.08,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 42.89,
+      "persist_bear": 15.26,
+      "day_ret": 0.421,
+      "pos": 71.5,
+      "rs": 0.191,
+      "recent": -0.015
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 19/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 19/bear 37)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 30.94,
+      "bear": 17.59,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 33.29,
+      "persist_bear": 19.9,
+      "day_ret": 0.066,
+      "pos": 76.0,
+      "rs": -0.086,
+      "recent": -0.061
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 31/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 31/bear 18)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 55.33,
+      "bear": 5.76,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 42.68,
+      "persist_bear": 12.38,
+      "day_ret": 0.082,
+      "pos": 92.1,
+      "rs": -0.023,
+      "recent": -0.051
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 55/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 55/bear 6)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 23.91,
+      "bear": 30.72,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 19.52,
+      "persist_bear": 40.1,
+      "day_ret": -0.332,
+      "pos": 63.7,
+      "rs": -0.448,
+      "recent": -0.252
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 24/bear 31)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 24/bear 31)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 33.14,
+      "bear": 19.39,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 26.61,
+      "persist_bear": 38.15,
+      "day_ret": 0.783,
+      "pos": 18.0,
+      "rs": -0.344,
+      "recent": -0.099
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 33/bear 19)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 33/bear 19)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 29.03,
+      "bear": 31.55,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 63.71,
+      "persist_bear": 11.97,
+      "day_ret": 0.773,
+      "pos": 71.1,
+      "rs": 0.778,
+      "recent": -0.06
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 29/bear 32)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 29/bear 32)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 13.37,
+      "bear": 46.45,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 15.66,
+      "persist_bear": 49.82,
+      "day_ret": -0.454,
+      "pos": 54.6,
+      "rs": -0.579,
+      "recent": -0.113
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 13/bear 46)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 13/bear 46)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 66.32,
+      "bear": 2.17,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 63.58,
+      "persist_bear": 1.98,
+      "day_ret": 0.613,
+      "pos": 93.4,
+      "rs": 0.403,
+      "recent": 0.075
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS not on Persistent+ board"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 66/bear 2)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 18.85,
+      "bear": 25.11,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.54,
+      "persist_bear": 31.96,
+      "day_ret": -0.043,
+      "pos": 53.3,
+      "rs": -0.234,
+      "recent": -0.078
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 19/bear 25)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 19/bear 25)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 24.2,
+      "bear": 31.49,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 43.59,
+      "persist_bear": 16.13,
+      "day_ret": 0.517,
+      "pos": 59.5,
+      "rs": 0.247,
+      "recent": -0.244
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 24/bear 31)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 24/bear 31)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 5.67,
+      "bear": 68.31,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 12.0,
+      "persist_bear": 68.11,
+      "day_ret": -0.825,
+      "pos": 44.6,
+      "rs": -0.844,
+      "recent": -0.065
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 6/bear 68)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INSURANCE Persistent- 68.1 \u2264 70 \u2014 no alert"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 37.08,
+      "bear": 15.04,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 34.47,
+      "persist_bear": 19.25,
+      "day_ret": 0.001,
+      "pos": 72.9,
+      "rs": 0.01,
+      "recent": -0.061
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 37/bear 15)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 37/bear 15)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 18.27,
+      "bear": 35.92,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.31,
+      "persist_bear": 59.0,
+      "day_ret": -0.656,
+      "pos": 58.3,
+      "rs": -0.937,
+      "recent": -0.014
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 18/bear 36)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 18/bear 36)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 69.51,
+      "bear": 8.14,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 88.83,
+      "persist_bear": 7.49,
+      "day_ret": 1.503,
+      "pos": 74.9,
+      "rs": 1.829,
+      "recent": -0.192
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "RAILWAYS timed-HOLD top2 + Persist+ (score 70) \u00b7 Persistent+ 88.8 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 70/bear 8)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 10.13,
+      "bear": 46.84,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 22.61,
+      "persist_bear": 31.84,
+      "day_ret": -0.095,
+      "pos": 59.0,
+      "rs": -0.108,
+      "recent": 0.035
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 10/bear 47)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 10/bear 47)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 32.87,
+      "bear": 29.69,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.41,
+      "persist_bear": 76.83,
+      "day_ret": -1.514,
+      "pos": 49.9,
+      "rs": -1.229,
+      "recent": -0.1
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 33/bear 30)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 33/bear 30)"
+      }
+     }
+    }
+   },
+   "net_tilt": 4.8,
+   "tilt": "BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "14:55",
+     "stocks": {
+      "TCS": {
+       "rank": 1,
+       "score": 93.64,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.7273,
+        "volume": 1.0,
+        "structure": 0.9545
+       }
+      },
+      "LTM": {
+       "rank": 2,
+       "score": 80.0,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 0.6364,
+        "volume": 0.7273,
+        "structure": 0.8182
+       }
+      },
+      "MPHASIS": {
+       "rank": 3,
+       "score": 76.36,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 1.0,
+        "volume": 0.6364,
+        "structure": 0.9091
+       }
+      },
+      "HCLTECH": {
+       "rank": 4,
+       "score": 70.0,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 0.8182,
+        "volume": 0.5455,
+        "structure": 0.6818
+       }
+      },
+      "INFY": {
+       "rank": 5,
+       "score": 57.27,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.1818,
+        "volume": 0.4545,
+        "structure": 0.5909
+       }
+      },
+      "OFSS": {
+       "rank": 6,
+       "score": 54.55,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.2727,
+        "volume": 0.9091,
+        "structure": 0.6364
+       }
+      },
+      "WIPRO": {
+       "rank": 7,
+       "score": 48.18,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.5455,
+        "volume": 0.8182,
+        "structure": 0.3182
+       }
+      },
+      "PERSISTENT": {
+       "rank": 8,
+       "score": 44.55,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.3636,
+        "volume": 0.2727,
+        "structure": 0.5
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 32.73,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 0.4545,
+        "volume": 0.3636,
+        "structure": 0.2727
+       }
+      },
+      "TATAELXSI": {
+       "rank": 10,
+       "score": 25.45,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.9091,
+        "volume": 0.0909,
+        "structure": 0.0909
+       }
+      },
+      "KPITTECH": {
+       "rank": 11,
+       "score": 17.27,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.0909,
+        "volume": 0.1818,
+        "structure": 0.2273
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "14:55",
+     "stocks": {
+      "LUPIN": {
+       "rank": 1,
+       "score": 84.62,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 1.0,
+        "volume": 0.9231,
+        "structure": 0.9231
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 2,
+       "score": 77.69,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.8462,
+        "volume": 0.3077,
+        "structure": 0.7308
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 3,
+       "score": 75.38,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 0.6923,
+        "volume": 0.8462,
+        "structure": 0.6923
+       }
+      },
+      "BIOCON": {
+       "rank": 4,
+       "score": 64.62,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 0.9231,
+        "volume": 0.6154,
+        "structure": 0.4615
+       }
+      },
+      "GLENMARK": {
+       "rank": 5,
+       "score": 61.54,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 0.0769,
+        "volume": 0.2308,
+        "structure": 0.9231
+       }
+      },
+      "DIVISLAB": {
+       "rank": 6,
+       "score": 56.92,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.5385,
+        "volume": 0.5385,
+        "structure": 0.6923
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 7,
+       "score": 52.31,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.2308,
+        "volume": 0.1538,
+        "structure": 0.5385
+       }
+      },
+      "DRREDDY": {
+       "rank": 8,
+       "score": 43.08,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.1538,
+        "volume": 0.7692,
+        "structure": 0.3077
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 9,
+       "score": 41.54,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.4615,
+        "volume": 1.0,
+        "structure": 0.3077
+       }
+      },
+      "MANKIND": {
+       "rank": 10,
+       "score": 37.69,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.7692,
+        "volume": 0.0769,
+        "structure": 0.8846
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 11,
+       "score": 36.15,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.3846,
+        "volume": 0.6923,
+        "structure": 0.1154
+       }
+      },
+      "ALKEM": {
+       "rank": 12,
+       "score": 34.62,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.6154,
+        "volume": 0.4615,
+        "structure": 0.1923
+       }
+      },
+      "CIPLA": {
+       "rank": 13,
+       "score": 33.85,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.3077,
+        "volume": 0.3846,
+        "structure": 0.2308
+       }
+      }
+     }
+    },
+    "RAILWAYS:BUY": {
+     "time": "14:55",
+     "stocks": {
+      "RVNL": {
+       "rank": 1,
+       "score": 90.0,
+       "components": {
+        "strength": 1.0,
+        "momentum": 1.0,
+        "volume": 0.5,
+        "structure": 1.0
+       }
+      },
+      "IRFC": {
+       "rank": 2,
+       "score": 60.0,
+       "components": {
+        "strength": 0.5,
+        "momentum": 0.5,
+        "volume": 1.0,
+        "structure": 0.5
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 27,
+    "fetched": 25,
+    "pending": 0,
+    "latency": []
+   },
+   "exits": 0,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 116,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "15:00": {
+   "time": "15:00",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 37.11,
+      "bear": 20.05,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 22.11,
+      "persist_bear": 41.91,
+      "day_ret": -0.445,
+      "pos": 66.2,
+      "rs": -0.538,
+      "recent": -0.036
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 37/bear 20)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 37/bear 20)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 24.89,
+      "bear": 25.72,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 27.95,
+      "persist_bear": 25.54,
+      "day_ret": -0.167,
+      "pos": 70.9,
+      "rs": -0.046,
+      "recent": -0.17
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 25/bear 26)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 25/bear 26)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 1.9,
+      "bear": 75.03,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 3.41,
+      "persist_bear": 79.82,
+      "day_ret": -1.744,
+      "pos": 12.5,
+      "rs": -0.429,
+      "recent": -0.075
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 2/bear 75)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT bear-top2 + Persist- (score 75) \u00b7 Persistent- 79.8 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 15.94,
+      "bear": 40.57,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 8.65,
+      "persist_bear": 53.97,
+      "day_ret": -0.31,
+      "pos": 25.0,
+      "rs": -0.583,
+      "recent": -0.045
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 16/bear 41)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 16/bear 41)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 11.02,
+      "bear": 48.29,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 8.05,
+      "persist_bear": 51.59,
+      "day_ret": -0.235,
+      "pos": 25.6,
+      "rs": -0.492,
+      "recent": -0.032
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 11/bear 48)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 11/bear 48)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 46.73,
+      "bear": 10.88,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 44.53,
+      "persist_bear": 15.41,
+      "day_ret": 0.512,
+      "pos": 62.8,
+      "rs": 0.108,
+      "recent": 0.01
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not bull-qualified (bull 47/bear 11)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 47/bear 11)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 56.06,
+      "bear": 5.88,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 46.36,
+      "persist_bear": 10.63,
+      "day_ret": 0.306,
+      "pos": 89.1,
+      "rs": -0.004,
+      "recent": -0.056
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not bull-qualified (bull 56/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 20.71,
+      "bear": 32.43,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 27.12,
+      "persist_bear": 26.76,
+      "day_ret": -0.053,
+      "pos": 67.3,
+      "rs": -0.103,
+      "recent": -0.006
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 21/bear 32)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 21/bear 32)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 83.64,
+      "bear": 2.58,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 96.76,
+      "persist_bear": 1.17,
+      "day_ret": 1.613,
+      "pos": 96.9,
+      "rs": 1.457,
+      "recent": -0.031
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 84) \u00b7 Persistent+ 96.8 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 84/bear 3)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 25.62,
+      "bear": 27.53,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 34.6,
+      "persist_bear": 19.28,
+      "day_ret": 0.065,
+      "pos": 75.3,
+      "rs": 0.015,
+      "recent": -0.037
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 26/bear 28)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 26/bear 28)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 24.84,
+      "bear": 35.45,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 59.61,
+      "persist_bear": 13.76,
+      "day_ret": 0.676,
+      "pos": 66.2,
+      "rs": 0.751,
+      "recent": -0.144
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 25/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 25/bear 35)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 32.7,
+      "bear": 22.95,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 50.62,
+      "persist_bear": 9.75,
+      "day_ret": 0.385,
+      "pos": 74.8,
+      "rs": 0.433,
+      "recent": -0.178
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 33/bear 23)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 33/bear 23)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 39.33,
+      "bear": 15.06,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 34.9,
+      "persist_bear": 20.41,
+      "day_ret": 0.275,
+      "pos": 73.5,
+      "rs": -0.203,
+      "recent": -0.026
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 39/bear 15)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 39/bear 15)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 41.29,
+      "bear": 13.88,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.03,
+      "persist_bear": 24.15,
+      "day_ret": -0.153,
+      "pos": 79.0,
+      "rs": -0.162,
+      "recent": -0.05
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 41/bear 14)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 41/bear 14)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 18.94,
+      "bear": 33.31,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 47.92,
+      "persist_bear": 12.09,
+      "day_ret": 0.563,
+      "pos": 78.5,
+      "rs": 0.228,
+      "recent": 0.11
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 19/bear 33)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 19/bear 33)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 26.52,
+      "bear": 23.35,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 34.96,
+      "persist_bear": 18.42,
+      "day_ret": 0.116,
+      "pos": 81.0,
+      "rs": -0.076,
+      "recent": -0.068
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 27/bear 23)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 27/bear 23)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 55.62,
+      "bear": 5.75,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 45.25,
+      "persist_bear": 9.86,
+      "day_ret": 0.139,
+      "pos": 96.1,
+      "rs": 0.001,
+      "recent": -0.011
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 56/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 19.4,
+      "bear": 37.1,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.37,
+      "persist_bear": 37.04,
+      "day_ret": -0.207,
+      "pos": 69.8,
+      "rs": -0.434,
+      "recent": -0.077
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 19/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 19/bear 37)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 35.49,
+      "bear": 18.93,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 28.6,
+      "persist_bear": 37.14,
+      "day_ret": 0.841,
+      "pos": 20.4,
+      "rs": -0.329,
+      "recent": -0.007
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 35/bear 19)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 35/bear 19)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 26.81,
+      "bear": 33.96,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 63.6,
+      "persist_bear": 12.23,
+      "day_ret": 0.783,
+      "pos": 71.5,
+      "rs": 0.774,
+      "recent": -0.084
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 27/bear 34)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 27/bear 34)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 11.74,
+      "bear": 49.81,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.24,
+      "persist_bear": 46.52,
+      "day_ret": -0.357,
+      "pos": 61.9,
+      "rs": -0.564,
+      "recent": -0.063
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 12/bear 50)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 12/bear 50)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 66.15,
+      "bear": 2.66,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 63.33,
+      "persist_bear": 2.26,
+      "day_ret": 0.601,
+      "pos": 92.5,
+      "rs": 0.411,
+      "recent": -0.002
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS not bull-qualified (bull 66/bear 3)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 66/bear 3)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 15.58,
+      "bear": 31.2,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.15,
+      "persist_bear": 32.78,
+      "day_ret": -0.036,
+      "pos": 53.7,
+      "rs": -0.239,
+      "recent": -0.107
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 16/bear 31)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 16/bear 31)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 19.76,
+      "bear": 34.97,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 44.06,
+      "persist_bear": 16.27,
+      "day_ret": 0.559,
+      "pos": 62.4,
+      "rs": 0.232,
+      "recent": -0.216
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 20/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 20/bear 35)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 6.04,
+      "bear": 67.75,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 13.28,
+      "persist_bear": 64.82,
+      "day_ret": -0.753,
+      "pos": 49.5,
+      "rs": -0.811,
+      "recent": -0.008
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 6/bear 68)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INSURANCE Persistent- 64.8 \u2264 70 \u2014 no alert"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 45.95,
+      "bear": 11.14,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 38.82,
+      "persist_bear": 15.65,
+      "day_ret": 0.062,
+      "pos": 77.7,
+      "rs": 0.043,
+      "recent": -0.047
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 46/bear 11)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 46/bear 11)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 24.45,
+      "bear": 29.34,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 19.74,
+      "persist_bear": 53.28,
+      "day_ret": -0.525,
+      "pos": 64.3,
+      "rs": -0.894,
+      "recent": 0.162
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 24/bear 29)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 24/bear 29)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 71.0,
+      "bear": 8.19,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 90.18,
+      "persist_bear": 6.7,
+      "day_ret": 1.623,
+      "pos": 78.1,
+      "rs": 1.84,
+      "recent": -0.037
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "RAILWAYS timed-HOLD top2 + Persist+ (score 71) \u00b7 Persistent+ 90.2 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 71/bear 8)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 10.05,
+      "bear": 47.49,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 22.55,
+      "persist_bear": 31.98,
+      "day_ret": -0.102,
+      "pos": 58.4,
+      "rs": -0.098,
+      "recent": 0.043
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 10/bear 47)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 10/bear 47)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 29.9,
+      "bear": 29.84,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.76,
+      "persist_bear": 74.85,
+      "day_ret": -1.442,
+      "pos": 53.1,
+      "rs": -1.208,
+      "recent": -0.107
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 30/bear 30)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 30/bear 30)"
+      }
+     }
+    }
+   },
+   "net_tilt": 7.2,
+   "tilt": "BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "15:00",
+     "stocks": {
+      "MPHASIS": {
+       "rank": 1,
+       "score": 83.64,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 1.0,
+        "volume": 0.8182,
+        "structure": 0.9091
+       }
+      },
+      "TCS": {
+       "rank": 2,
+       "score": 80.0,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.3636,
+        "volume": 0.7273,
+        "structure": 0.9091
+       }
+      },
+      "LTM": {
+       "rank": 3,
+       "score": 70.0,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.2727,
+        "volume": 0.9091,
+        "structure": 0.6818
+       }
+      },
+      "OFSS": {
+       "rank": 4,
+       "score": 68.18,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.7273,
+        "volume": 1.0,
+        "structure": 0.7727
+       }
+      },
+      "INFY": {
+       "rank": 5,
+       "score": 66.36,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 0.4545,
+        "volume": 0.3636,
+        "structure": 0.6818
+       }
+      },
+      "HCLTECH": {
+       "rank": 6,
+       "score": 62.73,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 0.6364,
+        "volume": 0.5455,
+        "structure": 0.6818
+       }
+      },
+      "PERSISTENT": {
+       "rank": 7,
+       "score": 52.73,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.9091,
+        "volume": 0.1818,
+        "structure": 0.4545
+       }
+      },
+      "WIPRO": {
+       "rank": 8,
+       "score": 44.55,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.5455,
+        "volume": 0.6364,
+        "structure": 0.3182
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 42.73,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 0.8182,
+        "volume": 0.4545,
+        "structure": 0.3182
+       }
+      },
+      "KPITTECH": {
+       "rank": 10,
+       "score": 18.18,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.0909,
+        "volume": 0.2727,
+        "structure": 0.1818
+       }
+      },
+      "TATAELXSI": {
+       "rank": 11,
+       "score": 10.91,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.1818,
+        "volume": 0.0909,
+        "structure": 0.0909
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "15:00",
+     "stocks": {
+      "LUPIN": {
+       "rank": 1,
+       "score": 82.31,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 0.9231,
+        "volume": 0.8462,
+        "structure": 0.9615
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 2,
+       "score": 75.38,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 0.7692,
+        "volume": 0.7692,
+        "structure": 0.6923
+       }
+      },
+      "BIOCON": {
+       "rank": 3,
+       "score": 69.23,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 1.0,
+        "volume": 0.6923,
+        "structure": 0.5385
+       }
+      },
+      "GLENMARK": {
+       "rank": 4,
+       "score": 63.85,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 0.0769,
+        "volume": 0.3846,
+        "structure": 0.8846
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 5,
+       "score": 62.31,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.2308,
+        "volume": 0.3077,
+        "structure": 0.5769
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 6,
+       "score": 51.54,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.1538,
+        "volume": 0.1538,
+        "structure": 0.5769
+       }
+      },
+      "DIVISLAB": {
+       "rank": 7,
+       "score": 50.0,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.3077,
+        "volume": 0.4615,
+        "structure": 0.6538
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 8,
+       "score": 50.0,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.6923,
+        "volume": 1.0,
+        "structure": 0.3462
+       }
+      },
+      "MANKIND": {
+       "rank": 9,
+       "score": 43.08,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.8462,
+        "volume": 0.0769,
+        "structure": 0.9231
+       }
+      },
+      "DRREDDY": {
+       "rank": 10,
+       "score": 43.08,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.3846,
+        "volume": 0.6154,
+        "structure": 0.2308
+       }
+      },
+      "CIPLA": {
+       "rank": 11,
+       "score": 40.0,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.6154,
+        "volume": 0.2308,
+        "structure": 0.3846
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 12,
+       "score": 36.92,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.5385,
+        "volume": 0.5385,
+        "structure": 0.1538
+       }
+      },
+      "ALKEM": {
+       "rank": 13,
+       "score": 32.31,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.4615,
+        "volume": 0.9231,
+        "structure": 0.0769
+       }
+      }
+     }
+    },
+    "RAILWAYS:BUY": {
+     "time": "15:00",
+     "stocks": {
+      "RVNL": {
+       "rank": 1,
+       "score": 90.0,
+       "components": {
+        "strength": 1.0,
+        "momentum": 1.0,
+        "volume": 0.5,
+        "structure": 1.0
+       }
+      },
+      "IRFC": {
+       "rank": 2,
+       "score": 60.0,
+       "components": {
+        "strength": 0.5,
+        "momentum": 0.5,
+        "volume": 1.0,
+        "structure": 0.5
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 27,
+    "fetched": 25,
+    "pending": 0,
+    "latency": []
+   },
+   "exits": 0,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 116,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "15:05": {
+   "time": "15:05",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 30.5,
+      "bear": 24.45,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.47,
+      "persist_bear": 44.0,
+      "day_ret": -0.485,
+      "pos": 63.6,
+      "rs": -0.544,
+      "recent": -0.031
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 30/bear 24)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 30/bear 24)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 21.86,
+      "bear": 29.89,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 29.82,
+      "persist_bear": 23.85,
+      "day_ret": -0.11,
+      "pos": 76.4,
+      "rs": -0.049,
+      "recent": -0.064
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 22/bear 30)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 22/bear 30)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 1.88,
+      "bear": 75.05,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 3.38,
+      "persist_bear": 79.92,
+      "day_ret": -1.746,
+      "pos": 12.4,
+      "rs": -0.433,
+      "recent": -0.088
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 2/bear 75)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT bear-top2 + Persist- (score 75) \u00b7 Persistent- 79.9 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 15.58,
+      "bear": 39.29,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 9.08,
+      "persist_bear": 52.51,
+      "day_ret": -0.281,
+      "pos": 27.0,
+      "rs": -0.574,
+      "recent": 0.012
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 16/bear 39)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 16/bear 39)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 9.36,
+      "bear": 51.8,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 7.64,
+      "persist_bear": 52.46,
+      "day_ret": -0.243,
+      "pos": 25.0,
+      "rs": -0.496,
+      "recent": 0.011
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 9/bear 52)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 9/bear 52)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 48.7,
+      "bear": 9.45,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 47.28,
+      "persist_bear": 13.44,
+      "day_ret": 0.554,
+      "pos": 67.9,
+      "rs": 0.129,
+      "recent": 0.071
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not bull-qualified (bull 49/bear 9)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 49/bear 9)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 57.8,
+      "bear": 4.79,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 49.63,
+      "persist_bear": 8.71,
+      "day_ret": 0.379,
+      "pos": 93.2,
+      "rs": 0.027,
+      "recent": 0.165
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not on Persistent+ board"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 58/bear 5)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 23.34,
+      "bear": 27.34,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.95,
+      "persist_bear": 22.56,
+      "day_ret": 0.017,
+      "pos": 74.2,
+      "rs": -0.082,
+      "recent": 0.069
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 23/bear 27)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 23/bear 27)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 83.35,
+      "bear": 2.83,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 95.77,
+      "persist_bear": 2.16,
+      "day_ret": 1.556,
+      "pos": 93.1,
+      "rs": 1.443,
+      "recent": -0.032
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 83) \u00b7 Persistent+ 95.8 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 83/bear 3)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 26.18,
+      "bear": 25.89,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 35.86,
+      "persist_bear": 17.85,
+      "day_ret": 0.084,
+      "pos": 77.8,
+      "rs": 0.025,
+      "recent": 0.035
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 26/bear 26)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 26/bear 26)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 23.39,
+      "bear": 37.14,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 59.35,
+      "persist_bear": 13.85,
+      "day_ret": 0.685,
+      "pos": 66.9,
+      "rs": 0.739,
+      "recent": -0.072
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 23/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 23/bear 37)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 28.68,
+      "bear": 26.62,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 53.23,
+      "persist_bear": 8.69,
+      "day_ret": 0.47,
+      "pos": 81.2,
+      "rs": 0.441,
+      "recent": -0.032
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 29/bear 27)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 29/bear 27)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 32.91,
+      "bear": 18.29,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 32.59,
+      "persist_bear": 21.59,
+      "day_ret": 0.238,
+      "pos": 71.5,
+      "rs": -0.211,
+      "recent": -0.047
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 33/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 33/bear 18)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 41.63,
+      "bear": 13.76,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.37,
+      "persist_bear": 23.85,
+      "day_ret": -0.15,
+      "pos": 79.2,
+      "rs": -0.155,
+      "recent": -0.027
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 42/bear 14)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 42/bear 14)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 23.52,
+      "bear": 27.0,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 51.68,
+      "persist_bear": 9.32,
+      "day_ret": 0.636,
+      "pos": 82.2,
+      "rs": 0.269,
+      "recent": 0.113
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 24/bear 27)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 24/bear 27)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 23.58,
+      "bear": 27.18,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 35.05,
+      "persist_bear": 18.47,
+      "day_ret": 0.128,
+      "pos": 82.2,
+      "rs": -0.075,
+      "recent": -0.013
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 24/bear 27)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 24/bear 27)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 55.78,
+      "bear": 5.77,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 44.63,
+      "persist_bear": 10.5,
+      "day_ret": 0.12,
+      "pos": 94.8,
+      "rs": 0.002,
+      "recent": 0.004
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 56/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 19.47,
+      "bear": 35.62,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 19.69,
+      "persist_bear": 38.8,
+      "day_ret": -0.263,
+      "pos": 67.1,
+      "rs": -0.449,
+      "recent": -0.073
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 19/bear 36)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 19/bear 36)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 36.56,
+      "bear": 18.87,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 28.18,
+      "persist_bear": 37.51,
+      "day_ret": 0.822,
+      "pos": 19.6,
+      "rs": -0.337,
+      "recent": -0.053
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 37/bear 19)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 37/bear 19)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 24.84,
+      "bear": 36.1,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 61.81,
+      "persist_bear": 12.84,
+      "day_ret": 0.754,
+      "pos": 70.3,
+      "rs": 0.747,
+      "recent": -0.077
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 25/bear 36)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 25/bear 36)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 10.77,
+      "bear": 51.78,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.19,
+      "persist_bear": 46.54,
+      "day_ret": -0.353,
+      "pos": 62.3,
+      "rs": -0.562,
+      "recent": 0.043
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 11/bear 52)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 11/bear 52)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 66.46,
+      "bear": 2.69,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 64.89,
+      "persist_bear": 1.62,
+      "day_ret": 0.639,
+      "pos": 95.1,
+      "rs": 0.423,
+      "recent": 0.009
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS Persistent+ 64.9 \u2264 70 \u2014 no alert"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 66/bear 3)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 13.19,
+      "bear": 35.81,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 18.94,
+      "persist_bear": 34.31,
+      "day_ret": -0.049,
+      "pos": 53.0,
+      "rs": -0.26,
+      "recent": -0.074
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 13/bear 36)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 13/bear 36)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 16.74,
+      "bear": 37.4,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 42.63,
+      "persist_bear": 17.34,
+      "day_ret": 0.546,
+      "pos": 61.5,
+      "rs": 0.212,
+      "recent": -0.152
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 17/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 17/bear 37)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 5.94,
+      "bear": 68.46,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 11.13,
+      "persist_bear": 69.85,
+      "day_ret": -0.879,
+      "pos": 41.0,
+      "rs": -0.841,
+      "recent": -0.031
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 6/bear 68)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INSURANCE Persistent- 69.8 \u2264 70 \u2014 no alert"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 48.02,
+      "bear": 10.09,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 38.61,
+      "persist_bear": 16.01,
+      "day_ret": 0.051,
+      "pos": 76.9,
+      "rs": 0.036,
+      "recent": 0.025
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 48/bear 10)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 48/bear 10)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 28.24,
+      "bear": 24.94,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 20.74,
+      "persist_bear": 50.63,
+      "day_ret": -0.487,
+      "pos": 66.0,
+      "rs": -0.858,
+      "recent": 0.079
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 28/bear 25)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 28/bear 25)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 59.64,
+      "bear": 11.4,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 88.18,
+      "persist_bear": 7.47,
+      "day_ret": 1.579,
+      "pos": 77.0,
+      "rs": 1.821,
+      "recent": -0.099
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector RAILWAYS not bull-qualified (bull 60/bear 11)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 60/bear 11)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 13.75,
+      "bear": 39.3,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 23.99,
+      "persist_bear": 29.87,
+      "day_ret": -0.09,
+      "pos": 59.4,
+      "rs": -0.08,
+      "recent": 0.008
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 14/bear 39)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 14/bear 39)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 23.04,
+      "bear": 37.16,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 14.2,
+      "persist_bear": 79.83,
+      "day_ret": -1.671,
+      "pos": 43.0,
+      "rs": -1.281,
+      "recent": -0.25
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 23/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 23/bear 37)"
+      }
+     }
+    }
+   },
+   "net_tilt": 7.4,
+   "tilt": "BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "15:05",
+     "stocks": {
+      "HCLTECH": {
+       "rank": 1,
+       "score": 79.09,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 1.0,
+        "volume": 0.7273,
+        "structure": 0.7727
+       }
+      },
+      "LTM": {
+       "rank": 2,
+       "score": 76.36,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 0.3636,
+        "volume": 0.9091,
+        "structure": 0.7273
+       }
+      },
+      "TCS": {
+       "rank": 3,
+       "score": 72.73,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.2727,
+        "volume": 0.4545,
+        "structure": 0.9091
+       }
+      },
+      "INFY": {
+       "rank": 4,
+       "score": 71.82,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.7273,
+        "volume": 0.6364,
+        "structure": 0.5909
+       }
+      },
+      "MPHASIS": {
+       "rank": 5,
+       "score": 70.91,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 0.5455,
+        "volume": 0.8182,
+        "structure": 0.9091
+       }
+      },
+      "OFSS": {
+       "rank": 6,
+       "score": 69.09,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.8182,
+        "volume": 1.0,
+        "structure": 0.7273
+       }
+      },
+      "WIPRO": {
+       "rank": 7,
+       "score": 50.91,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.9091,
+        "volume": 0.5455,
+        "structure": 0.3636
+       }
+      },
+      "PERSISTENT": {
+       "rank": 8,
+       "score": 46.36,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.4545,
+        "volume": 0.3636,
+        "structure": 0.4091
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 35.45,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 0.6364,
+        "volume": 0.2727,
+        "structure": 0.3182
+       }
+      },
+      "KPITTECH": {
+       "rank": 10,
+       "score": 16.36,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.0909,
+        "volume": 0.1818,
+        "structure": 0.1818
+       }
+      },
+      "TATAELXSI": {
+       "rank": 11,
+       "score": 10.91,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.1818,
+        "volume": 0.0909,
+        "structure": 0.0909
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "15:05",
+     "stocks": {
+      "LUPIN": {
+       "rank": 1,
+       "score": 84.62,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 1.0,
+        "volume": 0.6923,
+        "structure": 1.0
+       }
+      },
+      "GLENMARK": {
+       "rank": 2,
+       "score": 70.77,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 0.4615,
+        "volume": 0.3077,
+        "structure": 0.9231
+       }
+      },
+      "BIOCON": {
+       "rank": 3,
+       "score": 69.23,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 0.9231,
+        "volume": 0.6154,
+        "structure": 0.6923
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 4,
+       "score": 64.62,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 0.3846,
+        "volume": 0.8462,
+        "structure": 0.6154
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 5,
+       "score": 59.23,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.0769,
+        "volume": 0.4615,
+        "structure": 0.4231
+       }
+      },
+      "MANKIND": {
+       "rank": 6,
+       "score": 54.62,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.8462,
+        "volume": 0.7692,
+        "structure": 0.8077
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 7,
+       "score": 53.85,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.3077,
+        "volume": 0.0769,
+        "structure": 0.6154
+       }
+      },
+      "DIVISLAB": {
+       "rank": 8,
+       "score": 46.92,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.1538,
+        "volume": 0.3846,
+        "structure": 0.7308
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 9,
+       "score": 45.38,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.5385,
+        "volume": 0.9231,
+        "structure": 0.3462
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 10,
+       "score": 43.08,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.7692,
+        "volume": 0.5385,
+        "structure": 0.2308
+       }
+      },
+      "CIPLA": {
+       "rank": 11,
+       "score": 40.77,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.6923,
+        "volume": 0.2308,
+        "structure": 0.3462
+       }
+      },
+      "ALKEM": {
+       "rank": 12,
+       "score": 36.92,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.6154,
+        "volume": 1.0,
+        "structure": 0.0769
+       }
+      },
+      "DRREDDY": {
+       "rank": 13,
+       "score": 30.0,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.2308,
+        "volume": 0.1538,
+        "structure": 0.1923
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 25,
+    "fetched": 25,
+    "pending": 0,
+    "latency": []
+   },
+   "exits": 0,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 116,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "15:10": {
+   "time": "15:10",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 29.18,
+      "bear": 23.54,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 21.56,
+      "persist_bear": 41.2,
+      "day_ret": -0.405,
+      "pos": 68.7,
+      "rs": -0.543,
+      "recent": 0.06
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 29/bear 24)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 29/bear 24)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 18.87,
+      "bear": 34.4,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.84,
+      "persist_bear": 23.06,
+      "day_ret": -0.07,
+      "pos": 80.4,
+      "rs": -0.059,
+      "recent": -0.041
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 19/bear 34)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 19/bear 34)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 2.18,
+      "bear": 75.24,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 2.8,
+      "persist_bear": 81.51,
+      "day_ret": -1.791,
+      "pos": 9.9,
+      "rs": -0.473,
+      "recent": -0.052
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 2/bear 75)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT timed-HOLD top2 + Persist- (score 75) \u00b7 Persistent- 81.5 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 17.13,
+      "bear": 34.7,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 10.25,
+      "persist_bear": 49.89,
+      "day_ret": -0.226,
+      "pos": 30.7,
+      "rs": -0.571,
+      "recent": 0.077
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 17/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 17/bear 35)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 10.94,
+      "bear": 46.64,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 9.62,
+      "persist_bear": 49.34,
+      "day_ret": -0.176,
+      "pos": 30.0,
+      "rs": -0.498,
+      "recent": 0.061
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 11/bear 47)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 11/bear 47)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 50.05,
+      "bear": 9.46,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 48.05,
+      "persist_bear": 13.12,
+      "day_ret": 0.567,
+      "pos": 69.5,
+      "rs": 0.125,
+      "recent": 0.059
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not bull-qualified (bull 50/bear 9)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 50/bear 9)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 58.37,
+      "bear": 4.79,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 50.1,
+      "persist_bear": 8.52,
+      "day_ret": 0.389,
+      "pos": 93.8,
+      "rs": 0.03,
+      "recent": 0.052
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not bull-qualified (bull 58/bear 5)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 58/bear 5)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 24.99,
+      "bear": 24.03,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 31.65,
+      "persist_bear": 21.61,
+      "day_ret": 0.03,
+      "pos": 75.5,
+      "rs": -0.086,
+      "recent": 0.039
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 25/bear 24)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 25/bear 24)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 82.96,
+      "bear": 3.1,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 96.08,
+      "persist_bear": 1.83,
+      "day_ret": 1.586,
+      "pos": 94.5,
+      "rs": 1.422,
+      "recent": -0.077
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 83) \u00b7 Persistent+ 96.1 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 83/bear 3)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 28.13,
+      "bear": 22.2,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 37.4,
+      "persist_bear": 16.05,
+      "day_ret": 0.112,
+      "pos": 81.4,
+      "rs": 0.019,
+      "recent": 0.05
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 28/bear 22)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 28/bear 22)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 22.95,
+      "bear": 37.48,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 60.97,
+      "persist_bear": 12.97,
+      "day_ret": 0.74,
+      "pos": 70.6,
+      "rs": 0.727,
+      "recent": 0.037
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 23/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 23/bear 37)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 30.74,
+      "bear": 24.21,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 55.45,
+      "persist_bear": 7.36,
+      "day_ret": 0.522,
+      "pos": 85.1,
+      "rs": 0.441,
+      "recent": 0.007
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 31/bear 24)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 31/bear 24)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 31.61,
+      "bear": 17.92,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 32.38,
+      "persist_bear": 21.83,
+      "day_ret": 0.253,
+      "pos": 72.4,
+      "rs": -0.234,
+      "recent": -0.011
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 32/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 32/bear 18)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 41.67,
+      "bear": 13.79,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 29.37,
+      "persist_bear": 24.85,
+      "day_ret": -0.165,
+      "pos": 78.3,
+      "rs": -0.177,
+      "recent": -0.017
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 42/bear 14)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 42/bear 14)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 22.7,
+      "bear": 28.6,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 48.27,
+      "persist_bear": 11.27,
+      "day_ret": 0.544,
+      "pos": 77.6,
+      "rs": 0.243,
+      "recent": 0.034
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 23/bear 29)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 23/bear 29)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 24.25,
+      "bear": 26.17,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 35.91,
+      "persist_bear": 17.56,
+      "day_ret": 0.153,
+      "pos": 84.6,
+      "rs": -0.087,
+      "recent": -0.008
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 24/bear 26)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 24/bear 26)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 56.0,
+      "bear": 5.71,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 45.64,
+      "persist_bear": 9.53,
+      "day_ret": 0.154,
+      "pos": 97.2,
+      "rs": -0.008,
+      "recent": -0.002
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 56/bear 6)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 15.07,
+      "bear": 43.2,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 15.84,
+      "persist_bear": 50.71,
+      "day_ret": -0.525,
+      "pos": 54.3,
+      "rs": -0.581,
+      "recent": -0.299
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 15/bear 43)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 15/bear 43)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 38.81,
+      "bear": 18.15,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 31.5,
+      "persist_bear": 35.92,
+      "day_ret": 0.927,
+      "pos": 24.1,
+      "rs": -0.321,
+      "recent": 0.065
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 39/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 39/bear 18)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 23.9,
+      "bear": 37.11,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 62.76,
+      "persist_bear": 12.51,
+      "day_ret": 0.802,
+      "pos": 72.2,
+      "rs": 0.734,
+      "recent": -0.06
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 24/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 24/bear 37)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 9.89,
+      "bear": 53.56,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 17.78,
+      "persist_bear": 45.65,
+      "day_ret": -0.314,
+      "pos": 65.2,
+      "rs": -0.571,
+      "recent": 0.025
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 10/bear 54)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 10/bear 54)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 66.06,
+      "bear": 2.95,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 63.77,
+      "persist_bear": 1.96,
+      "day_ret": 0.621,
+      "pos": 93.9,
+      "rs": 0.4,
+      "recent": -0.043
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS Persistent+ 63.8 \u2264 70 \u2014 no alert"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 66/bear 3)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 11.25,
+      "bear": 41.87,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 16.36,
+      "persist_bear": 37.51,
+      "day_ret": -0.089,
+      "pos": 50.6,
+      "rs": -0.303,
+      "recent": -0.185
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 11/bear 42)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 11/bear 42)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 16.34,
+      "bear": 38.87,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 42.57,
+      "persist_bear": 17.91,
+      "day_ret": 0.564,
+      "pos": 62.8,
+      "rs": 0.183,
+      "recent": -0.036
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 16/bear 39)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 16/bear 39)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 5.07,
+      "bear": 69.92,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 11.04,
+      "persist_bear": 71.13,
+      "day_ret": -0.877,
+      "pos": 41.1,
+      "rs": -0.888,
+      "recent": -0.109
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 5/bear 70)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INSURANCE not bear-qualified (bull 5/bear 70)"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 43.05,
+      "bear": 12.41,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 39.32,
+      "persist_bear": 14.9,
+      "day_ret": 0.099,
+      "pos": 80.7,
+      "rs": 0.023,
+      "recent": 0.029
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 43/bear 12)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 43/bear 12)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 31.26,
+      "bear": 21.83,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 21.51,
+      "persist_bear": 49.23,
+      "day_ret": -0.458,
+      "pos": 67.3,
+      "rs": -0.85,
+      "recent": 0.093
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 31/bear 22)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 31/bear 22)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 51.13,
+      "bear": 16.88,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 86.71,
+      "persist_bear": 8.49,
+      "day_ret": 1.55,
+      "pos": 76.2,
+      "rs": 1.785,
+      "recent": -0.071
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector RAILWAYS not bull-qualified (bull 51/bear 17)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 51/bear 17)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 13.26,
+      "bear": 41.04,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 21.97,
+      "persist_bear": 32.08,
+      "day_ret": -0.12,
+      "pos": 56.9,
+      "rs": -0.114,
+      "recent": -0.044
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 13/bear 41)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 13/bear 41)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 17.96,
+      "bear": 47.72,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 14.28,
+      "persist_bear": 80.58,
+      "day_ret": -1.596,
+      "pos": 46.3,
+      "rs": -1.324,
+      "recent": -0.155
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 18/bear 48)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 18/bear 48)"
+      }
+     }
+    }
+   },
+   "net_tilt": 7.4,
+   "tilt": "BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "15:10",
+     "stocks": {
+      "LTM": {
+       "rank": 1,
+       "score": 80.91,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 0.5455,
+        "volume": 0.8182,
+        "structure": 0.8636
+       }
+      },
+      "INFY": {
+       "rank": 2,
+       "score": 78.18,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.7273,
+        "volume": 0.9091,
+        "structure": 0.6364
+       }
+      },
+      "HCLTECH": {
+       "rank": 3,
+       "score": 72.73,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 0.8182,
+        "volume": 0.6364,
+        "structure": 0.7273
+       }
+      },
+      "OFSS": {
+       "rank": 4,
+       "score": 71.82,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.9091,
+        "volume": 1.0,
+        "structure": 0.7727
+       }
+      },
+      "TCS": {
+       "rank": 5,
+       "score": 68.18,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.1818,
+        "volume": 0.3636,
+        "structure": 0.8636
+       }
+      },
+      "MPHASIS": {
+       "rank": 6,
+       "score": 62.73,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 0.3636,
+        "volume": 0.7273,
+        "structure": 0.7727
+       }
+      },
+      "WIPRO": {
+       "rank": 7,
+       "score": 44.55,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.6364,
+        "volume": 0.5455,
+        "structure": 0.3182
+       }
+      },
+      "PERSISTENT": {
+       "rank": 8,
+       "score": 43.64,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.4545,
+        "volume": 0.1818,
+        "structure": 0.4545
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 42.73,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 1.0,
+        "volume": 0.2727,
+        "structure": 0.3182
+       }
+      },
+      "KPITTECH": {
+       "rank": 10,
+       "score": 20.91,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.0909,
+        "volume": 0.4545,
+        "structure": 0.1364
+       }
+      },
+      "TATAELXSI": {
+       "rank": 11,
+       "score": 13.64,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.2727,
+        "volume": 0.0909,
+        "structure": 0.1364
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "15:10",
+     "stocks": {
+      "LUPIN": {
+       "rank": 1,
+       "score": 81.54,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 1.0,
+        "volume": 0.5385,
+        "structure": 1.0
+       }
+      },
+      "GLENMARK": {
+       "rank": 2,
+       "score": 70.77,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 0.5385,
+        "volume": 0.2308,
+        "structure": 0.9231
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 3,
+       "score": 66.92,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.8462,
+        "volume": 0.0769,
+        "structure": 0.7308
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 4,
+       "score": 64.62,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 0.3077,
+        "volume": 0.9231,
+        "structure": 0.6154
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 5,
+       "score": 61.54,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.0769,
+        "volume": 0.4615,
+        "structure": 0.5385
+       }
+      },
+      "BIOCON": {
+       "rank": 6,
+       "score": 60.77,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 0.6154,
+        "volume": 0.6154,
+        "structure": 0.5769
+       }
+      },
+      "CIPLA": {
+       "rank": 7,
+       "score": 50.77,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.6923,
+        "volume": 0.6923,
+        "structure": 0.3846
+       }
+      },
+      "DIVISLAB": {
+       "rank": 8,
+       "score": 50.0,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.3846,
+        "volume": 0.3077,
+        "structure": 0.7308
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 9,
+       "score": 46.92,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.7692,
+        "volume": 0.7692,
+        "structure": 0.3462
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 10,
+       "score": 43.85,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.9231,
+        "volume": 0.3846,
+        "structure": 0.2692
+       }
+      },
+      "ALKEM": {
+       "rank": 11,
+       "score": 37.69,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.4615,
+        "volume": 1.0,
+        "structure": 0.1154
+       }
+      },
+      "MANKIND": {
+       "rank": 12,
+       "score": 36.15,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.1538,
+        "volume": 0.8462,
+        "structure": 0.6538
+       }
+      },
+      "DRREDDY": {
+       "rank": 13,
+       "score": 28.46,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.2308,
+        "volume": 0.1538,
+        "structure": 0.1154
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 25,
+    "fetched": 25,
+    "pending": 0,
+    "latency": []
+   },
+   "exits": 0,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 116,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "15:15": {
+   "time": "15:15",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 32.73,
+      "bear": 19.82,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 22.49,
+      "persist_bear": 39.51,
+      "day_ret": -0.381,
+      "pos": 70.3,
+      "rs": -0.528,
+      "recent": 0.141
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 33/bear 20)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 33/bear 20)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 17.08,
+      "bear": 37.06,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 29.43,
+      "persist_bear": 24.59,
+      "day_ret": -0.092,
+      "pos": 78.3,
+      "rs": -0.068,
+      "recent": 0.054
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 17/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 17/bear 37)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 2.81,
+      "bear": 74.61,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 3.33,
+      "persist_bear": 81.23,
+      "day_ret": -1.76,
+      "pos": 11.6,
+      "rs": -0.484,
+      "recent": 0.07
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 3/bear 75)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT timed-HOLD top2 + Persist- (score 75) \u00b7 Persistent- 81.2 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 21.8,
+      "bear": 30.55,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 10.58,
+      "persist_bear": 50.04,
+      "day_ret": -0.248,
+      "pos": 29.2,
+      "rs": -0.571,
+      "recent": 0.068
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 22/bear 31)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 22/bear 31)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 14.08,
+      "bear": 39.23,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 12.24,
+      "persist_bear": 45.55,
+      "day_ret": -0.117,
+      "pos": 34.5,
+      "rs": -0.474,
+      "recent": 0.156
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 14/bear 39)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 14/bear 39)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 53.59,
+      "bear": 7.52,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 50.82,
+      "persist_bear": 11.28,
+      "day_ret": 0.606,
+      "pos": 74.2,
+      "rs": 0.141,
+      "recent": 0.151
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not bull-qualified (bull 54/bear 8)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 54/bear 8)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 58.99,
+      "bear": 4.22,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 50.15,
+      "persist_bear": 8.39,
+      "day_ret": 0.383,
+      "pos": 93.5,
+      "rs": 0.035,
+      "recent": 0.091
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not on Persistent+ board"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 59/bear 4)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 31.05,
+      "bear": 19.06,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 33.1,
+      "persist_bear": 20.32,
+      "day_ret": 0.04,
+      "pos": 76.5,
+      "rs": -0.08,
+      "recent": 0.106
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 31/bear 19)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 31/bear 19)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 82.95,
+      "bear": 3.14,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 95.67,
+      "persist_bear": 2.24,
+      "day_ret": 1.553,
+      "pos": 92.9,
+      "rs": 1.403,
+      "recent": -0.021
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 83) \u00b7 Persistent+ 95.7 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 83/bear 3)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 34.58,
+      "bear": 17.28,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 40.12,
+      "persist_bear": 13.56,
+      "day_ret": 0.142,
+      "pos": 85.2,
+      "rs": 0.03,
+      "recent": 0.131
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 35/bear 17)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 35/bear 17)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 22.71,
+      "bear": 33.78,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 60.23,
+      "persist_bear": 12.69,
+      "day_ret": 0.724,
+      "pos": 69.5,
+      "rs": 0.719,
+      "recent": 0.072
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 23/bear 34)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 23/bear 34)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 34.03,
+      "bear": 18.84,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 55.78,
+      "persist_bear": 6.69,
+      "day_ret": 0.515,
+      "pos": 84.5,
+      "rs": 0.444,
+      "recent": 0.134
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 34/bear 19)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 34/bear 19)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 27.11,
+      "bear": 21.05,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 27.4,
+      "persist_bear": 25.73,
+      "day_ret": 0.148,
+      "pos": 66.6,
+      "rs": -0.278,
+      "recent": -0.1
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 27/bear 21)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 27/bear 21)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 43.82,
+      "bear": 12.61,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 29.61,
+      "persist_bear": 24.76,
+      "day_ret": -0.162,
+      "pos": 78.5,
+      "rs": -0.185,
+      "recent": 0.063
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 44/bear 13)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 44/bear 13)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 22.86,
+      "bear": 25.74,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 50.35,
+      "persist_bear": 9.87,
+      "day_ret": 0.606,
+      "pos": 80.7,
+      "rs": 0.252,
+      "recent": 0.184
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 23/bear 26)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 23/bear 26)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 26.79,
+      "bear": 20.92,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 36.14,
+      "persist_bear": 16.92,
+      "day_ret": 0.151,
+      "pos": 84.5,
+      "rs": -0.091,
+      "recent": 0.085
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 27/bear 21)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 27/bear 21)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 56.8,
+      "bear": 4.86,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 46.37,
+      "persist_bear": 8.78,
+      "day_ret": 0.169,
+      "pos": 98.2,
+      "rs": -0.004,
+      "recent": 0.086
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 57/bear 5)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 57/bear 5)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 12.44,
+      "bear": 47.23,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 16.3,
+      "persist_bear": 50.39,
+      "day_ret": -0.455,
+      "pos": 57.7,
+      "rs": -0.631,
+      "recent": -0.128
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 12/bear 47)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 12/bear 47)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 42.61,
+      "bear": 16.38,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 33.53,
+      "persist_bear": 34.67,
+      "day_ret": 0.974,
+      "pos": 26.0,
+      "rs": -0.298,
+      "recent": 0.186
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 43/bear 16)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 43/bear 16)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 22.94,
+      "bear": 37.96,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 60.12,
+      "persist_bear": 13.29,
+      "day_ret": 0.737,
+      "pos": 69.6,
+      "rs": 0.702,
+      "recent": -0.039
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 23/bear 38)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 23/bear 38)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 9.27,
+      "bear": 49.33,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 16.53,
+      "persist_bear": 47.81,
+      "day_ret": -0.375,
+      "pos": 60.6,
+      "rs": -0.595,
+      "recent": 0.072
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 9/bear 49)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 9/bear 49)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 67.14,
+      "bear": 2.38,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 66.52,
+      "persist_bear": 0.83,
+      "day_ret": 0.688,
+      "pos": 98.1,
+      "rs": 0.416,
+      "recent": 0.085
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS Persistent+ 66.5 \u2264 70 \u2014 no alert"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 67/bear 2)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 10.12,
+      "bear": 45.53,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 15.52,
+      "persist_bear": 39.41,
+      "day_ret": -0.109,
+      "pos": 49.5,
+      "rs": -0.334,
+      "recent": -0.068
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 10/bear 46)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 10/bear 46)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 16.52,
+      "bear": 35.23,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 44.39,
+      "persist_bear": 16.52,
+      "day_ret": 0.619,
+      "pos": 66.4,
+      "rs": 0.179,
+      "recent": 0.086
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 17/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 17/bear 35)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 4.27,
+      "bear": 71.94,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 9.57,
+      "persist_bear": 75.4,
+      "day_ret": -0.957,
+      "pos": 35.7,
+      "rs": -0.941,
+      "recent": -0.16
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 4/bear 72)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "INSURANCE bear-top2 + Persist- (score 72) \u00b7 Persistent- 75.4 > 70"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 45.59,
+      "bear": 10.3,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 42.76,
+      "persist_bear": 11.53,
+      "day_ret": 0.163,
+      "pos": 85.8,
+      "rs": 0.052,
+      "recent": 0.1
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 46/bear 10)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 46/bear 10)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 36.68,
+      "bear": 18.22,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 23.09,
+      "persist_bear": 45.84,
+      "day_ret": -0.391,
+      "pos": 70.3,
+      "rs": -0.809,
+      "recent": 0.263
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 37/bear 18)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 37/bear 18)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 44.1,
+      "bear": 22.23,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 79.86,
+      "persist_bear": 11.04,
+      "day_ret": 1.287,
+      "pos": 69.2,
+      "rs": 1.668,
+      "recent": -0.198
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector RAILWAYS not bull-qualified (bull 44/bear 22)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 44/bear 22)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 11.51,
+      "bear": 42.77,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 18.9,
+      "persist_bear": 35.15,
+      "day_ret": -0.174,
+      "pos": 52.4,
+      "rs": -0.147,
+      "recent": -0.073
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 12/bear 43)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 12/bear 43)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 14.3,
+      "bear": 55.44,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 12.82,
+      "persist_bear": 82.64,
+      "day_ret": -1.677,
+      "pos": 42.7,
+      "rs": -1.376,
+      "recent": -0.166
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 14/bear 55)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 14/bear 55)"
+      }
+     }
+    }
+   },
+   "net_tilt": 7.6,
+   "tilt": "BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "15:15",
+     "stocks": {
+      "LTM": {
+       "rank": 1,
+       "score": 89.09,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 1.0,
+        "volume": 0.7273,
+        "structure": 0.9091
+       }
+      },
+      "HCLTECH": {
+       "rank": 2,
+       "score": 79.09,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 0.9091,
+        "volume": 0.8182,
+        "structure": 0.7727
+       }
+      },
+      "INFY": {
+       "rank": 3,
+       "score": 70.91,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.3636,
+        "volume": 0.9091,
+        "structure": 0.6364
+       }
+      },
+      "TCS": {
+       "rank": 4,
+       "score": 70.91,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.2727,
+        "volume": 0.3636,
+        "structure": 0.9091
+       }
+      },
+      "MPHASIS": {
+       "rank": 5,
+       "score": 68.18,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 0.7273,
+        "volume": 0.5455,
+        "structure": 0.8636
+       }
+      },
+      "PERSISTENT": {
+       "rank": 6,
+       "score": 47.27,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.4545,
+        "volume": 0.2727,
+        "structure": 0.5455
+       }
+      },
+      "OFSS": {
+       "rank": 7,
+       "score": 46.36,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.0909,
+        "volume": 1.0,
+        "structure": 0.3182
+       }
+      },
+      "WIPRO": {
+       "rank": 8,
+       "score": 43.64,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.6364,
+        "volume": 0.4545,
+        "structure": 0.3636
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 39.09,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 0.8182,
+        "volume": 0.1818,
+        "structure": 0.4091
+       }
+      },
+      "KPITTECH": {
+       "rank": 10,
+       "score": 26.36,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.1818,
+        "volume": 0.6364,
+        "structure": 0.1364
+       }
+      },
+      "TATAELXSI": {
+       "rank": 11,
+       "score": 19.09,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.5455,
+        "volume": 0.0909,
+        "structure": 0.1364
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "15:15",
+     "stocks": {
+      "GLENMARK": {
+       "rank": 1,
+       "score": 80.0,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 1.0,
+        "volume": 0.1538,
+        "structure": 1.0
+       }
+      },
+      "LUPIN": {
+       "rank": 2,
+       "score": 72.31,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 0.9231,
+        "volume": 0.2308,
+        "structure": 0.9231
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 3,
+       "score": 63.08,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 0.2308,
+        "volume": 0.9231,
+        "structure": 0.6154
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 4,
+       "score": 62.31,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.6154,
+        "volume": 0.0769,
+        "structure": 0.7308
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 5,
+       "score": 62.31,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.0769,
+        "volume": 0.5385,
+        "structure": 0.5
+       }
+      },
+      "DIVISLAB": {
+       "rank": 6,
+       "score": 58.46,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.6923,
+        "volume": 0.3846,
+        "structure": 0.7692
+       }
+      },
+      "BIOCON": {
+       "rank": 7,
+       "score": 52.31,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 0.3846,
+        "volume": 0.4615,
+        "structure": 0.5385
+       }
+      },
+      "CIPLA": {
+       "rank": 8,
+       "score": 52.31,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.7692,
+        "volume": 0.6923,
+        "structure": 0.3846
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 9,
+       "score": 51.54,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.8462,
+        "volume": 0.7692,
+        "structure": 0.3462
+       }
+      },
+      "ALKEM": {
+       "rank": 10,
+       "score": 38.46,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.5385,
+        "volume": 1.0,
+        "structure": 0.0769
+       }
+      },
+      "MANKIND": {
+       "rank": 11,
+       "score": 37.69,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.1538,
+        "volume": 0.8462,
+        "structure": 0.7308
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 12,
+       "score": 34.62,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.4615,
+        "volume": 0.6154,
+        "structure": 0.1923
+       }
+      },
+      "DRREDDY": {
+       "rank": 13,
+       "score": 34.62,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.3077,
+        "volume": 0.3077,
+        "structure": 0.1923
+       }
+      }
+     }
+    },
+    "INSURANCE:SELL": {
+     "time": "15:15",
+     "stocks": {
+      "POLICYBZR": {
+       "rank": 1,
+       "score": 90.0,
+       "components": {
+        "strength": 1.0,
+        "momentum": 1.0,
+        "volume": 0.5,
+        "structure": 1.0
+       }
+      },
+      "ICICIGI": {
+       "rank": 2,
+       "score": 73.33,
+       "components": {
+        "strength": 0.6667,
+        "momentum": 0.6667,
+        "volume": 0.8333,
+        "structure": 0.8333
+       }
+      },
+      "HDFCLIFE": {
+       "rank": 3,
+       "score": 68.33,
+       "components": {
+        "strength": 0.8333,
+        "momentum": 0.3333,
+        "volume": 1.0,
+        "structure": 0.4167
+       }
+      },
+      "MFSL": {
+       "rank": 4,
+       "score": 45.0,
+       "components": {
+        "strength": 0.5,
+        "momentum": 0.1667,
+        "volume": 0.6667,
+        "structure": 0.4167
+       }
+      },
+      "LICI": {
+       "rank": 5,
+       "score": 41.67,
+       "components": {
+        "strength": 0.3333,
+        "momentum": 0.5,
+        "volume": 0.3333,
+        "structure": 0.5833
+       }
+      },
+      "SBILIFE": {
+       "rank": 6,
+       "score": 31.67,
+       "components": {
+        "strength": 0.1667,
+        "momentum": 0.8333,
+        "volume": 0.1667,
+        "structure": 0.25
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 32,
+    "fetched": 26,
+    "pending": 1,
+    "latency": []
+   },
+   "exits": 0,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 121,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
+  },
+  "15:20": {
+   "time": "15:20",
+   "gate": {
+    "status": "OK",
+    "source": "official 17/17 \u00b7 synth 13/13"
+   },
+   "sectors": {
+    "AUTO": {
+     "metrics": {
+      "bull": 34.82,
+      "bear": 17.37,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 23.11,
+      "persist_bear": 37.97,
+      "day_ret": -0.362,
+      "pos": 71.6,
+      "rs": -0.506,
+      "recent": 0.083
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector AUTO not bull-qualified (bull 35/bear 17)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector AUTO not bear-qualified (bull 35/bear 17)"
+      }
+     }
+    },
+    "FIN": {
+     "metrics": {
+      "bull": 15.89,
+      "bear": 34.58,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.3,
+      "persist_bear": 23.17,
+      "day_ret": -0.071,
+      "pos": 80.3,
+      "rs": -0.06,
+      "recent": 0.096
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FIN not bull-qualified (bull 16/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FIN not bear-qualified (bull 16/bear 35)"
+      }
+     }
+    },
+    "IT": {
+     "metrics": {
+      "bull": 2.34,
+      "bear": 75.57,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 2.05,
+      "persist_bear": 83.25,
+      "day_ret": -1.848,
+      "pos": 6.8,
+      "rs": -0.514,
+      "recent": -0.105
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector IT not bull-qualified (bull 2/bear 76)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "IT bear-top2 + Persist- (score 76) \u00b7 Persistent- 83.2 > 70"
+      }
+     }
+    },
+    "MET": {
+     "metrics": {
+      "bull": 26.17,
+      "bear": 27.16,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 10.53,
+      "persist_bear": 51.09,
+      "day_ret": -0.289,
+      "pos": 26.4,
+      "rs": -0.577,
+      "recent": 0.021
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MET not bull-qualified (bull 26/bear 27)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MET not bear-qualified (bull 26/bear 27)"
+      }
+     }
+    },
+    "DEF": {
+     "metrics": {
+      "bull": 19.8,
+      "bear": 33.13,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 13.3,
+      "persist_bear": 43.86,
+      "day_ret": -0.112,
+      "pos": 35.0,
+      "rs": -0.45,
+      "recent": 0.123
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector DEF not bull-qualified (bull 20/bear 33)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector DEF not bear-qualified (bull 20/bear 33)"
+      }
+     }
+    },
+    "ENE": {
+     "metrics": {
+      "bull": 56.44,
+      "bear": 6.08,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 54.17,
+      "persist_bear": 8.92,
+      "day_ret": 0.652,
+      "pos": 79.8,
+      "rs": 0.174,
+      "recent": 0.139
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector ENE not on Persistent+ board"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector ENE not bear-qualified (bull 56/bear 6)"
+      }
+     }
+    },
+    "FMCG": {
+     "metrics": {
+      "bull": 59.33,
+      "bear": 3.85,
+      "side": 1,
+      "qual_bull": true,
+      "qual_bear": false,
+      "persist_bull": 50.33,
+      "persist_bear": 8.15,
+      "day_ret": 0.381,
+      "pos": 93.4,
+      "rs": 0.044,
+      "recent": 0.075
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector FMCG not on Persistent+ board"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector FMCG not bear-qualified (bull 59/bear 4)"
+      }
+     }
+    },
+    "OIL": {
+     "metrics": {
+      "bull": 37.55,
+      "bear": 14.79,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 35.63,
+      "persist_bear": 18.13,
+      "day_ret": 0.066,
+      "pos": 79.1,
+      "rs": -0.06,
+      "recent": 0.119
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector OIL not bull-qualified (bull 38/bear 15)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector OIL not bear-qualified (bull 38/bear 15)"
+      }
+     }
+    },
+    "PHA": {
+     "metrics": {
+      "bull": 82.65,
+      "bear": 3.34,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 95.51,
+      "persist_bear": 2.39,
+      "day_ret": 1.543,
+      "pos": 92.4,
+      "rs": 1.393,
+      "recent": -0.069
+     },
+     "gates": {
+      "BUY": {
+       "ok": true,
+       "why": "PHA timed-HOLD top2 + Persist+ (score 83) \u00b7 Persistent+ 95.5 > 70"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PHA not bear-qualified (bull 83/bear 3)"
+      }
+     }
+    },
+    "PSE": {
+     "metrics": {
+      "bull": 40.07,
+      "bear": 14.4,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 40.43,
+      "persist_bear": 13.64,
+      "day_ret": 0.128,
+      "pos": 83.3,
+      "rs": 0.04,
+      "recent": 0.063
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSE not bull-qualified (bull 40/bear 14)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSE not bear-qualified (bull 40/bear 14)"
+      }
+     }
+    },
+    "PSUBK": {
+     "metrics": {
+      "bull": 22.25,
+      "bear": 35.46,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 59.06,
+      "persist_bear": 13.39,
+      "day_ret": 0.698,
+      "pos": 67.7,
+      "rs": 0.712,
+      "recent": 0.022
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector PSUBK not bull-qualified (bull 22/bear 35)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector PSUBK not bear-qualified (bull 22/bear 35)"
+      }
+     }
+    },
+    "BANK": {
+     "metrics": {
+      "bull": 41.63,
+      "bear": 14.51,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 58.27,
+      "persist_bear": 5.54,
+      "day_ret": 0.541,
+      "pos": 86.5,
+      "rs": 0.462,
+      "recent": 0.156
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BANK not bull-qualified (bull 42/bear 15)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BANK not bear-qualified (bull 42/bear 15)"
+      }
+     }
+    },
+    "REALTY": {
+     "metrics": {
+      "bull": 20.81,
+      "bear": 29.41,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 21.92,
+      "persist_bear": 32.4,
+      "day_ret": 0.021,
+      "pos": 59.6,
+      "rs": -0.343,
+      "recent": -0.253
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector REALTY not bull-qualified (bull 21/bear 29)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector REALTY not bear-qualified (bull 21/bear 29)"
+      }
+     }
+    },
+    "CDUR": {
+     "metrics": {
+      "bull": 45.03,
+      "bear": 11.96,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 30.33,
+      "persist_bear": 24.12,
+      "day_ret": -0.149,
+      "pos": 79.2,
+      "rs": -0.18,
+      "recent": 0.004
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CDUR not bull-qualified (bull 45/bear 12)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CDUR not bear-qualified (bull 45/bear 12)"
+      }
+     }
+    },
+    "MEDIA": {
+     "metrics": {
+      "bull": 27.55,
+      "bear": 21.63,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 52.13,
+      "persist_bear": 8.54,
+      "day_ret": 0.627,
+      "pos": 81.7,
+      "rs": 0.272,
+      "recent": 0.064
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector MEDIA not bull-qualified (bull 28/bear 22)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector MEDIA not bear-qualified (bull 28/bear 22)"
+      }
+     }
+    },
+    "INFRA": {
+     "metrics": {
+      "bull": 33.23,
+      "bear": 16.61,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 39.49,
+      "persist_bear": 13.89,
+      "day_ret": 0.197,
+      "pos": 89.0,
+      "rs": -0.071,
+      "recent": 0.08
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INFRA not bull-qualified (bull 33/bear 17)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector INFRA not bear-qualified (bull 33/bear 17)"
+      }
+     }
+    },
+    "CONSUMPTION": {
+     "metrics": {
+      "bull": 57.17,
+      "bear": 4.83,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 46.95,
+      "persist_bear": 8.26,
+      "day_ret": 0.182,
+      "pos": 98.1,
+      "rs": 0.01,
+      "recent": 0.043
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bull-qualified (bull 57/bear 5)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CONSUMPTION not bear-qualified (bull 57/bear 5)"
+      }
+     }
+    },
+    "BUILDMAT": {
+     "metrics": {
+      "bull": 9.82,
+      "bear": 51.86,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 16.78,
+      "persist_bear": 48.93,
+      "day_ret": -0.383,
+      "pos": 61.2,
+      "rs": -0.63,
+      "recent": -0.197
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector BUILDMAT not bull-qualified (bull 10/bear 52)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector BUILDMAT not bear-qualified (bull 10/bear 52)"
+      }
+     }
+    },
+    "CAPGOODS": {
+     "metrics": {
+      "bull": 47.13,
+      "bear": 14.53,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 40.63,
+      "persist_bear": 30.84,
+      "day_ret": 1.141,
+      "pos": 33.1,
+      "rs": -0.22,
+      "recent": 0.311
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPGOODS not bull-qualified (bull 47/bear 15)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPGOODS not bear-qualified (bull 47/bear 15)"
+      }
+     }
+    },
+    "CAPMKTS": {
+     "metrics": {
+      "bull": 21.85,
+      "bear": 38.94,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 57.17,
+      "persist_bear": 14.15,
+      "day_ret": 0.666,
+      "pos": 66.8,
+      "rs": 0.667,
+      "recent": -0.098
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CAPMKTS not bull-qualified (bull 22/bear 39)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CAPMKTS not bear-qualified (bull 22/bear 39)"
+      }
+     }
+    },
+    "CEMENT": {
+     "metrics": {
+      "bull": 8.59,
+      "bear": 52.76,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 16.2,
+      "persist_bear": 48.92,
+      "day_ret": -0.388,
+      "pos": 59.6,
+      "rs": -0.602,
+      "recent": -0.036
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CEMENT not bull-qualified (bull 9/bear 53)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CEMENT not bear-qualified (bull 9/bear 53)"
+      }
+     }
+    },
+    "CHEMICALS": {
+     "metrics": {
+      "bull": 67.51,
+      "bear": 2.33,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 65.64,
+      "persist_bear": 1.55,
+      "day_ret": 0.666,
+      "pos": 95.2,
+      "rs": 0.425,
+      "recent": 0.064
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector CHEMICALS Persistent+ 65.6 \u2264 70 \u2014 no alert"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector CHEMICALS not bear-qualified (bull 68/bear 2)"
+      }
+     }
+    },
+    "GREEN": {
+     "metrics": {
+      "bull": 9.17,
+      "bear": 48.37,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 15.23,
+      "persist_bear": 40.28,
+      "day_ret": -0.113,
+      "pos": 49.2,
+      "rs": -0.347,
+      "recent": -0.061
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector GREEN not bull-qualified (bull 9/bear 48)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector GREEN not bear-qualified (bull 9/bear 48)"
+      }
+     }
+    },
+    "HOSPITALS": {
+     "metrics": {
+      "bull": 16.68,
+      "bear": 36.78,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 45.58,
+      "persist_bear": 16.02,
+      "day_ret": 0.644,
+      "pos": 68.2,
+      "rs": 0.193,
+      "recent": 0.057
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector HOSPITALS not bull-qualified (bull 17/bear 37)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector HOSPITALS not bear-qualified (bull 17/bear 37)"
+      }
+     }
+    },
+    "INSURANCE": {
+     "metrics": {
+      "bull": 3.66,
+      "bear": 73.49,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": true,
+      "persist_bull": 9.75,
+      "persist_bear": 75.54,
+      "day_ret": -0.941,
+      "pos": 36.8,
+      "rs": -0.962,
+      "recent": -0.206
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector INSURANCE not bull-qualified (bull 4/bear 73)"
+      },
+      "SELL": {
+       "ok": true,
+       "why": "INSURANCE bear-top2 + Persist- (score 73) \u00b7 Persistent- 75.5 > 70"
+      }
+     }
+    },
+    "LOGISTICS": {
+     "metrics": {
+      "bull": 48.19,
+      "bear": 8.6,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 46.6,
+      "persist_bear": 8.29,
+      "day_ret": 0.229,
+      "pos": 91.1,
+      "rs": 0.095,
+      "recent": 0.179
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector LOGISTICS not bull-qualified (bull 48/bear 9)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector LOGISTICS not bear-qualified (bull 48/bear 9)"
+      }
+     }
+    },
+    "NEWAGE": {
+     "metrics": {
+      "bull": 40.0,
+      "bear": 15.83,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 23.94,
+      "persist_bear": 43.65,
+      "day_ret": -0.36,
+      "pos": 71.8,
+      "rs": -0.77,
+      "recent": 0.152
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector NEWAGE not bull-qualified (bull 40/bear 16)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector NEWAGE not bear-qualified (bull 40/bear 16)"
+      }
+     }
+    },
+    "RAILWAYS": {
+     "metrics": {
+      "bull": 38.63,
+      "bear": 27.53,
+      "side": 1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 80.32,
+      "persist_bear": 11.47,
+      "day_ret": 1.342,
+      "pos": 70.6,
+      "rs": 1.641,
+      "recent": -0.247
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector RAILWAYS not bull-qualified (bull 39/bear 28)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector RAILWAYS not bear-qualified (bull 39/bear 28)"
+      }
+     }
+    },
+    "TELECOM": {
+     "metrics": {
+      "bull": 9.26,
+      "bear": 46.7,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 18.56,
+      "persist_bear": 35.74,
+      "day_ret": -0.158,
+      "pos": 53.7,
+      "rs": -0.175,
+      "recent": -0.119
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TELECOM not bull-qualified (bull 9/bear 47)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TELECOM not bear-qualified (bull 9/bear 47)"
+      }
+     }
+    },
+    "TRAVEL": {
+     "metrics": {
+      "bull": 10.83,
+      "bear": 63.26,
+      "side": -1,
+      "qual_bull": false,
+      "qual_bear": false,
+      "persist_bull": 11.96,
+      "persist_bear": 84.15,
+      "day_ret": -1.708,
+      "pos": 41.4,
+      "rs": -1.413,
+      "recent": -0.261
+     },
+     "gates": {
+      "BUY": {
+       "ok": false,
+       "why": "sector TRAVEL not bull-qualified (bull 11/bear 63)"
+      },
+      "SELL": {
+       "ok": false,
+       "why": "sector TRAVEL not bear-qualified (bull 11/bear 63)"
+      }
+     }
+    }
+   },
+   "net_tilt": 8.5,
+   "tilt": "STRONG BULLISH",
+   "leaders": {
+    "IT:SELL": {
+     "time": "15:20",
+     "stocks": {
+      "LTM": {
+       "rank": 1,
+       "score": 83.64,
+       "components": {
+        "strength": 0.9091,
+        "momentum": 1.0,
+        "volume": 0.4545,
+        "structure": 0.9091
+       }
+      },
+      "TCS": {
+       "rank": 2,
+       "score": 70.91,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.3636,
+        "volume": 0.2727,
+        "structure": 0.9091
+       }
+      },
+      "INFY": {
+       "rank": 3,
+       "score": 69.09,
+       "components": {
+        "strength": 0.8182,
+        "momentum": 0.5455,
+        "volume": 0.6364,
+        "structure": 0.6364
+       }
+      },
+      "HCLTECH": {
+       "rank": 4,
+       "score": 68.18,
+       "components": {
+        "strength": 0.7273,
+        "momentum": 0.8182,
+        "volume": 0.3636,
+        "structure": 0.7727
+       }
+      },
+      "MPHASIS": {
+       "rank": 5,
+       "score": 68.18,
+       "components": {
+        "strength": 0.6364,
+        "momentum": 0.7273,
+        "volume": 0.5455,
+        "structure": 0.8636
+       }
+      },
+      "PERSISTENT": {
+       "rank": 6,
+       "score": 50.0,
+       "components": {
+        "strength": 0.5455,
+        "momentum": 0.1818,
+        "volume": 0.8182,
+        "structure": 0.4091
+       }
+      },
+      "OFSS": {
+       "rank": 7,
+       "score": 46.36,
+       "components": {
+        "strength": 0.4545,
+        "momentum": 0.0909,
+        "volume": 1.0,
+        "structure": 0.3182
+       }
+      },
+      "WIPRO": {
+       "rank": 8,
+       "score": 45.45,
+       "components": {
+        "strength": 0.3636,
+        "momentum": 0.4545,
+        "volume": 0.7273,
+        "structure": 0.3636
+       }
+      },
+      "COFORGE": {
+       "rank": 9,
+       "score": 43.64,
+       "components": {
+        "strength": 0.2727,
+        "momentum": 0.9091,
+        "volume": 0.1818,
+        "structure": 0.5455
+       }
+      },
+      "KPITTECH": {
+       "rank": 10,
+       "score": 41.82,
+       "components": {
+        "strength": 0.1818,
+        "momentum": 0.6364,
+        "volume": 0.9091,
+        "structure": 0.1818
+       }
+      },
+      "TATAELXSI": {
+       "rank": 11,
+       "score": 12.73,
+       "components": {
+        "strength": 0.0909,
+        "momentum": 0.2727,
+        "volume": 0.0909,
+        "structure": 0.0909
+       }
+      }
+     }
+    },
+    "PHA:BUY": {
+     "time": "15:20",
+     "stocks": {
+      "GLENMARK": {
+       "rank": 1,
+       "score": 80.0,
+       "components": {
+        "strength": 0.9231,
+        "momentum": 1.0,
+        "volume": 0.1538,
+        "structure": 1.0
+       }
+      },
+      "ZYDUSLIFE": {
+       "rank": 2,
+       "score": 74.62,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.6154,
+        "volume": 0.6154,
+        "structure": 0.5
+       }
+      },
+      "LUPIN": {
+       "rank": 3,
+       "score": 72.31,
+       "components": {
+        "strength": 0.7692,
+        "momentum": 0.8462,
+        "volume": 0.3077,
+        "structure": 0.9231
+       }
+      },
+      "LAURUSLABS": {
+       "rank": 4,
+       "score": 70.0,
+       "components": {
+        "strength": 0.8462,
+        "momentum": 0.9231,
+        "volume": 0.0769,
+        "structure": 0.8077
+       }
+      },
+      "AUROPHARMA": {
+       "rank": 5,
+       "score": 68.46,
+       "components": {
+        "strength": 0.6923,
+        "momentum": 0.4615,
+        "volume": 1.0,
+        "structure": 0.5769
+       }
+      },
+      "BIOCON": {
+       "rank": 6,
+       "score": 57.69,
+       "components": {
+        "strength": 0.6154,
+        "momentum": 0.3077,
+        "volume": 0.6923,
+        "structure": 0.6538
+       }
+      },
+      "CIPLA": {
+       "rank": 7,
+       "score": 55.38,
+       "components": {
+        "strength": 0.3846,
+        "momentum": 0.7692,
+        "volume": 0.7692,
+        "structure": 0.4615
+       }
+      },
+      "DIVISLAB": {
+       "rank": 8,
+       "score": 53.08,
+       "components": {
+        "strength": 0.5385,
+        "momentum": 0.3846,
+        "volume": 0.4615,
+        "structure": 0.7308
+       }
+      },
+      "ALKEM": {
+       "rank": 9,
+       "score": 48.46,
+       "components": {
+        "strength": 0.3077,
+        "momentum": 0.6923,
+        "volume": 0.9231,
+        "structure": 0.1923
+       }
+      },
+      "DRREDDY": {
+       "rank": 10,
+       "score": 46.15,
+       "components": {
+        "strength": 0.4615,
+        "momentum": 0.5385,
+        "volume": 0.5385,
+        "structure": 0.3077
+       }
+      },
+      "TORNTPHARM": {
+       "rank": 11,
+       "score": 30.0,
+       "components": {
+        "strength": 0.1538,
+        "momentum": 0.1538,
+        "volume": 0.8462,
+        "structure": 0.1923
+       }
+      },
+      "SUNPHARMA": {
+       "rank": 12,
+       "score": 23.08,
+       "components": {
+        "strength": 0.2308,
+        "momentum": 0.2308,
+        "volume": 0.3846,
+        "structure": 0.0769
+       }
+      },
+      "MANKIND": {
+       "rank": 13,
+       "score": 20.77,
+       "components": {
+        "strength": 0.0769,
+        "momentum": 0.0769,
+        "volume": 0.2308,
+        "structure": 0.5769
+       }
+      }
+     }
+    },
+    "INSURANCE:SELL": {
+     "time": "15:20",
+     "stocks": {
+      "POLICYBZR": {
+       "rank": 1,
+       "score": 75.0,
+       "components": {
+        "strength": 1.0,
+        "momentum": 0.1667,
+        "volume": 0.6667,
+        "structure": 0.9167
+       }
+      },
+      "HDFCLIFE": {
+       "rank": 2,
+       "score": 71.67,
+       "components": {
+        "strength": 0.8333,
+        "momentum": 0.5,
+        "volume": 1.0,
+        "structure": 0.4167
+       }
+      },
+      "ICICIGI": {
+       "rank": 3,
+       "score": 71.67,
+       "components": {
+        "strength": 0.6667,
+        "momentum": 1.0,
+        "volume": 0.3333,
+        "structure": 0.9167
+       }
+      },
+      "LICI": {
+       "rank": 4,
+       "score": 51.67,
+       "components": {
+        "strength": 0.3333,
+        "momentum": 0.8333,
+        "volume": 0.5,
+        "structure": 0.5833
+       }
+      },
+      "MFSL": {
+       "rank": 5,
+       "score": 51.67,
+       "components": {
+        "strength": 0.5,
+        "momentum": 0.3333,
+        "volume": 0.8333,
+        "structure": 0.4167
+       }
+      },
+      "SBILIFE": {
+       "rank": 6,
+       "score": 28.33,
+       "components": {
+        "strength": 0.1667,
+        "momentum": 0.6667,
+        "volume": 0.1667,
+        "structure": 0.25
+       }
+      }
+     }
+    }
+   },
+   "scan": {
+    "entries": 0,
+    "skips": 0,
+    "signals": 0,
+    "candidates": 32,
+    "fetched": 26,
+    "pending": 1,
+    "latency": []
+   },
+   "exits": 3,
+   "cycle_latency": 1.0,
+   "feed": {
+    "yahoo_calls": 121,
+    "dhan_calls": 0,
+    "fallback": null,
+    "last_source": "yahoo"
+   },
+   "meta": "official 17/17 \u00b7 synth 13/13"
   }
  },
  "last_cycle": {
-  "bar": "14:50",
-  "at": "2026-12-17T14:55:01.000181+05:30",
+  "bar": "15:20",
+  "at": "2026-12-17T15:25:01.000221+05:30",
   "latency": 1.0,
   "entries": 0,
   "feed": {
-   "yahoo_calls": 116,
+   "yahoo_calls": 121,
    "dhan_calls": 0,
    "fallback": null,
    "last_source": "yahoo"
   }
- }
+ },
+ "eod_reason": "session-close"
 }
