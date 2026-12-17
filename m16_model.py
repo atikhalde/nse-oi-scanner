@@ -297,6 +297,7 @@ def emit(st, setup, kind, bar_time, price, now, live):
             ema9=setup.get("pb_reclaim_ema9"),
             ema15=setup.get("pb_reclaim_ema15"),
             vwap=setup.get("pb_reclaim_vwap"),
+            reclaim_ext=setup.get("pb_reclaim_ext"),
             anchor_bar=setup.get("pb_anchor_bar"),
             seed_bar=setup["signal_bar"],
             original=dict(
@@ -905,16 +906,19 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         the NEXT candle closes back ABOVE EMA9   ->   BUY re-entry alert
         mirrored for SELL (close above either, then a close back below EMA9)
 
-    Tightened 2026-12-16 (user ruling): the reclaim candle must ALSO close
-    beyond the dip candle's own extreme and beyond the session VWAP —
-    BUY: close > dip high AND close > VWAP; SELL: close < dip low AND
-    close < VWAP (the EMA9 reclaim above stays). The VWAP is the normal
-    chart one (`session_vwap`); if it cannot be computed the reclaim is
-    blocked. A close that clears EMA9 but fails these conditions is not a
-    reclaim: that pullback attempt is consumed (the dip is dropped, the
-    symbol stays eligible for a fresh single dip) — only a true
-    multi-candle dip (consecutive closes beyond the EMA) still voids and
-    disqualifies the day, exactly as ruled 2026-12-14.
+    Tightened 2026-12-16 (user ruling): the reclaim candle must ALSO clear
+    the dip candle's own extreme and close beyond the session VWAP —
+    BUY: (close > dip high OR wick high > dip high) AND close > VWAP;
+    SELL: (close < dip low OR wick low < dip low) AND close < VWAP.
+    The dip-extreme test may be met by the close OR the reclaim candle's
+    own wick (refined same day); the EMA9 reclaim and the VWAP test stay
+    close-based — a wick alone never sends the alert. The VWAP is the
+    normal chart one (`session_vwap`); if it cannot be computed the
+    reclaim is blocked. A close that clears EMA9 but fails these
+    conditions is not a reclaim: that pullback attempt is consumed (the
+    dip is dropped, the symbol stays eligible for a fresh single dip) —
+    only a true multi-candle dip (consecutive closes beyond the EMA)
+    still voids and disqualifies the day, exactly as ruled 2026-12-14.
 
     The dip must be a SINGLE candle (ruled 2026-12-14, user instruction):
     a second candle also closing beyond the EMA AFTER the seed voids the
@@ -1020,25 +1024,34 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
             # eligible (the gap only kills that pullback, as before).
             s["pb_dip"] = None
             continue
-        # Ruled 2026-12-16: closing back beyond EMA9 is not enough. The
-        # reclaim must ALSO close beyond the dip candle's own extreme and
-        # beyond the session VWAP (BUY: above both; SELL: below both). No
-        # computable VWAP (no volume) blocks the reclaim — unprovable is
-        # not met. A failure consumes THIS pullback only: the dip is
-        # dropped and the symbol stays eligible for a fresh single dip;
-        # only consecutive closes beyond the EMA still void the day.
+        # Ruled 2026-12-16 (refined same day): closing back beyond EMA9 is
+        # not enough. The reclaim must ALSO clear the dip candle's own
+        # extreme — the CLOSE or the reclaim candle's own WICK may do it
+        # (BUY: close or high > dip high; SELL: close or low < dip low) —
+        # and the CLOSE must be beyond the session VWAP (BUY: close > VWAP;
+        # SELL: close < VWAP; the wick cannot satisfy either EMA9 or VWAP:
+        # all three conditions together, never one alone). No computable
+        # VWAP (no volume) blocks the reclaim — unprovable is not met. A
+        # failure consumes THIS pullback only: the dip is dropped and the
+        # symbol stays eligible for a fresh single dip; only consecutive
+        # closes beyond the EMA still void the day.
         dip_ext = dip.get("high") if sign > 0 else dip.get("low")
+        wick = bar.get("high") if sign > 0 else bar.get("low")
         vwap = session_vwap(st, symbol, t)
-        if dip_ext is None or vwap is None or not (c > float(dip_ext) if sign > 0
-                                                   else c < float(dip_ext)):
+        if dip_ext is None or vwap is None:
             s["pb_dip"] = None
             continue
-        if not (c > vwap if sign > 0 else c < vwap):
+        ext = float(dip_ext)
+        clears_ext = (c > ext) if sign > 0 else (c < ext)
+        if wick is not None:
+            clears_ext = clears_ext or ((float(wick) > ext) if sign > 0
+                                        else (float(wick) < ext))
+        if not clears_ext or not ((c > vwap) if sign > 0 else (c < vwap)):
             s["pb_dip"] = None
             continue
-        # The candle right after the dip closed back beyond EMA9 on the wanted
-        # side of it, cleared the dip's extreme and the VWAP. That is the
-        # re-entry.
+        # The candle right after the dip closed back beyond EMA9 on the
+        # wanted side of it, cleared the dip's extreme (by close or by
+        # wick) and closed beyond the VWAP. That is the re-entry.
         #
         # Delivery policy is the BOS one: a live, timely reclaim alerts; one
         # discovered late is still recorded in the audit but never delivered as
@@ -1048,6 +1061,7 @@ def pullback_reclaim(st, symbol, bar, now, fresh):
         # Recorded before delivery so both the live and the audit-only path
         # carry the evidence the alert prints (ruling 2026-12-16).
         s["pb_reclaim_vwap"] = vwap
+        s["pb_reclaim_ext"] = float(wick) if wick is not None else None
         if not live_ok(s, fresh):
             # An expired setup would have been skipped above, so this path is
             # reached on the same close and must not swallow the state: mark

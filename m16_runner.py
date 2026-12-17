@@ -947,15 +947,28 @@ def alert_text(e, markup=False):
                       f"{dip.get('below') or 'EMA9/EMA15'} · reclaimed by the next close "
                       f"{float(e['price']):.2f} back {'above' if e['side'] == 'BUY' else 'below'} EMA9")
         # Ruled 2026-12-16: the reclaim also had to clear the dip's own
-        # extreme and the session VWAP — the alert states that evidence
-        # (format addendum confirmed by the user). Events recorded before
-        # the ruling carry no VWAP and keep the original line verbatim.
+        # extreme (by close or by wick) and close beyond the session VWAP —
+        # the alert states that evidence (format addendum confirmed by the
+        # user). When the WICK, not the close, cleared the dip extreme the
+        # line names the reclaim's own high/low so it never implies the
+        # close did. Events recorded before the ruling carry no VWAP and
+        # keep the original line verbatim.
         vwap = pullback.get("vwap")
         if vwap is not None:
             buy = e["side"] == "BUY"
             ext = dip.get("high") if buy else dip.get("low")
             label = "dip high" if buy else "dip low"
-            target = f"{label} {float(ext):.2f} and " if ext is not None else ""
+            wick_label = "reclaim high" if buy else "reclaim low"
+            if ext is None:
+                target = ""
+            else:
+                cleared = (float(e["price"]) > float(ext)) if buy else (float(e["price"]) < float(ext))
+                wick = pullback.get("reclaim_ext")
+                if cleared or wick is None:
+                    target = f"{label} {float(ext):.2f} and "
+                else:
+                    target = (f"{label} {float(ext):.2f} "
+                              f"({wick_label} {float(wick):.2f}) and ")
             entry_line += f" · {'above' if buy else 'below'} {target}VWAP {float(vwap):.2f}"
     elif ext is not None and ext > 0.2:
         entry_line += " · EXTENDED — a retest of BOS is the better entry"
