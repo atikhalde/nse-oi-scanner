@@ -768,6 +768,16 @@ def direct_original_bos(st, key, bar, context, now, max_lag=30):
     end = t+pd.Timedelta(minutes=5)
     if end > now or not before(end, "11:00:00") or not ema_holds(bar, 1 if original["side"] == "BUY" else -1):
         return False
+    # SMC structure (#166) governs EVERY first-BOS path, including this
+    # pattern reconstruction, which otherwise tracks session peaks only and
+    # re-fired the BHEL/POWERINDIA/BANKINDIA false first-alerts the confirmed
+    # pivot was ruled to kill. When a confirmed pivot exists, decide through
+    # `momentum_bos`: same structure level, same first-close-beyond test —
+    # the pattern walk can only ever bypass that rule, never satisfy it.
+    struct_level, _struct_at = _struct_level(
+        bar, 1 if original["side"] == "BUY" else -1)
+    if struct_level is not None:
+        return momentum_bos(st, key, bar, context, now, max_lag)
     ctx = context.copy()
     ctx["dt"] = ctx["dt"].map(stamp)
     ctx = ctx[(ctx["dt"] <= t) & (ctx["dt"].dt.strftime("%Y-%m-%d") == st["date"])].sort_values("dt").drop_duplicates("dt").tail(24).reset_index(drop=True)
