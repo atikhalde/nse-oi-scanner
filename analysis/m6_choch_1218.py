@@ -91,7 +91,13 @@ def load_audit(path: Path) -> dict:
     return out
 
 
-def run(frames, seeds, universe, *, two_day, gap, label, gate=True):
+def _next_bar(t):
+    total = int(t[:2]) * 60 + int(t[3:5]) + 5
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def run(frames, seeds, universe, *, two_day, gap, label, gate=True,
+        grace=False):
     funnel, alerts, detail = Counter(), [], []
     real_frame_complete = C.frame_complete
     if not gap:
@@ -120,6 +126,17 @@ def run(frames, seeds, universe, *, two_day, gap, label, gate=True):
                 keep = sorted(dates.unique())[-2:]
                 frame = frame[dates.isin(keep)].reset_index(drop=True)
             v = C.check(side, etime, frame, DAY)
+            if grace and v["stage"] == C.STAGE_NO_EVENT:
+                # One-bar seed grace, mirroring m6_runner._choch_symbol: the
+                # scanner labels the last closed candle, so the seed can sit
+                # one bar before the structure completes (ZYDUSLIFE 12-17:
+                # seed 10:10, CHoCH 10:15). The alert moves to the event bar.
+                et2 = _next_bar(etime)
+                if (et2 <= "15:25"
+                        and (not gate or CHOCH_MIN_TIME <= et2 <= CHOCH_MAX_TIME)):
+                    v2 = C.check(side, et2, frame, DAY)
+                    if v2["stage"] != C.STAGE_NO_EVENT:
+                        v, etime = v2, et2
             if v["stage"] == C.STAGE_NO_EVENT:
                 funnel["no_event"] += 1
                 continue
@@ -254,9 +271,9 @@ def main():
 
     run(frames, seeds, universe, two_day=True, gap=False, gate=False,
         label="replication — 2-day frames, gap guard OFF (pre-loss semantics)")
-    run(frames_broker, seeds, universe, two_day=False, gap=True,
+    run(frames_broker, seeds, universe, two_day=False, gap=True, grace=True,
         label=f"DELIVERABLE — full 5-session frames, gap guard ON{note}")
-    run(frames_broker, seeds, universe, two_day=True, gap=True,
+    run(frames_broker, seeds, universe, two_day=True, gap=True, grace=True,
         label=f"cross-check — 2-day frames, gap guard ON{note}")
 
 

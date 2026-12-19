@@ -305,6 +305,55 @@ def test_hook_max_time_gate():
        stats["choch_eval"] == 1, str(stats))
 
 
+def test_hook_one_bar_seed_grace():
+    # user rule 2026-12-19 (ZYDUSLIFE 12-17: seed 10:10, CHoCH 10:15): a
+    # seed whose own bar shows no CHoCH stays eligible for exactly the next
+    # bar. Here the fixture event sits on 09:45 while the seed is 09:40.
+    calls = []
+    real = M.m6_choch.check
+
+    def fake(side, etime, frame, day, **kw):
+        calls.append(etime)
+        if etime == "09:40":
+            return {"stage": M.m6_choch.STAGE_NO_EVENT,
+                    "why": "no internal CHoCH on seed bar"}
+        return real(side, "09:40", frame, day)   # the fixture's genuine ok row
+
+    M.m6_choch.check = fake
+    try:
+        stats, sent, st, _o, _c = _run_scan(etime="09:40", now_t="09:50:01",
+                                            close_t="09:50")
+    finally:
+        M.m6_choch.check = real
+    ok("seed grace: no CHoCH on the seed bar fires on the next bar",
+       stats["choch_eval"] == 2 and stats["choch_entries"] == 1 and sent
+       and st["trades"], str(stats))
+    ok("seed grace: evaluated the seed bar then the next bar — no third look",
+       calls == ["09:40", "09:45"], str(calls))
+
+
+def test_hook_seed_grace_never_double_fires():
+    # A seed that already fired on its own bar is consumed: the next bar
+    # must not evaluate it again (no #2 position from one seed).
+    calls = []
+    real = M.m6_choch.check
+
+    def fake(side, etime, frame, day, **kw):
+        calls.append(etime)
+        return real(side, "09:40", frame, day)   # ok on every bar
+
+    M.m6_choch.check = fake
+    try:
+        stats, sent, st, _o, _c = _run_scan(etime="09:40", now_t="09:45:01",
+                                            close_t="09:50")
+    finally:
+        M.m6_choch.check = real
+    ok("seed grace: a seed that fired is consumed — exactly one entry",
+       stats["choch_entries"] == 1 and len(sent) == 1, str(stats))
+    ok("seed grace: the consumed seed is not re-evaluated next bar",
+       calls == ["09:40"], str(calls))
+
+
 def test_hook_dedupe_and_shared_ledger():
     pre = {"SUNPHARMA": {"symbol": "SUNPHARMA", "side": "BUY", "path": "score"}}
     stats, sent, st, _o, _c = _run_scan(pre_trades=pre)
@@ -403,6 +452,8 @@ def main():
     test_hook_seed_gate_and_preview()
     test_hook_min_time_gate()
     test_hook_max_time_gate()
+    test_hook_one_bar_seed_grace()
+    test_hook_seed_grace_never_double_fires()
     test_hook_dedupe_and_shared_ledger()
     test_hook_gap_and_board_offline()
     test_hook_with_score_path()
