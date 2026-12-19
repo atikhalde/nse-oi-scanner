@@ -25,6 +25,7 @@ Three runs are printed:
 Run: python analysis/m6_choch_1218.py
 """
 import ast
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -163,6 +164,63 @@ def run(frames, seeds, universe, *, two_day, gap, label, gate=True):
     return alerts
 
 
+def load_dhan_overlay():
+    """{symbol: {dt_iso: bar}} from analysis/data/dhan/dhan_bars_*.json.
+
+    Broker (Dhan) bars fetched by analysis/fetch_dhan_bars.py — the same
+    broker the charts use. No files -> {} (recorded Yahoo bars, as-is).
+    """
+    out = {}
+    d = ROOT / "analysis" / "data" / "dhan"
+    if not d.is_dir():
+        return out
+    for fp in sorted(d.glob("dhan_bars_*.json")):
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        for sym, bars in data.items():
+            slot = out.setdefault(sym, {})
+            for b in bars:
+                slot[b["dt"]] = b
+    return out
+
+
+def _dt_key(v):
+    """Match key for dt values whether they are strings or timestamps."""
+    return str(v).replace(" ", "T")
+
+
+def apply_overlay(frames, overlay):
+    """Overlay broker bars on the recorded frames.
+
+    Same (symbol, dt): OHLCV replaced (recorded rows keep ema/struct fields).
+    Broker bars the recording lacks: appended (fills feed holes the gap
+    guard would otherwise reject). Returns frames unchanged when overlay is
+    empty, so the replication run stays byte-faithful to the record.
+    """
+    if not overlay:
+        return frames, 0, 0
+    out = dict(frames)
+    replaced = appended = 0
+    for sym, bars in overlay.items():
+        rows = list(out.get(sym, ()))
+        by_dt = {_dt_key(r["dt"]): i for i, r in enumerate(rows)}
+        for dt, b in bars.items():
+            i = by_dt.get(_dt_key(dt))
+            if i is None:
+                rows.append({"dt": dt, "open": b["open"], "high": b["high"],
+                             "low": b["low"], "close": b["close"],
+                             "volume": b.get("volume", 0)})
+                appended += 1
+            else:
+                r = rows[i]
+                if any(r.get(k) != b[k] for k in ("open", "high", "low", "close")):
+                    replaced += 1
+                rows[i] = {**r, "open": b["open"], "high": b["high"],
+                           "low": b["low"], "close": b["close"],
+                           "volume": b.get("volume", r.get("volume", 0))}
+        out[sym] = rows
+    return out, replaced, appended
+
+
 def main():
     frames, seeds = {}, []
     for day in DAYS:
@@ -180,12 +238,23 @@ def main():
     universe = set(L.SYMS)
     print(f"M6 F&O universe: {len(universe)} symbols · seeds({DAY}): {len(seeds)}")
 
+    # Broker overlay: sessions recorded from Yahoo bars are corrected with the
+    # Dhan bars the charts use (analysis/fetch_dhan_bars.py output). The
+    # replication run stays on the record — it must reproduce what the live
+    # system actually fired — only the answer runs see broker bars.
+    overlay = load_dhan_overlay()
+    frames_broker, rep, add = apply_overlay(frames, overlay)
+    if overlay:
+        print(f"broker overlay active: {len(overlay)} symbols, {rep} bars "
+              f"corrected, {add} filled")
+    note = " · broker bars" if overlay else ""
+
     run(frames, seeds, universe, two_day=True, gap=False, gate=False,
         label="replication — 2-day frames, gap guard OFF (pre-loss semantics)")
-    run(frames, seeds, universe, two_day=False, gap=True,
-        label="DELIVERABLE — full 5-session frames, gap guard ON")
-    run(frames, seeds, universe, two_day=True, gap=True,
-        label="cross-check — 2-day frames, gap guard ON")
+    run(frames_broker, seeds, universe, two_day=False, gap=True,
+        label=f"DELIVERABLE — full 5-session frames, gap guard ON{note}")
+    run(frames_broker, seeds, universe, two_day=True, gap=True,
+        label=f"cross-check — 2-day frames, gap guard ON{note}")
 
 
 if __name__ == "__main__":
