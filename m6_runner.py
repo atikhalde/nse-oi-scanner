@@ -150,6 +150,10 @@ KEEPALIVE_SEC = _env_float("M6_KEEPALIVE_SECONDS", 5.0)
 # CHoCH + EMA9/EMA15/session-VWAP/first-15-min-high on any F&O seed — the
 # sector gate does not apply.  Set M6_CHOCH_PATH=0 to disable entirely.
 CHOCH_PATH = _env_int("M6_CHOCH_PATH", 1)
+# Entries are only allowed from CHOCH_MIN_TIME onward (user rule: "choch
+# entry only after 09:40"; 09:40 itself is allowed so the SUNPHARMA
+# reference seed keeps firing).  Override: M6_CHOCH_MIN_TIME=HH:MM.
+CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
 
 
 # --------------------------------------------------------------- time helpers
@@ -1540,6 +1544,8 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             day["skips"] += 1
 
     for etime in new:
+        if etime < CHOCH_MIN_TIME:
+            continue                        # entries only from CHOCH_MIN_TIME
         seed = seeds.get(etime)
         if seed is None:
             continue                        # no engine seed on this bar

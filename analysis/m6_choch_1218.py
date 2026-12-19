@@ -32,6 +32,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
+# mirrors m6_runner.CHOCH_MIN_TIME: entries only from 09:40 (inclusive)
+CHOCH_MIN_TIME = "09:40"
 sys.path.insert(0, str(ROOT))
 
 import m6_choch as C            # noqa: E402
@@ -85,7 +87,7 @@ def load_audit(path: Path) -> dict:
     return out
 
 
-def run(frames, seeds, universe, *, two_day, gap, label):
+def run(frames, seeds, universe, *, two_day, gap, label, gate=True):
     funnel, alerts, detail = Counter(), [], []
     real_frame_complete = C.frame_complete
     if not gap:
@@ -99,6 +101,9 @@ def run(frames, seeds, universe, *, two_day, gap, label):
                 funnel["non_fno"] += 1
                 continue
             funnel["fno"] += 1
+            if gate and etime < CHOCH_MIN_TIME:
+                funnel["gated"] += 1
+                continue
             if sym not in frames:
                 funnel["no_bars"] += 1
                 continue
@@ -175,7 +180,7 @@ def main():
     universe = set(L.SYMS)
     print(f"M6 F&O universe: {len(universe)} symbols · seeds({DAY}): {len(seeds)}")
 
-    run(frames, seeds, universe, two_day=True, gap=False,
+    run(frames, seeds, universe, two_day=True, gap=False, gate=False,
         label="replication — 2-day frames, gap guard OFF (pre-loss semantics)")
     run(frames, seeds, universe, two_day=False, gap=True,
         label="DELIVERABLE — full 5-session frames, gap guard ON")

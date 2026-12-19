@@ -164,7 +164,8 @@ def _res(code=110, name="BUY-EX11", etime="09:40"):
 
 
 def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
-              gap_frame=False, board=None, choch_path=1, pre_trades=None):
+              gap_frame=False, board=None, choch_path=1, pre_trades=None,
+              etime="09:40"):
     """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
     f = _frame()
     bars = M._prep(_day(f))
@@ -174,7 +175,7 @@ def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
                       & (hist.index.strftime("%H:%M") > "10:50"))]
     cache = {"ok": True, "warmup": None, "prev_close": 2080.0,
              "eng_hist": hist, "yd": None, "prev2_close": None}
-    res = _res(code, name) if code is not None else _res(110, name).head(0)
+    res = _res(code, name, etime) if code is not None else _res(110, name).head(0)
     sent, order, engine_calls = [], [], []
 
     def fake_engine(jobs, on_result=None):
@@ -270,6 +271,19 @@ def test_hook_seed_gate_and_preview():
     ok("preview: engine code 90 fires the path as a BUY",
        stats["choch_entries"] == 1 and sent and "BUY-PREVIEW" in sent[0],
        str(stats))
+
+
+def test_hook_min_time_gate():
+    # user rule: CHoCH entries only after 09:40 — a 09:35 seed never evaluates
+    stats, sent, st, _o, _c = _run_scan(etime="09:35")
+    ok("min-time gate: a 09:35 seed is never evaluated or alerted",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and stats["choch_entries"] == 0 and sent == [] and st["trades"] == {},
+       str(stats))
+    # 09:40 itself stays allowed (SUNPHARMA reference seed is at 09:40)
+    stats, sent, _st, _o, _c = _run_scan(etime="09:40")
+    ok("min-time gate: the 09:40 boundary seed still fires",
+       stats["choch_entries"] == 1 and sent, str(stats))
 
 
 def test_hook_dedupe_and_shared_ledger():
@@ -368,6 +382,7 @@ def main():
     test_hook_entry_fires()
     test_hook_kept_gates()
     test_hook_seed_gate_and_preview()
+    test_hook_min_time_gate()
     test_hook_dedupe_and_shared_ledger()
     test_hook_gap_and_board_offline()
     test_hook_with_score_path()
