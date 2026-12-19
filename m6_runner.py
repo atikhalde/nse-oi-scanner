@@ -75,6 +75,7 @@ import m6_choch
 import feeds, trader, report, flow_map as FM
 import telegram_bot as tg
 
+
 # --------------------------------------------------------------- configuration
 ROOT = L.ROOT
 STATE6 = ROOT / "state6.json"
@@ -1498,7 +1499,31 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
         cur[sym] = newest
         work.append((sym, new, closed))
 
-    # --- engine seeds: reuse score-path results, run the rest exactly once
+    # Point-in-time context for BOS-style CHoCH alerts. One NSE OI request per
+    # candle (not one per symbol); movers are ranked from the same closed Yahoo
+    # bars and prior closes already loaded for this scan.
+    choch_oi = {}
+    if work and ALLOW_NETWORK and not dry_run:
+        try:
+            import gate
+            choch_oi, _oi_meta = gate.nse_oi_data([s for s, _n, _c in work])
+        except Exception as exc:
+            print(f"  CHoCH OI context unavailable: {type(exc).__name__}: {exc}")
+            choch_oi = {}
+    try:
+        import m16_movers
+        quotes = {}
+        for s in universe:
+            b = bars_map.get(s)
+            hist = sym_cache.get(s) or {}
+            prev = hist.get("prev_close")
+            cb = _closed_bars(b, close_ts) if b is not None else None
+            if cb is not None and not cb.empty and prev:
+                quotes[s] = (float(cb.iloc[-1]["close"]), float(prev))
+        if quotes:
+            m16_movers.note_quotes(quotes, at=close_ts)
+    except Exception as exc:
+        print(f"  CHoCH movers context unavailable: {type(exc).__name__}: {exc}")
     jobs = []
     for sym, _new, closed in work:
         if sym in engine_res:
@@ -1513,14 +1538,15 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
         try:
             _choch_symbol(st, today, now, sym, new, closed,
                           sym_cache.get(sym) or symbol_history(sym, today),
-                          engine_res.get(sym), max_lag, stats, day, dry_run)
+                          engine_res.get(sym), max_lag, stats, day, dry_run,
+                          oi_data=choch_oi.get(sym), close_ts=close_ts)
         except Exception as e:
             print(f"  M6 choch {sym}: {type(e).__name__}: {e}")
     return stats
 
 
 def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
-                  stats, day, dry_run):
+                  stats, day, dry_run, oi_data=None, close_ts=None):
     """One symbol's CHoCH evaluation (seeds → check → gates → ledger/alert)."""
     seeds = {}
     for idx, code, name in _signal_rows(res, today):
@@ -1622,19 +1648,91 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
         st.setdefault("alerts", []).append(f"{tkey}:ENTRY")
         save_state(st, dry_run)
         ev = v["event"]
-        direction = "BULL" if ev["dir"] > 0 else "BEAR"
         suffix = f" · #{k - 1} on {sym}" if tkey != sym else ""
-        send("🅼6 · " + trader.fmt_alert(tr, "ENTRY")
-             + f"\n⚡ CHOCH {direction} · level {ev['level']:.2f} ({name})"
-             + f" · EMA9 {v['ema9']:.2f} · EMA15 {v['ema15']:.2f}"
-             + f" · VWAP {v['vwap']:.2f} · ORH15 {v['orh15']:.2f}"
-             + f" · independent CHoCH path (sector gate not applied){suffix}"
-             + f" · (+{bar_lag:.1f}s)",
-             dry_run=dry_run)
+        seed_bar = _prev_bar(etime) if from_pending else etime
+        alert = _choch_alert_text(sym, side, entry, name, seed_bar, etime,
+                                  sent_at.isoformat(), ev, v, closed,
+                                  oi_data=oi_data, close_ts=close_ts,
+                                  grace=from_pending, suffix=suffix)
+        send(alert, dry_run=dry_run)
         stats["choch_entries"] += 1
         day["entries"] += 1
         print(f"  >>> M6 CHOCH ENTRY {tkey} {side} @ {entry} [{name} @ {etime}] "
               f"(+{bar_lag:.1f}s)")
+
+
+def _choch_alert_text(symbol, side, price, signal, seed_time, bar_time, observed,
+                      event, filters, closed, oi_data=None, close_ts=None,
+                      grace=False, suffix=""):
+    """BOS-style CHoCH notice: signal/context only, never the trade ledger block."""
+    import m16_edge
+    import m16_conviction
+    import m16_runner as M16_ALERTS
+
+    sym = str(symbol)
+    direction = "BULLISH" if side == "BUY" else "BEARISH"
+    level = float(event["level"])
+    signed = (1 if side == "BUY" else -1) * (float(price) - level) / level * 100 if level else None
+    seed_raw, bar_raw = str(seed_time), str(bar_time)
+    seed_hm = seed_raw[11:16] if len(seed_raw) >= 16 else seed_raw[-5:]
+    bar_hm = bar_raw[11:16] if len(bar_raw) >= 16 else bar_raw[-5:]
+    grace_text = f" · one-bar seed grace ({seed_hm} → {bar_hm})" if grace else ""
+    extension = f" · signal {signed:+.2f}% beyond level" if signed is not None else ""
+    sid = M16_ALERTS.security_id(sym)
+    symbol_label = f"<b><a href=\"{tg.chart_link(sym, sid)}\">{sym}</a></b>" if tg.app_link_enabled() else f"<b>{sym}</b>"
+    lines = [
+        f"{'🟢' if side == 'BUY' else '🔴'} M6 CHoCH {side} · {symbol_label} @ {float(price):.2f}{suffix}",
+        f"<b>✅ CHoCH {direction} — STRUCTURE BREAK CONFIRMED</b>",
+        f"🎯 Setup: <b>CHoCH Breakout</b> · level {level:.2f} · internal structure break · {signal} · seed {seed_hm}{extension}{grace_text}",
+    ]
+
+    sector = SECTOR_OF.get(sym)
+    lines.append(f"📊 {sector or 'Sector unavailable'} · independent CHoCH path — sector gate not applied")
+
+    edge = m16_edge.edge_signals(oi_data, closed, side)
+    edge_event = {"side": side, "edge_signals": edge["signals"], "edge_detail": edge["detail"]}
+    edge_line, _ = m16_edge.alert_edge_line(edge_event)
+    if edge["detail"].get("rvol") is not None:
+        edge_line += f" · rvol {float(edge['detail']['rvol']):.2f}x"
+    if edge_line:
+        if edge["detail"].get("oi_pct") is None:
+            edge_line = "OI unavailable · " + edge_line
+        lines.append(f"⚡ {edge_line}")
+    else:
+        lines.append("⚡ OI unavailable · volume/flow/structure unavailable")
+
+    lines.append("📐 " + " · ".join((
+        f"EMA9 {float(filters['ema9']):.2f}", f"EMA15 {float(filters['ema15']):.2f}",
+        f"VWAP {float(filters['vwap']):.2f}", f"ORH15 {float(filters['orh15']):.2f}")))
+
+    mover = {}
+    try:
+        import m16_movers
+        mover = m16_movers.verdict(sym, side, "F&O", at=close_ts) if close_ts is not None else {}
+    except Exception:
+        mover = {}
+    mover_line = m16_movers.line(mover, at=close_ts) if mover else ""
+    lines.append(f"📈 {mover_line or 'Movers rank unavailable — no current F&O ranking'}")
+
+    priority = {"side": side, "symbol": sym, "price": float(price), "bos": level,
+                "edge_signals": edge["signals"], "edge_detail": edge["detail"],
+                "movers": mover}
+    try:
+        conv = m16_conviction.conviction_score(priority)
+        combo = m16_conviction.best_combo_detail(priority)
+        perf = f"Conviction {conv:.2f} · Combo {m16_conviction.best_combo_score(priority):.2f} ({combo['gates_passed']}/3 gates)"
+    except Exception:
+        perf = "Conviction/combo unavailable"
+    lines.append(f"🏆 {perf} · rank not available (independent CHoCH cohort)")
+    lines.append(f"🕐 CHoCH candle {bar_hm} · seed {seed_hm} · observed {str(observed)[11:19]} IST")
+
+    if tg.app_link_enabled():
+        import html
+        url = html.escape(str(tg.app_url(sym, sid)), quote=True)
+        lines.append(f'📱 <a href="{url}">Chart</a> · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.')
+    else:
+        lines.append("📱 Chart · Feed-polled observation, not a guaranteed tick-time fill. Alerts only; no live order.")
+    return "\n".join(lines)
 
 
 def _poll_pending(st, pending, bars_map, target_bar, close_ts, max_lag, stats, now=None):
