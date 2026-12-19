@@ -84,6 +84,8 @@ def main():
     args = ap.parse_args()
 
     if not feeds.dhan_ok():
+        print("::error title=Dhan fetch::DHAN_TOKEN not set — cannot reach the "
+              "broker feed (repo secret missing or not passed to this job)")
         print("FATAL: DHAN_TOKEN not set — cannot reach the broker feed")
         return 2
     sids = dhan_ids.load(str(ROOT / dhan_ids.MAP_FILE))
@@ -122,6 +124,13 @@ def main():
         print(f"FAILED {len(failed)}:")
         for d, s, e in failed[:25]:
             print(f"  {d} {s}: {e}")
+        got = sum(len(v) for v in results.values())
+        if got == 0:
+            print(f"::error title=Dhan fetch::every call failed "
+                  f"({len(failed)} jobs); first: {failed[0][2]}")
+        else:
+            print(f"::warning title=Dhan fetch::{len(failed)} of {len(jobs)} "
+                  f"jobs failed; partial overlay only ({got} symbol-sessions kept)")
     stats = feeds.feed_stats()
     print(f"feed stats: {stats}")
 
@@ -138,4 +147,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:  # never fail silently: CI logs are hard to reach
+        print(f"::error title=Dhan fetch::{type(exc).__name__}: {exc}")
+        raise
