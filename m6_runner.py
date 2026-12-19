@@ -71,6 +71,7 @@ import pandas as pd
 
 import live_runner as L                  # engine, universe, engine_frame
 import learn_log
+import m6_choch
 import feeds, trader, report, flow_map as FM
 import telegram_bot as tg
 
@@ -145,6 +146,17 @@ ENGINE_WORKERS = max(1, _env_int("M6_ENGINE_WORKERS", min(4, os.cpu_count() or 1
 HIST_BARS = max(300, _env_int("M6_HIST_BARS", 1500))
 MIN_SECTORS = _env_int("M6_MIN_SECTORS", 20)                 # board strictness
 KEEPALIVE_SEC = _env_float("M6_KEEPALIVE_SECONDS", 5.0)
+# Independent CHoCH entry path (⚡CHOCH alerts): same-bar internal LuxAlgo
+# CHoCH + EMA9/EMA15/session-VWAP/first-15-min-high on any F&O seed — the
+# sector gate does not apply.  Set M6_CHOCH_PATH=0 to disable entirely.
+CHOCH_PATH = _env_int("M6_CHOCH_PATH", 1)
+# Entries are only allowed from CHOCH_MIN_TIME onward (user rule: "choch
+# entry only after 09:40"; 09:40 itself is allowed so the SUNPHARMA
+# reference seed keeps firing).  Override: M6_CHOCH_MIN_TIME=HH:MM.
+CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
+# ...and no later than CHOCH_MAX_TIME (user rule: entry end time 11:35;
+# 11:35 itself is allowed, 11:40 onward blocked).  Override: M6_CHOCH_MAX_TIME=HH:MM.
+CHOCH_MAX_TIME = os.environ.get("M6_CHOCH_MAX_TIME", "11:35")
 
 
 # --------------------------------------------------------------- time helpers
@@ -1190,7 +1202,19 @@ def scan_entries(st, today, close_ts, now, board, bars_map, sym_cache, dry_run=F
     max_lag = MAX_LAG if max_lag is None else max_lag
     stats = {"entries": 0, "skips": 0, "signals": 0, "candidates": 0,
              "fetched": 0, "pending": 0, "latency": []}
+    engine_res = {}      # engine results shared with the independent CHoCH path
+
+    def _choch():
+        """The CHoCH path runs on EVERY exit — including board-offline cycles."""
+        try:
+            choch_scan(st, today, close_ts, now, bars_map, sym_cache,
+                       dry_run=dry_run, max_lag=max_lag, stats=stats,
+                       engine_res=engine_res, fetch_missing=fetch_missing)
+        except Exception as e:
+            print(f"  M6 choch: {type(e).__name__}: {e}")
+
     if board is None:
+        _choch()
         return stats
 
     # --- which (sector, side) pairs are open on this bar?
@@ -1200,6 +1224,7 @@ def scan_entries(st, today, close_ts, now, board, bars_map, sym_cache, dry_run=F
         if sides:
             sec_sides[sec] = sides
     if not sec_sides:
+        _choch()
         return stats
     cands = entry_candidates(sec_sides, sym_cache)
     stats["candidates"] = len(cands)
@@ -1373,7 +1398,7 @@ def scan_entries(st, today, close_ts, now, board, bars_map, sym_cache, dry_run=F
                 stats["latency"].append(round(bar_lag, 2))
                 print(f"  >>> M6 ENTRY {tkey} {side} @ {entry} [{sec}] (+{bar_lag:.1f}s) ({why2})")
 
-        run_engine_jobs(jobs, on_result=handle)
+        engine_res.update(run_engine_jobs(jobs, on_result=handle))
 
     # entries first (latency critical), then the laggard audit, then late arrivals
     _process(ready_lead, allow_entries=True)
@@ -1403,7 +1428,196 @@ def scan_entries(st, today, close_ts, now, board, bars_map, sym_cache, dry_run=F
         if newly:
             print(f"  late arrivals ({len(newly)}): {', '.join(s for s, _ in newly)}")
             _process(newly, allow_entries=True)
+    _choch()
     return stats
+
+
+def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
+               max_lag=None, stats=None, engine_res=None, fetch_missing=True):
+    """Independent CHoCH entry path — ⚡CHOCH alerts (M6_CHOCH_PATH=0 disables).
+
+    Every F&O stock with a usable history cache gets its fresh closed bars
+    evaluated: a SAME-BAR internal CHoCH (m6_choch — the LuxAlgo port) on an
+    engine seed (90/290 previews included; code<200 BUY, >=200 SELL) with the
+    close beyond EMA9 / EMA15 / session VWAP / first-15-min high enters the
+    shared ledger and alerts tagged ⚡CHOCH.
+
+    Kept gates: CHART_MIN_TIME, freshness (0..max_lag), SQOFF,
+    trader.evaluate.  Dropped: sector entry_ok, lead filter, follow-through
+    and the leader rank — this path is independent of the sector gate, and a
+    score-path position does not block it (a second position on the same
+    symbol is allowed: SYM#2).  Engine results are shared with the score
+    path, so a symbol scanned there is never run twice.
+    """
+    max_lag = MAX_LAG if max_lag is None else max_lag
+    stats = stats if stats is not None else {}
+    for k in ("choch_eval", "choch_event", "choch_pass", "choch_entries",
+              "choch_skips", "choch_fetched"):
+        stats.setdefault(k, 0)
+    if not CHOCH_PATH:
+        return stats
+    day = st.setdefault("choch_day", {"eval": 0, "event": 0, "pass": 0,
+                                      "entries": 0, "skips": 0})
+    engine_res = engine_res if engine_res is not None else {}
+    target_bar = (pd.Timestamp(close_ts)
+                  - pd.Timedelta(minutes=CANDLE_MIN)).strftime("%H:%M")
+
+    # --- universe: every F&O stock whose history cache is usable
+    universe = [s for s in L.SYMS
+                if (sym_cache.get(s) or symbol_history(s, today)).get("ok")]
+
+    # --- today's bars for whatever the score path did not already pull
+    missing = [s for s in universe
+               if not (s in bars_map and bars_map[s] is not None)]
+    if missing and fetch_missing and ALLOW_NETWORK:
+        for sym, b in fetch_symbols(missing, now).items():
+            if b is not None:
+                bars_map[sym] = b
+        stats["choch_fetched"] = len(missing)
+
+    # --- fresh bars since the per-symbol CHoCH cursor.  The cursor advances
+    #     BEFORE evaluation (crash-safe: a restart can lose one alert but can
+    #     never replay a bar into a duplicate).
+    cur = st.setdefault("choch_cursor", {})
+    work = []
+    for sym in universe:
+        b = bars_map.get(sym)
+        if b is None:
+            continue
+        closed = _closed_bars(b, close_ts)
+        if closed is None or closed.empty:
+            continue
+        labels = closed["t"].tolist()
+        newest = labels[-1]
+        if newest < target_bar:
+            continue                      # this candle is not published yet
+        last = str(cur.get(sym) or "")
+        new = [t for t in labels if t > last]
+        if not new:
+            continue
+        cur[sym] = newest
+        work.append((sym, new, closed))
+
+    # --- engine seeds: reuse score-path results, run the rest exactly once
+    jobs = []
+    for sym, _new, closed in work:
+        if sym in engine_res:
+            continue
+        cache = sym_cache.get(sym) or symbol_history(sym, today)
+        jobs.append((sym, engine_frame(cache, closed)))
+    if jobs:
+        engine_res.update(run_engine_jobs(jobs))
+
+    # --- evaluate every fresh bar that carries a seed
+    for sym, new, closed in work:
+        try:
+            _choch_symbol(st, today, now, sym, new, closed,
+                          sym_cache.get(sym) or symbol_history(sym, today),
+                          engine_res.get(sym), max_lag, stats, day, dry_run)
+        except Exception as e:
+            print(f"  M6 choch {sym}: {type(e).__name__}: {e}")
+    return stats
+
+
+def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
+                  stats, day, dry_run):
+    """One symbol's CHoCH evaluation (seeds → check → gates → ledger/alert)."""
+    seeds = {}
+    for idx, code, name in _signal_rows(res, today):
+        et = pd.Timestamp(idx)
+        if getattr(et, "tzinfo", None) is not None:
+            et = et.tz_convert(IST)
+        seeds[et.strftime("%H:%M")] = (code, name)
+    # structure frame: full saved history + today's closed bars (causal at
+    # every bar — m6_choch only ever looks backwards from each seed)
+    parts = []
+    hist = cache.get("eng_hist")
+    if hist is not None and len(hist):
+        parts.append(hist.reset_index())
+    parts.append(closed)
+    frame = pd.concat(parts, ignore_index=True)
+    frame = frame.drop_duplicates("dt").sort_values("dt").reset_index(drop=True)
+
+    def _skip(etime, side, name, entry, why):
+        if _add_skip(st, {"symbol": sym, "side": side, "signal": name,
+                          "time": etime, "entry": entry,
+                          "sector": SECTOR_OF.get(sym),
+                          "why": f"CHOCH · {why}"}):
+            stats["choch_skips"] += 1
+            day["skips"] += 1
+
+    for etime in new:
+        if etime < CHOCH_MIN_TIME or etime > CHOCH_MAX_TIME:
+            continue                        # entry window [MIN, MAX], both inclusive
+        seed = seeds.get(etime)
+        if seed is None:
+            continue                        # no engine seed on this bar
+        code, name = seed
+        side = "BUY" if code < 200 else "SELL"
+        stats["choch_eval"] += 1
+        day["eval"] += 1
+        v = m6_choch.check(side, etime, frame, today)
+        if v["stage"] == m6_choch.STAGE_NO_EVENT:
+            continue                        # no same-bar internal CHoCH — silent
+        stats["choch_event"] += 1
+        day["event"] += 1
+        entry = float(closed.loc[closed["t"] == etime, "close"].iloc[-1])
+        if v["stage"] == m6_choch.STAGE_GAP:
+            _skip(etime, side, name, round(entry, 2),
+                  "incomplete bar history: " + v["why"])
+            continue
+        if v["stage"] == m6_choch.STAGE_FILTERS:
+            _skip(etime, side, name, round(entry, 2), v["why"])
+            continue
+        stats["choch_pass"] += 1
+        day["pass"] += 1
+        # --- kept gates: chart window → square-off → freshness → trader
+        sent_at = now_ist() if now is None else now
+        bar_lag = (sent_at - _bar_close_ts(etime, today)).total_seconds()
+        if etime < L.CHART_MIN_TIME:
+            _skip(etime, side, name, round(entry, 2),
+                  f"before {L.CHART_MIN_TIME} chart window")
+            continue
+        if etime >= trader.SQOFF:
+            _skip(etime, side, name, round(entry, 2),
+                  f"at/after {trader.SQOFF} square-off — no entry")
+            continue
+        if bar_lag < 0 or bar_lag > max_lag:
+            _skip(etime, side, name, round(entry, 2),
+                  f"stale at send ({bar_lag:.0f}s) — not alerted")
+            continue
+        tr = trader.evaluate(sym, side, etime, entry, name, closed,
+                             warmup=cache.get("warmup"))
+        if "error" in tr:
+            _skip(etime, side, name, round(entry, 2),
+                  f"trader rejected: {tr.get('error')}")
+            print(f"  M6 choch {sym} {side} @ {etime} — trader rejected: {tr.get('error')}")
+            continue
+        # --- entry: shared ledger, path-tagged choch, save BEFORE the alert
+        tr["path"] = "choch"
+        tr["sector"] = SECTOR_OF.get(sym)
+        st.setdefault("live_cycles", int(st.get("live_cycles") or 0))
+        tkey, k = sym, 2
+        while tkey in st["trades"]:
+            tkey = f"{sym}#{k}"
+            k += 1
+        st["trades"][tkey] = tr
+        st.setdefault("alerts", []).append(f"{tkey}:ENTRY")
+        save_state(st, dry_run)
+        ev = v["event"]
+        direction = "BULL" if ev["dir"] > 0 else "BEAR"
+        suffix = f" · #{k - 1} on {sym}" if tkey != sym else ""
+        send("🅼6 · " + trader.fmt_alert(tr, "ENTRY")
+             + f"\n⚡ CHOCH {direction} · level {ev['level']:.2f} ({name})"
+             + f" · EMA9 {v['ema9']:.2f} · EMA15 {v['ema15']:.2f}"
+             + f" · VWAP {v['vwap']:.2f} · ORH15 {v['orh15']:.2f}"
+             + f" · independent CHoCH path (sector gate not applied){suffix}"
+             + f" · (+{bar_lag:.1f}s)",
+             dry_run=dry_run)
+        stats["choch_entries"] += 1
+        day["entries"] += 1
+        print(f"  >>> M6 CHOCH ENTRY {tkey} {side} @ {entry} [{name} @ {etime}] "
+              f"(+{bar_lag:.1f}s)")
 
 
 def _poll_pending(st, pending, bars_map, target_bar, close_ts, max_lag, stats, now=None):
@@ -1466,6 +1680,9 @@ def eod_activity_text(st):
         lines.append("MARKET MOMENTUM TIMELINE")
         for h in history:
             lines.append(f"{h['time']} {h['tilt']} tilt={h['net_tilt']} gate={h['gate'].get('status', '?')}")
+    if CHOCH_PATH:
+        lines.append("CHOCH PATH (independent of the sector gate): "
+                     + str(dict(st.get("choch_day") or {})))
     lines.append("SECTOR MOMENTUM / PERSISTENCE (observed samples, not trade returns)")
     names = sorted({sec for h in history for sec in h["sectors"]})
     for sec in names:
@@ -1680,10 +1897,10 @@ def run_cycle(now=None, target_close=None, dry_run=False, st=None, today=None,
     # --- 5. open trades FIRST (fresh exits are as urgent as entries)
     exits = manage_trades(st, today, close_ts, now, bars_map, sym_cache, dry_run=dry_run)
 
-    # --- 6. entries
+    # --- 6. entries — always called: the independent CHoCH path runs even on
+    #        board-offline cycles (the score path simply returns early there)
     stats = scan_entries(st, today, close_ts, now, board, bars_map, sym_cache,
-                         dry_run=dry_run) if gate_ok else {"entries": 0, "skips": 0,
-                                                           "signals": 0, "latency": []}
+                         dry_run=dry_run)
     record_day_activity(st, target_bar, board, stats, meta, exits, round((now-close_ts).total_seconds(), 2))
     t_scan = time.monotonic()
 

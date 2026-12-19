@@ -47,7 +47,8 @@ jobs:
                    test_m16_rally.py test_m16_audit.py test_m16_calendar.py \
                    test_m16_transport.py test_m16_telemetry.py \
                    test_m16_movers.py test_m16_movers_tape.py \
-                   test_m16_eod_compare.py test_m16_oi.py test_m16_oi_tape.py test_m6_runner.py; do
+                   test_m16_eod_compare.py test_m16_oi.py test_m16_oi_tape.py \
+                   test_m6_runner.py test_m6_choch.py; do
             echo "=== $t"; python -u "$t" || exit 1
           done
       - name: scan universe is the locked 349

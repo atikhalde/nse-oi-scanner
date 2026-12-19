@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""M6 independent CHoCH entry path (CHOCH) — regression suite (offline).
+
+Pins, against the SUNPHARMA 2026-12-14..18 reference frame:
+
+  * the reference seed — BUY 2026-12-18 09:40 (BUY-EX11) is a clean pass with
+    the exact EMA9/EMA15/session-VWAP/first-15-min-high values from the chart;
+  * the window — no same-bar CHoCH at 09:35/09:45 and no SELL event at 09:40;
+  * the internal-layer matrix — 5-bar (reference, 4 events), 10-bar and
+    50-bar structure on the same frame;
+  * the SELL mirror on a price-mirrored frame;
+  * the gap guard — a truncated previous session or a seed session missing a
+    5-minute bar must be stage=gap (never evaluated on corrupt leg windows),
+    and Yahoo's missing 15:20 bar is NOT a gap;
+  * the runner hook — same-bar engine seed + CHoCH -> kept gates (CHART_MIN_
+    TIME / freshness / SQOFF / trader.evaluate) -> shared ledger + CHOCH
+    alert, engine results shared with the score path, CHOCH_PATH=0 disables.
+
+Run: python test_m6_choch.py
+"""
+import tempfile
+from pathlib import Path
+
+import pandas as pd
+
+import m6_runner as M
+import m6_choch as C
+
+FIXTURE = (Path(__file__).parent / "tests" / "fixtures"
+           / "choch_SUNPHARMA_20261214-18_5m.csv")
+DAY = "2026-12-18"
+FRAME_CACHE = {}
+
+
+def ok(name, cond, extra=""):
+    if not cond:
+        raise AssertionError(f"{name}{(' — ' + extra) if extra else ''}")
+    print(f"PASS {name}")
+
+
+def _frame():
+    if "f" not in FRAME_CACHE:
+        df = pd.read_csv(FIXTURE)
+        df["dt"] = pd.to_datetime(df["dt"], utc=True).dt.tz_convert("Asia/Kolkata")
+        FRAME_CACHE["f"] = df.reset_index(drop=True)
+    return FRAME_CACHE["f"]
+
+
+def _day(df, day=DAY):
+    return df[df["dt"].dt.strftime("%Y-%m-%d") == day].reset_index(drop=True)
+
+
+def _hist(df):
+    """Rows strictly before DAY with dt as the index (the runner's eng_hist)."""
+    h = df[df["dt"].dt.strftime("%Y-%m-%d") < DAY].copy()
+    return h.set_index("dt")[["open", "high", "low", "close", "volume"]]
+
+
+# ------------------------------------------------------------------ reference
+def test_reference_buy_0940():
+    f = _frame()
+    v = C.check("BUY", "09:40", f, DAY)
+    ok("reference: SUNPHARMA 18-Dec 09:40 BUY is a clean pass",
+       v["stage"] == C.STAGE_OK and v["ok"], str(v))
+    ev = v["event"]
+    ok("reference event: internal CHoCH+ at level 2090.40 off the 17-Dec 15:05 pivot",
+       ev is not None and ev["layer"] == "internal" and ev["tag"] == "CHoCH"
+       and ev["dir"] == 1 and abs(ev["level"] - 2090.40) < 0.01
+       and str(ev["pivot_bar"]) == "2026-12-17 15:05:00+05:30", str(ev))
+    ok("reference filters: EMA9 2085.12 / EMA15 2085.09",
+       abs(v["ema9"] - 2085.12) < 0.01 and abs(v["ema15"] - 2085.09) < 0.01,
+       f"ema9={v['ema9']} ema15={v['ema15']}")
+    ok("reference filters: session VWAP 2081.77 / first-15-min high 2086.20",
+       abs(v["vwap"] - 2081.77) < 0.01 and abs(v["orh15"] - 2086.20) < 0.01,
+       f"vwap={v['vwap']} orh15={v['orh15']}")
+    day = _day(f)
+    close = float(day.loc[day["dt"].dt.strftime("%H:%M") == "09:40",
+                          "close"].iloc[0])
+    ok("reference seed-bar close 2091.90", abs(close - 2091.90) < 0.01, str(close))
+
+    ok("window: 09:45 has no same-bar CHoCH",
+       C.check("BUY", "09:45", f, DAY)["stage"] == C.STAGE_NO_EVENT)
+    ok("window: 09:35 has no same-bar CHoCH",
+       C.check("BUY", "09:35", f, DAY)["stage"] == C.STAGE_NO_EVENT)
+    ok("window: SELL at 09:40 finds no bearish event",
+       C.check("SELL", "09:40", f, DAY)["stage"] == C.STAGE_NO_EVENT)
+
+
+# --------------------------------------------------------------- layer matrix
+def test_layer_matrix():
+    f = _frame()
+    ev5 = [e for e in C.structure_events(f, internal_size=5)
+           if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
+    want5 = [("09:40", "CHoCH", +1, 2090.40), ("11:55", "BOS", +1, 2156.00),
+             ("13:40", "CHoCH", -1, 2162.00), ("15:00", "CHoCH", +1, 2166.70)]
+    got5 = [(pd.Timestamp(e["bar"]).strftime("%H:%M"), e["tag"], e["dir"],
+             round(float(e["level"]), 2)) for e in ev5]
+    ok("internal size 5 = the four reference events of 18-Dec",
+       got5 == want5, str(got5))
+    ev10 = [e for e in C.structure_events(f, internal_size=10)
+            if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
+    got10 = [(pd.Timestamp(e["bar"]).strftime("%H:%M"), e["tag"], e["dir"],
+              round(float(e["level"]), 2)) for e in ev10]
+    ok("internal size 10 = a single BOS+ at 09:45 / 2095.20",
+       got10 == [("09:45", "BOS", +1, 2095.20)], str(got10))
+    ev50 = [e for e in C.structure_events(f, internal_size=50)
+            if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
+    ok("internal size 50 = no internal events on 18-Dec", ev50 == [], str(ev50))
+
+
+# ------------------------------------------------------------- SELL side mirror
+def test_sell_mirror():
+    f = _frame().copy()
+    k = 5000.0
+    o, h, l, c = (f["open"].copy(), f["high"].copy(),
+                  f["low"].copy(), f["close"].copy())
+    f["open"], f["high"], f["low"], f["close"] = k - o, k - l, k - h, k - c
+    v = C.check("SELL", "09:40", f, DAY)
+    ok("SELL mirror: price-mirrored 09:40 passes the mirrored filters",
+       v["stage"] == C.STAGE_OK and v["ok"], str(v))
+    ev = v["event"]
+    ok("SELL mirror: internal CHoCH- at the mirrored level 2909.60",
+       ev is not None and ev["tag"] == "CHoCH" and ev["dir"] == -1
+       and abs(ev["level"] - (k - 2090.40)) < 0.01, str(ev))
+    ok("SELL mirror: BUY on the mirrored frame finds no bullish event",
+       C.check("BUY", "09:40", f, DAY)["stage"] == C.STAGE_NO_EVENT)
+
+
+# ----------------------------------------------------------------- gap guard
+def test_gap_guard():
+    f = _frame()
+    ok("intact reference frame passes the integrity check",
+       C.frame_complete(f, DAY, "09:40") == (True, ""))
+
+    trunc = f[~((f["dt"].dt.strftime("%Y-%m-%d") == "2026-12-17")
+                & (f["dt"].dt.strftime("%H:%M") > "10:50"))].reset_index(drop=True)
+    v = C.check("BUY", "09:40", trunc, DAY)
+    ok("truncated previous session -> stage=gap, never evaluated",
+       v["stage"] == C.STAGE_GAP and "previous session 2026-12-17 incomplete"
+       in v["why"] and "10:50" in v["why"], str(v))
+
+    hole = f[~((f["dt"].dt.strftime("%Y-%m-%d") == DAY)
+               & (f["dt"].dt.strftime("%H:%M") == "09:25"))].reset_index(drop=True)
+    v = C.check("BUY", "09:40", hole, DAY)
+    ok("seed session missing a 5-min bar -> stage=gap",
+       v["stage"] == C.STAGE_GAP and "seed session gap" in v["why"], str(v))
+
+    only_today = _day(f)
+    v = C.check("BUY", "09:40", only_today, DAY)
+    ok("a frame without a prior session is not a gap", v["stage"] != C.STAGE_GAP,
+       str(v))
+
+    no_sq = f[f["dt"].dt.strftime("%H:%M") != "15:20"].reset_index(drop=True)
+    ok("Yahoo's missing 15:20 bar does NOT count as a gap",
+       C.frame_complete(no_sq, DAY, "09:40") == (True, ""),
+       str(C.frame_complete(no_sq, DAY, "09:40")))
+
+
+# --------------------------------------------------------------- runner hook
+def _res(code=110, name="BUY-EX11", etime="09:40"):
+    return pd.DataFrame({"scan_code": [code], "scan_name": [name]},
+                        index=pd.DatetimeIndex(
+                            [pd.Timestamp(f"{DAY} {etime}", tz=M.IST)]))
+
+
+def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
+              gap_frame=False, board=None, choch_path=1, pre_trades=None,
+              etime="09:40", close_t="09:45"):
+    """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
+    f = _frame()
+    bars = M._prep(_day(f))
+    hist = _hist(f)
+    if gap_frame:
+        hist = hist[~((hist.index.strftime("%Y-%m-%d") == "2026-12-17")
+                      & (hist.index.strftime("%H:%M") > "10:50"))]
+    cache = {"ok": True, "warmup": None, "prev_close": 2080.0,
+             "eng_hist": hist, "yd": None, "prev2_close": None}
+    res = _res(code, name, etime) if code is not None else _res(110, name).head(0)
+    sent, order, engine_calls = [], [], []
+
+    def fake_engine(jobs, on_result=None):
+        engine_calls.append([s for s, _ in jobs])
+        out = {s: res for s, _ in jobs}
+        if on_result:
+            for s in out:
+                on_result(s, out[s])
+        return out
+
+    st = st or M.fresh_state(DAY)
+    if pre_trades:
+        st["trades"].update(pre_trades)
+    old = (M.ALLOW_NETWORK, M.CHOCH_PATH, M.STATE6, M.send, M.save_state,
+           M.fetch_symbols, M.symbol_history, M.run_engine_jobs)
+    M.ALLOW_NETWORK = False
+    M.CHOCH_PATH = choch_path
+    M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
+    M.send = lambda text, silent=False, dry_run=False: (
+        order.append("send"), sent.append(text), True)[-1]
+    M.save_state = lambda s, dry_run=False: order.append("save")
+    M.fetch_symbols = lambda symbols, now=None, workers=None: {}
+    M.symbol_history = lambda s, d: cache if s == "SUNPHARMA" else {"ok": False}
+    M.run_engine_jobs = fake_engine
+    try:
+        close_ts = pd.Timestamp(f"{DAY} {close_t}", tz=M.IST).to_pydatetime()
+        now = pd.Timestamp(f"{DAY} {now_t}", tz=M.IST).to_pydatetime()
+        stats = M.scan_entries(st, DAY, close_ts, now, board,
+                               {"SUNPHARMA": bars}, {"SUNPHARMA": cache},
+                               dry_run=False, fetch_missing=False)
+    finally:
+        (M.ALLOW_NETWORK, M.CHOCH_PATH, M.STATE6, M.send, M.save_state,
+         M.fetch_symbols, M.symbol_history, M.run_engine_jobs) = old
+    return stats, sent, st, order, engine_calls
+
+
+def test_hook_entry_fires():
+    stats, sent, st, order, calls = _run_scan()
+    ok("hook: same-bar seed+CHoCH counts one evaluation/event/pass/entry",
+       stats["choch_eval"] == 1 and stats["choch_event"] == 1
+       and stats["choch_pass"] == 1 and stats["choch_entries"] == 1, str(stats))
+    ok("hook: score-path counters stay zero (independent path)",
+       stats["entries"] == 0 and stats["signals"] == 0, str(stats))
+    ok("hook: the trade joins the shared ledger tagged path=choch",
+       "SUNPHARMA" in st["trades"]
+       and st["trades"]["SUNPHARMA"]["path"] == "choch"
+       and st["trades"]["SUNPHARMA"]["side"] == "BUY"
+       and st["trades"]["SUNPHARMA"]["signal"] == "BUY-EX11"
+       and abs(float(st["trades"]["SUNPHARMA"]["entry"]) - 2091.90) < 0.01,
+       str(st["trades"]))
+    ok("hook: state saved BEFORE the alert went out",
+       order == ["save", "send"], str(order))
+    a = sent[0] if sent else ""
+    ok("hook: alert tags CHOCH with side/level/signal",
+       "CHOCH BULL" in a and "level 2090.40" in a and "BUY-EX11" in a, a)
+    ok("hook: alert prints EMA9/EMA15/VWAP/ORH15 and the independence note",
+       "EMA9 2085.12" in a and "EMA15 2085.09" in a and "VWAP 2081.77" in a
+       and "ORH15 2086.20" in a
+       and "independent CHoCH path (sector gate not applied)" in a, a)
+    ok("hook: alert carries its +1.0 s bar latency",
+       "(+1.0s)" in a, a.splitlines()[-1] if a else "")
+    ok("hook: day counters accumulate for the EOD activity line",
+       st["choch_day"]["entries"] == 1 and st["choch_day"]["event"] == 1,
+       str(st.get("choch_day")))
+    ok("hook: engine ran exactly once for the symbol (shared results)",
+       calls == [["SUNPHARMA"]], str(calls))
+
+
+def test_hook_kept_gates():
+    # stale: bar closed at 09:45:00, evaluated at 09:47:01 -> 121 s > 120 s
+    stats, sent, st, _order, _calls = _run_scan(now_t="09:47:01")
+    ok("gates: a 121 s-old bar is found (event) but never alerted",
+       stats["choch_event"] == 1 and stats["choch_entries"] == 0 and sent == [],
+       str(stats))
+    ok("gates: the stale rejection is recorded for the audit trail",
+       any("stale at send (121s)" in s["why"] for s in st["skipped"]),
+       str(st["skipped"]))
+
+    stats, sent, st, _o, _c = _run_scan(now_t="09:45:01", choch_path=0)
+    ok("flag: M6_CHOCH_PATH=0 disables the whole path (no stats, no alert)",
+       stats["choch_eval"] == 0 and stats["choch_entries"] == 0
+       and sent == [] and st["trades"] == {}, str(stats))
+
+
+def test_hook_seed_gate_and_preview():
+    # no engine seed on the bar -> the CHoCH alone never fires
+    stats, sent, st, _o, _c = _run_scan(code=None)
+    ok("seed gate: a CHoCH without an engine seed stays silent",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and sent == [] and st["trades"] == {}, str(stats))
+    # 90/290 previews count as seeds (code < 200 -> BUY)
+    stats, sent, st, _o, _c = _run_scan(code=90, name="BUY-PREVIEW")
+    ok("preview: engine code 90 fires the path as a BUY",
+       stats["choch_entries"] == 1 and sent and "BUY-PREVIEW" in sent[0],
+       str(stats))
+
+
+def test_hook_min_time_gate():
+    # user rule: CHoCH entries only after 09:40 — a 09:35 seed never evaluates
+    stats, sent, st, _o, _c = _run_scan(etime="09:35")
+    ok("min-time gate: a 09:35 seed is never evaluated or alerted",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and stats["choch_entries"] == 0 and sent == [] and st["trades"] == {},
+       str(stats))
+    # 09:40 itself stays allowed (SUNPHARMA reference seed is at 09:40)
+    stats, sent, _st, _o, _c = _run_scan(etime="09:40")
+    ok("min-time gate: the 09:40 boundary seed still fires",
+       stats["choch_entries"] == 1 and sent, str(stats))
+
+
+def test_hook_max_time_gate():
+    # user rule: entry end time 11:35 — a seed past the window never
+    # evaluates (11:55 carries a real structure event in the fixture, so
+    # this would evaluate without the gate)
+    stats, sent, st, _o, _c = _run_scan(etime="11:55", now_t="12:00:01",
+                                        close_t="12:00")
+    ok("max-time gate: an 11:55 seed is never evaluated or alerted",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and stats["choch_entries"] == 0 and sent == [] and st["trades"] == {},
+       str(stats))
+    # 11:35 itself is inside the window: the bar evaluates (the fixture has
+    # no CHoCH event on that exact bar, so eval — not entry — is the proof
+    # the boundary passes the gate)
+    stats, sent, _st, _o, _c = _run_scan(etime="11:35", now_t="11:40:01",
+                                         close_t="11:40")
+    ok("max-time gate: the 11:35 boundary bar passes the window",
+       stats["choch_eval"] == 1, str(stats))
+
+
+def test_hook_dedupe_and_shared_ledger():
+    pre = {"SUNPHARMA": {"symbol": "SUNPHARMA", "side": "BUY", "path": "score"}}
+    stats, sent, st, _o, _c = _run_scan(pre_trades=pre)
+    ok("dedupe: an existing score-path position allows SUNPHARMA#2 (independent)",
+       "SUNPHARMA#2" in st["trades"]
+       and st["trades"]["SUNPHARMA#2"]["path"] == "choch"
+       and st["trades"]["SUNPHARMA"]["path"] == "score", str(st["trades"]))
+    ok("dedupe: the alert announces the second-position suffix",
+       sent and "#2 on SUNPHARMA" in sent[0], sent[0] if sent else "")
+
+
+def test_hook_gap_and_board_offline():
+    stats, sent, st, _o, _c = _run_scan(gap_frame=True)
+    ok("gap: a truncated previous session is skipped, never alerted",
+       stats["choch_event"] == 1 and stats["choch_entries"] == 0
+       and sent == [] and any("incomplete bar history" in s["why"]
+                              for s in st["skipped"]), str(stats))
+
+    stats, sent, st, _o, _c = _run_scan(board=None)
+    ok("board offline: the CHoCH path still runs and alerts",
+       stats["choch_entries"] == 1 and len(sent) == 1
+       and stats["entries"] == 0, str(stats))
+
+
+def test_hook_with_score_path():
+    """Score + CHoCH share one engine run; both positions register."""
+    sym = "SUNPHARMA"
+    sec = M.SECTOR_OF[sym]
+
+    class FakeBoard:
+        sectors = {sec: {"day_ret": -5.0}}
+        bull_q, bear_q, persist_bull, persist_bear = [], [], [], []
+        net_tilt, tilt_label = 0.0, "NEUTRAL"
+        bull_top2, bear_top2, held_bull, held_bear = [], [], [], []
+        hold_mode = "off"
+
+        def entry_ok(self, side, sec_):
+            return True, f"{sec_} gate open"
+
+    f = _frame()
+    bars = M._prep(_day(f))
+    cache = {"ok": True, "warmup": None, "prev_close": 2080.0,
+             "eng_hist": _hist(f), "yd": None, "prev2_close": None}
+    res = _res(110, "BUY-EX11")
+    sent, engine_calls = [], []
+
+    def fake_engine(jobs, on_result=None):
+        engine_calls.append([s for s, _ in jobs])
+        out = {s: res for s, _ in jobs}
+        if on_result:
+            for s in out:
+                on_result(s, out[s])
+        return out
+
+    st = M.fresh_state(DAY)
+    st["signals"][sym] = {"last_bar": "09:35", "nbars": 75}
+    old = (M.ALLOW_NETWORK, M.CHOCH_PATH, M.STATE6, M.send, M.save_state,
+           M.fetch_symbols, M.symbol_history, M.run_engine_jobs)
+    M.ALLOW_NETWORK = False
+    M.CHOCH_PATH = 1
+    M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
+    M.send = lambda text, silent=False, dry_run=False: sent.append(text) or True
+    M.save_state = lambda s, dry_run=False: None
+    M.fetch_symbols = lambda symbols, now=None, workers=None: {}
+    M.symbol_history = lambda s, d: cache if s == sym else {"ok": False}
+    M.run_engine_jobs = fake_engine
+    try:
+        close_ts = pd.Timestamp(f"{DAY} 09:45", tz=M.IST).to_pydatetime()
+        now = pd.Timestamp(f"{DAY} 09:45:01", tz=M.IST).to_pydatetime()
+        stats = M.scan_entries(st, DAY, close_ts, now, FakeBoard(),
+                               {sym: bars}, {sym: cache},
+                               dry_run=False, fetch_missing=False)
+    finally:
+        (M.ALLOW_NETWORK, M.CHOCH_PATH, M.STATE6, M.send, M.save_state,
+         M.fetch_symbols, M.symbol_history, M.run_engine_jobs) = old
+    ok("shared engine: the symbol is run exactly once across both paths",
+       engine_calls == [[sym]], str(engine_calls))
+    ok("shared ledger: score entry + independent CHoCH#2 both register",
+       stats["entries"] == 1 and stats["choch_entries"] == 1
+       and sym in st["trades"] and f"{sym}#2" in st["trades"]
+       and st["trades"][f"{sym}#2"]["path"] == "choch",
+       f"{stats} {list(st['trades'])}")
+    ok("both alerts go out, the second tagged CHOCH",
+       len(sent) == 2 and sum("CHOCH" in t for t in sent) == 1, str(sent))
+
+
+# ------------------------------------------------------------------ main
+def main():
+    print(f"M6 CHoCH path tests · fixture={FIXTURE.name}")
+    test_reference_buy_0940()
+    test_layer_matrix()
+    test_sell_mirror()
+    test_gap_guard()
+    test_hook_entry_fires()
+    test_hook_kept_gates()
+    test_hook_seed_gate_and_preview()
+    test_hook_min_time_gate()
+    test_hook_max_time_gate()
+    test_hook_dedupe_and_shared_ledger()
+    test_hook_gap_and_board_offline()
+    test_hook_with_score_path()
+    print("ALL M6 CHoCH TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

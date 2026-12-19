@@ -32,6 +32,7 @@ on:
       # filename. `test_the_pull_request_gate_covers_every_module_the_suite_imports`
       # fails if this list drifts from the actual import graph.
       - "m6_runner.py"
+      - "m6_choch.py"
       - "live_runner.py"
       - "feeds.py"
       - "trader.py"
@@ -117,5 +118,34 @@ jobs:
           name: m16-regression-log-${{ github.run_id }}
           path: |
             *.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  dhan-bar-fetch:
+    # One-shot read-only broker-bar fetch for the offline CHoCH structure
+    # overlay (analysis/fetch_dhan_bars.py). Gated on the [dhan-fetch] title
+    # marker so ordinary pushes never spend Dhan API calls; drop the marker
+    # from the PR title once the artifact has landed. Same-repo PRs receive
+    # DHAN_TOKEN; no state or bot output is produced.
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[dhan-fetch]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DHAN_TOKEN: ${{ secrets.DHAN_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Fetch Dhan bars for the five analysis sessions
+        run: python analysis/fetch_dhan_bars.py
+      - name: Upload broker bars
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dhan-bars-${{ github.run_id }}
+          path: analysis/data/dhan/*.json
           if-no-files-found: ignore
           retention-days: 7
