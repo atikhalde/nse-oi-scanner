@@ -1546,10 +1546,25 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             stats["choch_skips"] += 1
             day["skips"] += 1
 
+    def _prev_bar(t):
+        total = int(t[:2]) * 60 + int(t[3:5]) - 5
+        return f"{total // 60:02d}:{total % 60:02d}" if total >= 0 else None
+
+    # One-bar seed grace (user rule 2026-12-19, the 10:15 ZYDUSLIFE CHoCH
+    # breakout): the scanner labels the last CLOSED candle, so a seed can sit
+    # on the bar right before the structure completes (seed 10:10, CHoCH
+    # 10:15). A seed whose own bar shows no CHoCH therefore stays eligible
+    # for exactly the following bar — never longer, never twice: any real
+    # outcome (event, filter, gap) consumes it.
+    pending = None              # (bar, seed) held for exactly one bar
     for etime in new:
         if etime < CHOCH_MIN_TIME or etime > CHOCH_MAX_TIME:
             continue                        # entry window [MIN, MAX], both inclusive
         seed = seeds.get(etime)
+        from_pending = False
+        if seed is None and pending is not None and pending[0] == _prev_bar(etime):
+            seed, from_pending = pending[1], True
+        pending = None                      # used, expired or superseded
         if seed is None:
             continue                        # no engine seed on this bar
         code, name = seed
@@ -1558,7 +1573,9 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
         day["eval"] += 1
         v = m6_choch.check(side, etime, frame, today)
         if v["stage"] == m6_choch.STAGE_NO_EVENT:
-            continue                        # no same-bar internal CHoCH — silent
+            if not from_pending:
+                pending = (etime, seed)     # give this seed the next bar only
+            continue                        # no internal CHoCH here — silent
         stats["choch_event"] += 1
         day["event"] += 1
         entry = float(closed.loc[closed["t"] == etime, "close"].iloc[-1])
