@@ -154,7 +154,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: main
+          # The dispatch ref, not a hard-coded main: a feature branch that
+          # dispatches this workflow (e.g. the read-only Dhan bar probe) must
+          # run its own copy of the step code below. Scheduled runs still
+          # resolve to main, exactly as before.
+          ref: ${{ github.ref }}
           fetch-depth: 20
       - name: Check regular NSE session and active window before installing or starting scanner
         id: market
@@ -306,7 +310,11 @@ jobs:
             readiness-check) python -u m16_runner.py --readiness-check ;;
             test-alert) python -u m16_runner.py --test-alert ;;
             app-link-probe) python -u m16_runner.py --probe-app-links ;;
-            feed-probe) python -u m16_runner.py --feed-probe ;;
+            # feed-probe doubles as the read-only broker-bar fetch: after the
+            # Yahoo probe it pulls the requested sessions' Dhan bars (the same
+            # broker the charts use) into analysis/data/dhan/ for the offline
+            # structure overlay — see analysis/fetch_dhan_bars.py.
+            feed-probe) python -u m16_runner.py --feed-probe && python -u analysis/fetch_dhan_bars.py ;;
             sector-probe) python -u m16_runner.py --sector-probe ;;
             movers-probe) python -u m16_movers.py || echo "::warning title=NSE movers::the exchange refused every route (trace above); the live session falls back to its own bars" ;;
             dry-run) python -u m16_runner.py --once --dry-run ;;
@@ -328,6 +336,7 @@ jobs:
             reports/M16/movers_report_*.pdf
             reports/M16/edge_report_*
             reports/M16/eod_compare_M16_*
+            analysis/data/dhan/*.json
             m16_readiness.log
           if-no-files-found: ignore
           retention-days: 7
