@@ -32,6 +32,7 @@ on:
       # filename. `test_the_pull_request_gate_covers_every_module_the_suite_imports`
       # fails if this list drifts from the actual import graph.
       - "m6_runner.py"
+      - "m6_choch.py"
       - "live_runner.py"
       - "feeds.py"
       - "trader.py"

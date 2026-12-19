@@ -753,6 +753,7 @@ def test_entry_parity():
         print(f"    EXPECT {etime} {sym} {side} {name} [{M.SECTOR_OF[sym]}] @ {px:.2f}")
 
     ok_net = M.ALLOW_NETWORK
+    ok_choch = M.CHOCH_PATH
     # run_cycle() calls save_state() on every one of the 74 candles. Redirect it
     # to a temp file: this test used to rewrite the live state6.json 74 times.
     old_state6 = M.STATE6
@@ -769,6 +770,10 @@ def test_entry_parity():
     sent, seen_boards = [], []
     try:
         M.ALLOW_NETWORK = False
+        # Parity = the SCORE path alone. The independent CHoCH path (⚡CHOCH)
+        # would add its own engine runs and ledger entries on this replay; its
+        # behaviour is covered by test_m6_choch.py.
+        M.CHOCH_PATH = 0
         M.symbol_history = lambda sym, today: day["cache"].get(sym) or {"ok": False}
         M.index_history = lambda ticker, today: M._IDX_CACHE.get((ticker, today), {}).get("df")
         M.build_board = lambda close_ts, today, bars_map, idx_live, sym_cache, log=print: (
@@ -795,6 +800,7 @@ def test_entry_parity():
         M.STATE6 = old_state6
         M.report.build, M.learn_log.harvest = old_build, old_harvest
         M.ALLOW_NETWORK = ok_net
+        M.CHOCH_PATH = ok_choch
 
     got = sorted(set(got))
     want = sorted({(s, side, etime) for s, side, etime, _c, _n, _p in expected})
@@ -841,7 +847,7 @@ def test_causal_engine_frames():
 
     def codes(df):
         res = L.ms.run_symbol(df, M.engine_params())
-        return {pd.Timestamp(i).strftime("%H:%M"): int(c) for i, c in
+        return {pd.Timestamp(i).strftime("%H:%M"): int(c) for i, c, _n in
                 M._signal_rows(res, DAY)}
 
     seen = codes(truncated)
