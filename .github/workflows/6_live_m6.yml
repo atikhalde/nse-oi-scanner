@@ -94,7 +94,9 @@ jobs:
           ./m16_history_cache.sh seed-if-cold
       - name: M6 regression suite (offline)
         if: steps.win.outputs.run == '1'
-        run: python -u test_m6_runner.py
+        run: |
+          python -u test_m6_runner.py
+          python -u test_m6_choch.py
 
       # Instant guard (no runner spin-up cost): automated runs outside the IST
       # session window exit immediately instead of replaying stale bars.
