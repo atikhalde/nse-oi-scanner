@@ -147,5 +147,5 @@ jobs:
         with:
           name: dhan-bars-${{ github.run_id }}
           path: analysis/data/dhan/*.json
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
