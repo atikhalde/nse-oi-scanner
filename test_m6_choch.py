@@ -165,7 +165,7 @@ def _res(code=110, name="BUY-EX11", etime="09:40"):
 
 def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
               gap_frame=False, board=None, choch_path=1, pre_trades=None,
-              etime="09:40"):
+              etime="09:40", close_t="09:45"):
     """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
     f = _frame()
     bars = M._prep(_day(f))
@@ -201,7 +201,7 @@ def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
     M.symbol_history = lambda s, d: cache if s == "SUNPHARMA" else {"ok": False}
     M.run_engine_jobs = fake_engine
     try:
-        close_ts = pd.Timestamp(f"{DAY} 09:45", tz=M.IST).to_pydatetime()
+        close_ts = pd.Timestamp(f"{DAY} {close_t}", tz=M.IST).to_pydatetime()
         now = pd.Timestamp(f"{DAY} {now_t}", tz=M.IST).to_pydatetime()
         stats = M.scan_entries(st, DAY, close_ts, now, board,
                                {"SUNPHARMA": bars}, {"SUNPHARMA": cache},
@@ -284,6 +284,25 @@ def test_hook_min_time_gate():
     stats, sent, _st, _o, _c = _run_scan(etime="09:40")
     ok("min-time gate: the 09:40 boundary seed still fires",
        stats["choch_entries"] == 1 and sent, str(stats))
+
+
+def test_hook_max_time_gate():
+    # user rule: entry end time 11:35 — a seed past the window never
+    # evaluates (11:55 carries a real structure event in the fixture, so
+    # this would evaluate without the gate)
+    stats, sent, st, _o, _c = _run_scan(etime="11:55", now_t="12:00:01",
+                                        close_t="12:00")
+    ok("max-time gate: an 11:55 seed is never evaluated or alerted",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and stats["choch_entries"] == 0 and sent == [] and st["trades"] == {},
+       str(stats))
+    # 11:35 itself is inside the window: the bar evaluates (the fixture has
+    # no CHoCH event on that exact bar, so eval — not entry — is the proof
+    # the boundary passes the gate)
+    stats, sent, _st, _o, _c = _run_scan(etime="11:35", now_t="11:40:01",
+                                         close_t="11:40")
+    ok("max-time gate: the 11:35 boundary bar passes the window",
+       stats["choch_eval"] == 1, str(stats))
 
 
 def test_hook_dedupe_and_shared_ledger():
@@ -383,6 +402,7 @@ def main():
     test_hook_kept_gates()
     test_hook_seed_gate_and_preview()
     test_hook_min_time_gate()
+    test_hook_max_time_gate()
     test_hook_dedupe_and_shared_ledger()
     test_hook_gap_and_board_offline()
     test_hook_with_score_path()

@@ -84,10 +84,10 @@ def main():
     args = ap.parse_args()
 
     if not feeds.dhan_ok():
-        print("::error title=Dhan fetch::DHAN_TOKEN not set — cannot reach the "
-              "broker feed (repo secret missing or not passed to this job)")
-        print("FATAL: DHAN_TOKEN not set — cannot reach the broker feed")
-        return 2
+        print("::notice title=Dhan fetch::DHAN_TOKEN not set — skipping "
+              "(system runs on yfinance as before)")
+        print("SKIP: DHAN_TOKEN not set — no broker bars to fetch")
+        return 0
     sids = dhan_ids.load(str(ROOT / dhan_ids.MAP_FILE))
     wanted = args.symbols or fno_symbols()
     symbols = [s for s in wanted if s in sids]

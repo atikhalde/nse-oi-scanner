@@ -33,8 +33,11 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-# mirrors m6_runner.CHOCH_MIN_TIME: entries only from 09:40 (inclusive)
+# mirrors m6_runner.CHOCH_MIN_TIME/MAX_TIME: entry window 09:40..11:35,
+# both boundaries inclusive (09:40 = SUNPHARMA reference seed; 11:35 = last
+# allowed entry bar).
 CHOCH_MIN_TIME = "09:40"
+CHOCH_MAX_TIME = "11:35"
 sys.path.insert(0, str(ROOT))
 
 import m6_choch as C            # noqa: E402
@@ -102,7 +105,7 @@ def run(frames, seeds, universe, *, two_day, gap, label, gate=True):
                 funnel["non_fno"] += 1
                 continue
             funnel["fno"] += 1
-            if gate and etime < CHOCH_MIN_TIME:
+            if gate and (etime < CHOCH_MIN_TIME or etime > CHOCH_MAX_TIME):
                 funnel["gated"] += 1
                 continue
             if sym not in frames:

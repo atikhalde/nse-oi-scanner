@@ -154,6 +154,9 @@ CHOCH_PATH = _env_int("M6_CHOCH_PATH", 1)
 # entry only after 09:40"; 09:40 itself is allowed so the SUNPHARMA
 # reference seed keeps firing).  Override: M6_CHOCH_MIN_TIME=HH:MM.
 CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
+# ...and no later than CHOCH_MAX_TIME (user rule: entry end time 11:35;
+# 11:35 itself is allowed, 11:40 onward blocked).  Override: M6_CHOCH_MAX_TIME=HH:MM.
+CHOCH_MAX_TIME = os.environ.get("M6_CHOCH_MAX_TIME", "11:35")
 
 
 # --------------------------------------------------------------- time helpers
@@ -1544,8 +1547,8 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             day["skips"] += 1
 
     for etime in new:
-        if etime < CHOCH_MIN_TIME:
-            continue                        # entries only from CHOCH_MIN_TIME
+        if etime < CHOCH_MIN_TIME or etime > CHOCH_MAX_TIME:
+            continue                        # entry window [MIN, MAX], both inclusive
         seed = seeds.get(etime)
         if seed is None:
             continue                        # no engine seed on this bar
