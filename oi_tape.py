@@ -309,9 +309,22 @@ def coverage_line(facts):
     """One line for the alert-free EOD caption and the PDF header."""
     top = (f"; widest {facts['symbols'][0]['symbol']} "
            f"{facts['symbols'][0]['extreme']:+.2f}%") if facts["symbols"] else ""
+    # Buckets that WERE recorded but never answered are not "missing" — on
+    # 2026-12-18 the caption read "73/73 ... 10 OK, 0 missing" while 63
+    # buckets were unavailable (NSE WAF 403). Say so, with the reason.
+    statuses = facts.get("statuses") or {}
+    unavail = int(statuses.get("unavailable", 0) or 0)
+    unavail_s = ""
+    if unavail:
+        reason = ""
+        for row in facts.get("tape") or []:
+            if str(row.get("status")) != "OK" and row.get("reason"):
+                reason = str(row.get("reason")).rsplit(": ", 1)[-1][:60]
+                break
+        unavail_s = f", {unavail} unavailable" + (f" ({reason})" if reason else "")
     return (f"{facts['recorded']}/{facts['expected']} five-minute OI snapshots "
             f"({facts['first'] or '-'} to {facts['last'] or '-'}); "
-            f"{facts['sources'].get('NSE', 0)} OK, "
+            f"{facts['sources'].get('NSE', 0)} OK{unavail_s}, "
             f"{len(facts['missing'])} missing{top}")
 
 
