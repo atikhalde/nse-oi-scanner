@@ -179,6 +179,19 @@ class SummaryTests(OiTapeTestCase):
         self.assertIn("71 missing", line)
         self.assertIn("PIIND +12.52%", line)            # widest seen, signed
 
+    def test_coverage_line_names_the_unavailable_buckets_with_their_reason(self):
+        # 2026-12-18: the WAF answered 403 for 63 of 73 buckets; the caption
+        # must say "unavailable (403)" instead of hiding behind "0 missing".
+        self.record("09:15", scale=0.2)
+        self.record("09:25", data={},
+                    meta=dict(status="OFFLINE",
+                              reason="https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings?type=rise_in_oi: 403"))
+        facts = oi_tape.summary(self.day)
+        line = oi_tape.coverage_line(facts)
+        self.assertIn("1 unavailable (403)", line)
+        self.assertIn("1 OK", line)
+        self.assertIn("71 missing", line)
+
     def test_the_closing_snapshot_reproduces_the_published_table(self):
         """The last snapshot is the number a reader checks against NSE."""
         for hhmm, scale in (("09:15", 0.2), ("10:40", 0.7), ("15:15", 1.0)):
@@ -420,6 +433,40 @@ class EverywhereTests(OiTapeTestCase):
         line, _ = m16_edge.alert_edge_line(dict(side="SELL", **row))
         self.assertIn("OI +62.6%", line)
 
+    def test_an_oi_outage_is_announced_once_in_the_session_log(self):
+        """A dead OI feed says so while it happens, not only in the EOD audit."""
+        import contextlib
+        import io
+        import numpy as np
+        import pandas as pd
+        import gate
+        import m16_runner
+        index = pd.date_range("2026-12-18 09:15", periods=20, freq="5min",
+                              tz="Asia/Kolkata")
+        rng = np.random.default_rng(3)
+        close = np.linspace(105, 100, 20)
+        bars = pd.DataFrame(dict(dt=index, open=close + .1, high=close + .25,
+                                low=close - .25, close=close,
+                                volume=rng.integers(900, 1100, 20)))
+        stocks = {"PIIND": {}}
+        cache, st = {}, {}
+        meta = {"status": "OFFLINE",
+                "reason": "https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings?type=rise_in_oi: 403"}
+        close_ts = index[-1] + pd.Timedelta(minutes=5)
+        buf = io.StringIO()
+        with patch.object(gate, "nse_oi_data", return_value=({}, meta)) as fetch, \
+                contextlib.redirect_stdout(buf):
+            m16_runner.refresh_edge_scores(st, stocks, {"PIIND": bars}, cache,
+                                           close_ts, index[-1].to_pydatetime())
+            m16_runner.refresh_edge_scores(
+                st, stocks, {"PIIND": bars}, cache, close_ts,
+                (index[-1] + pd.Timedelta(minutes=1)).to_pydatetime())
+        out = buf.getvalue()
+        self.assertEqual(fetch.call_count, 2)   # one attempt per minute
+        self.assertEqual(out.count("OI feed down"), 1)   # announced once
+        self.assertIn("403", out)
+        self.assertIn("OI n/a", out)
+
     # ------------------------------------------------------------- the audit
     def test_the_audit_has_an_oi_section_stating_the_percentage(self):
         import m16_audit
@@ -653,6 +700,18 @@ class GateSampleTests(unittest.TestCase):
                 patch.object(gate, "_curlcffi_session", return_value=_FakeSession(self.PAYLOAD)), \
                 patch.object(gate, "requests", fake_requests):
             return gate.oi_sample(**kwargs)
+
+    def test_the_alert_path_fetches_through_the_tapes_ladder(self):
+        """`nse_oi_data` delegates to `oi_sample` — one ladder, both hosts."""
+        import gate
+        rows = {"TCS": dict(change_oi=25000, prev_oi=200000, pct_oi=12.5,
+                            direction="rise")}
+        with patch.object(gate, "oi_sample",
+                          return_value=(rows, {"status": "OK", "count": 1})) as sample:
+            data, meta = gate.nse_oi_data(["TCS"])
+        sample.assert_called_once_with(universe={"TCS"})
+        self.assertEqual(data, rows)
+        self.assertEqual(meta["status"], "OK")
 
     def test_the_default_universe_keeps_the_whole_published_page(self):
         rows, meta = self.sample()

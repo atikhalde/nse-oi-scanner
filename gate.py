@@ -240,59 +240,20 @@ def nse_oi_data(universe):
     """Full per-symbol OI data from NSE's live OI-spurts API (no Dhan).
 
     Returns ``(data, meta)`` where ``data`` is
-    ``{symbol: {change_oi, prev_oi, pct_oi, direction}}``. This reuses the same
-    curl_cffi session and URL ladder as ``nse_live()`` but returns the raw OI
-    values rather than a rank, so callers can compute OI-direction alignment
-    without a Dhan futures contract.
+    ``{symbol: {change_oi, prev_oi, pct_oi, direction}}``, filtered to
+    ``universe``; ``direction`` is 'rise' (pct_oi > 0), 'fall' (< 0) or
+    'flat'. If no feed is reachable, returns ``({}, meta)`` with meta status
+    'OFFLINE' — callers treat a missing symbol as no-OI-signal, never as a
+    failure.
 
-    ``direction`` is 'rise' (pct_oi > 0), 'fall' (pct_oi < 0) or 'flat'.
-    If no feed is reachable, returns ``({}, meta)`` with meta status 'OFFLINE'
-    — callers treat a missing symbol as no-OI-signal, never as a failure.
+    Thin wrapper over :func:`oi_sample`: the alert path and the five-minute
+    tape must share ONE transport ladder (both hosts, browser TLS, every
+    endpoint spelling, a ``reason`` in meta on failure). This function used
+    to carry its own older ladder that tried only www.nseindia.com and
+    reported a bare OFFLINE — which is why the 2026-12-18 WAF block (403,
+    09:15-14:25) left every alert reading ``OI n/a`` with nothing to say why.
     """
-    allowed = set(universe)
-    # 1) curl_cffi — real browser TLS fingerprint; the only thing that passes some IPs
-    try:
-        s = _curlcffi_session()
-        for u in TRY_URLS:
-            for _ in range(3):
-                try:
-                    r = s.get(u, timeout=15)
-                    if r.status_code != 200:
-                        time.sleep(1.5)
-                        continue
-                    items = _items(r.json())
-                    if not items:
-                        continue
-                    data = _oi_rows(items, allowed)
-                    if data:
-                        return data, {"status": "OK", "source": u + " (curl-cffi)",
-                                      "count": len(data)}
-                except Exception:
-                    time.sleep(1.5)
-    except Exception:
-        pass
-    # 2) plain requests fallback
-    s = requests.Session()
-    s.headers.update(UA)
-    try:
-        s.get("https://www.nseindia.com/api/allIndices", timeout=15)  # cookie prime
-    except Exception:
-        pass
-    for u in TRY_URLS:
-        for _ in range(2):
-            try:
-                r = s.get(u, headers={"Referer": PRIME_URL}, timeout=20)
-                if not r.ok:
-                    continue
-                items = _items(r.json())
-                if not items:
-                    continue
-                data = _oi_rows(items, allowed)
-                if data:
-                    return data, {"status": "OK", "source": u, "count": len(data)}
-            except Exception:
-                time.sleep(2)
-    return {}, {"status": "OFFLINE", "source": "nse-live", "count": 0}
+    return oi_sample(universe=set(universe))
 
 
 def _oi_rows(items, allowed):

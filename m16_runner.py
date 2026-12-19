@@ -1951,6 +1951,18 @@ def refresh_edge_scores(st, stocks, bars_map, cache, close_ts, at):
         # Cache even a failure for this minute so we don't hammer the API on
         # every poll within the same minute after a failure or empty response.
         cache[cache_key] = (oi_data, meta)
+        # An OI outage must be visible while it happens, not only in the EOD
+        # audit: announce once per session (2026-12-18: the NSE WAF answered
+        # 403 from 09:15 to 14:25 and every alert read OI n/a in silence).
+        if not oi_data and (meta or {}).get("status") != "OK" \
+                and not cache.get("edge_oi_down"):
+            cache["edge_oi_down"] = ((meta or {}).get("reason")
+                                     or (meta or {}).get("status") or "no data")
+            print(f"  OI feed down: {cache['edge_oi_down']}"
+                  f" — alerts will read OI n/a")
+        elif oi_data and cache.get("edge_oi_down"):
+            cache.pop("edge_oi_down", None)
+            print("  OI feed recovered — OI% resumes on alerts")
     oi_data = cache[cache_key][0]
     # Causality: augment_stocks calls closed_frame() per symbol internally,
     # scoring only on bars whose 5-min window has fully closed.
