@@ -229,14 +229,42 @@ def test_hook_entry_fires():
     ok("hook: state saved BEFORE the alert went out",
        order == ["save", "send"], str(order))
     a = sent[0] if sent else ""
-    ok("hook: alert tags CHOCH with side/level/signal",
-       "CHOCH BULL" in a and "level 2090.40" in a and "BUY-EX11" in a, a)
+    ok("hook: BOS-style CHoCH notice has setup, structure, and no trade-entry block",
+       "M6 CHoCH BUY" in a and "Setup: <b>CHoCH Breakout</b>" in a
+       and "CHoCH BULLISH" in a and "level 2090.40" in a and "BUY-EX11" in a
+       and "🚨 ENTRY" not in a and "SL ₹" not in a, a)
     ok("hook: alert prints EMA9/EMA15/VWAP/ORH15 and the independence note",
        "EMA9 2085.12" in a and "EMA15 2085.09" in a and "VWAP 2081.77" in a
        and "ORH15 2086.20" in a
-       and "independent CHoCH path (sector gate not applied)" in a, a)
-    ok("hook: alert carries its +1.0 s bar latency",
-       "(+1.0s)" in a, a.splitlines()[-1] if a else "")
+       and "independent CHoCH path — sector gate not applied" in a, a)
+    ok("hook: alert shows observed send time without entry-latency suffix",
+       "observed 09:45:01 IST" in a and "(+1.0s)" not in a,
+       a.splitlines()[-1] if a else "")
+    rich = M._choch_alert_text(
+        "SUNPHARMA", "BUY", 2091.90, "BUY-EX11", "09:40", "09:40",
+        "2026-12-18T09:45:01+05:30", {"level": 2090.40, "dir": 1},
+        {"ema9": 2085.12, "ema15": 2085.09, "vwap": 2081.77, "orh15": 2086.20},
+        _frame(), oi_data={"pct_oi": 2.5, "direction": "rise", "change_oi": 250},
+        close_ts="2026-12-18T09:45:00+05:30")
+    ok("alert context: real OI change and computed conviction/combo scores render",
+       "OI +2.5%" in rich and "Conviction 0." in rich and "Combo 0." in rich
+       and "rank not available" in rich, rich)
+    import m16_movers
+    old_derived = m16_movers.derived_snapshot()
+    try:
+        snap = m16_movers.derive({"SUNPHARMA": (120.0, 100.0), "AXISBANK": (101.0, 100.0)},
+                                 at="2026-12-18T09:45:00+05:30")
+        m16_movers.set_derived(snap)
+        ranked = M._choch_alert_text(
+            "SUNPHARMA", "BUY", 2091.90, "BUY-EX11", "09:40", "09:40",
+            "2026-12-18T09:45:01+05:30", {"level": 2090.40, "dir": 1},
+            {"ema9": 2085.12, "ema15": 2085.09, "vwap": 2081.77, "orh15": 2086.20},
+            _frame(), oi_data={"pct_oi": 2.5, "direction": "rise"},
+            close_ts="2026-12-18T09:45:00+05:30")
+        ok("alert context: mover rank is a real own-bars rank and labelled by source",
+           "Movers (own bars): #1 of 2 F&O gainers" in ranked, ranked)
+    finally:
+        m16_movers.set_derived(old_derived)
     ok("hook: day counters accumulate for the EOD activity line",
        st["choch_day"]["entries"] == 1 and st["choch_day"]["event"] == 1,
        str(st.get("choch_day")))
@@ -437,7 +465,7 @@ def test_hook_with_score_path():
        and st["trades"][f"{sym}#2"]["path"] == "choch",
        f"{stats} {list(st['trades'])}")
     ok("both alerts go out, the second tagged CHOCH",
-       len(sent) == 2 and sum("CHOCH" in t for t in sent) == 1, str(sent))
+       len(sent) == 2 and sum("M6 CHoCH" in t for t in sent) == 1, str(sent))
 
 
 # ------------------------------------------------------------------ main
