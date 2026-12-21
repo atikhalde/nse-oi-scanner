@@ -317,5 +317,45 @@ class ReversalMoversExemptionTests(unittest.TestCase):
         self.assertTrue(event['live'])
 
 
+class StructureBosGateTests(unittest.TestCase):
+    """The SMC structure BOS gate: an entry alert needs a same-bar BOS."""
+
+    def _bar(self, smc_bos):
+        b = dict(dt="2026-12-21T10:00:00+05:30", close=100.0, high=101.0, low=99.0,
+                 open=99.5, volume=1000.0, ema9=99.0, ema10=98.5)
+        if smc_bos is not None:
+            b["smc_bos"] = smc_bos
+        return b
+
+    def test_annotated_bar_without_bos_is_blocked(self):
+        self.assertFalse(M.structure_bos_ok(self._bar(()), 1))
+        self.assertFalse(M.structure_bos_ok(self._bar((1,)), -1))
+
+    def test_same_direction_bos_is_allowed(self):
+        self.assertTrue(M.structure_bos_ok(self._bar((-1,)), -1))
+        self.assertTrue(M.structure_bos_ok(self._bar((1,)), 1))
+
+    def test_unannotated_bar_stays_open(self):
+        self.assertTrue(M.structure_bos_ok(self._bar(None), 1))
+
+    def test_running_break_requires_structure_bos(self):
+        st = M.fresh_state("2026-12-21")
+        setup = dict(id="A:1", symbol="A", side="BUY", signal="BUY-EX1",
+                     signal_bar="2026-12-21T09:30:00+05:30", bias=1,
+                     anchor=95.0, peak=100.0, bos=100.0,
+                     pullback_bar="2026-12-21T09:50:00+05:30",
+                     phase="armed", rally_trail=[])
+        st["setups"]["A:1"] = setup
+        bar = dict(dt="2026-12-21T09:55:00+05:30", open=100.0, high=101.5, low=99.8,
+                   close=101.0, volume=100.0, ema9=99.0, ema10=98.0, smc_bos=())
+        with patch.object(M, "before", return_value=True):
+            M.running_bar(st, "A", bar, M.stamp("2026-12-21T09:56:00+05:30"))
+            self.assertEqual(st["events"], [])
+            self.assertEqual(setup["phase"], "armed")
+            bar["smc_bos"] = (1,)
+            M.running_bar(st, "A", bar, M.stamp("2026-12-21T09:56:00+05:30"))
+            self.assertEqual([e["kind"] for e in st["events"]], ["RUNNING_BREAK"])
+
+
 if __name__ == '__main__':
     unittest.main()

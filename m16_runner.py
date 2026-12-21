@@ -26,6 +26,7 @@ import m16_calendar
 import m16_sector
 import m16_edge
 import m16_conviction
+import m6_choch
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "state16.json"
@@ -745,6 +746,32 @@ def _scanner_closed(symbol, yahoo_closed, cursor, now):
     return df
 
 
+def smc_bos_index(frame):
+    """{bar Timestamp: tuple of dirs} for SMC structure BOS breaks (causal).
+
+    Runs `m6_choch.structure_events` once over the structure frame; an entry
+    alert may only fire on a bar carrying a same-direction BOS.
+    """
+    try:
+        f = frame
+        if "dt" not in getattr(f, "columns", ()):
+            f = f.rename_axis("dt").reset_index()
+        f = f.copy()
+        f["dt"] = pd.to_datetime(f["dt"], utc=True).dt.tz_convert(model.IST)
+        f = (f.dropna(subset=["dt"]).drop_duplicates("dt")
+              .sort_values("dt").reset_index(drop=True))
+        events = m6_choch.structure_events(f)
+    except Exception:
+        return None
+    out = {}
+    for ev in events:
+        if ev.get("tag") != "BOS":
+            continue
+        key = model.stamp(ev["bar"])
+        out.setdefault(key, set()).add(int(ev["dir"]))
+    return {k: tuple(sorted(v)) for k, v in out.items()}
+
+
 def analyze(job):
     """Independent worker: causal indicator evaluation, every EX switch enabled.
 
@@ -758,8 +785,15 @@ def analyze(job):
     if closed is None or closed.empty or not cache.get("ok"):
         return symbol, []
     output = []
+    bos_index = None
     for i, row in closed.iterrows():
         t = model.stamp(row["dt"])
+        if bos_index is None:
+            _idx_frame = shared.engine_frame(cache, closed)
+            if len(_idx_frame) >= 2:
+                bos_index = smc_bos_index(_idx_frame) or {}
+            else:
+                bos_index = {}
         if cursor and t <= model.stamp(cursor):
             continue
         prefix = closed.iloc[:i+1]
@@ -786,6 +820,10 @@ def analyze(job):
         s_buy, s_buy_at, s_sell, s_sell_at = model.struct_levels(frame)
         bar.update(struct_buy=float(s_buy), struct_buy_at=s_buy_at,
                    struct_sell=float(s_sell), struct_sell_at=s_sell_at)
+        # SMC structure BOS on this exact candle (None when the frame is too
+        # short to build the structure engine: gate then stays open).
+        if bos_index or len(_idx_frame) >= 2:
+            bar["smc_bos"] = bos_index.get(t)
         # Closed session context only; includes pre-label pattern evidence for
         # original signals that first appear on the BOS breakout itself.
         pattern = prefix.tail(24).copy()
@@ -932,7 +970,7 @@ def apply(st, symbol, rows, now):
     queue_late_entries(st, symbol, rows, now)
 
 
-def observe_running(st, symbol, bars, now):
+def observe_running(st, symbol, bars, now, cache=None):
     """Process prior closes FIRST; never mislabel an old break as a new one."""
     if bars is None or bars.empty:
         return
@@ -942,6 +980,20 @@ def observe_running(st, symbol, bars, now):
     if not cursor or model.stamp(cursor) < required:
         return
     previous = phase_snapshot(st)
+    # SMC structure BOS for the forming candle: same gate as closed bars.
+    # A running break is only a BOS alert if the structure engine prints a
+    # same-direction BOS on this (partially formed) candle too.
+    if cache is not None and current is not None:
+        try:
+            frame = shared.engine_frame(cache, bars)
+            if len(frame) >= 2:
+                idx = smc_bos_index(frame)
+                if idx is not None:
+                    bar = current.to_dict() if hasattr(current, "to_dict") else dict(current)
+                    bar["smc_bos"] = idx.get(model.stamp(current["dt"]))
+                    current = bar
+        except Exception:
+            pass
     model.running_bar(st, symbol, current, now)
     record_transitions(st, previous, now, "running candle")
 
@@ -1855,7 +1907,7 @@ def cycle(st, now, bars_map, cache, pool=None, dry_run=False):
             apply(st, sym, rows, observed)
             bars = normalize(bars_map[sym], st["date"])
             if bars is not None and not bars.empty:
-                observe_running(st, sym, bars, observed)
+                observe_running(st, sym, bars, observed, cache=cache.get(sym))
             save(st, dry_run)
             flush(st, observed, dry_run)
             announce_delivery_health(st)
@@ -2850,7 +2902,7 @@ def live_session(st, cache, max_minutes, dry_run=False):
             for sym, (bars, received) in latest.items():
                 observed = shared.now_ist()
                 if running_snapshot_usable(bars, received, observed):
-                    observe_running(st, sym, bars, observed)
+                    observe_running(st, sym, bars, observed, cache=cache.get(sym))
                 # Completion is judged at REQUEST START, not the later loop
                 # clock. A cached forming candle must never become a final
                 # candle merely because time passed without a fresh response.
