@@ -29,6 +29,7 @@
     "indicators.py counts sessions causally at each row so future sessions cannot activate history gates on earlier signals; injected completed-day history retains the original gate thresholds.",
     "backtest.py and the live runner share deterministic entry-time/descending-RVOL ordering and enforce one claimed entry per symbol/day without duplicate candidates consuming cap slots.",
     "Live boundary claims wait for bounded missing-symbol retries and are freshly rechecked at dispatch; this removes feed-arrival-order cap selection but adds documented batching latency.",
+    "Preparation rejects a ready universe whose request-pacing estimate cannot fit the live freshness budget, preventing a full batch from silently becoming stale; HTTP/retry headroom still requires real feed evidence.",
     "Live core entries require the next completed bar's confirm-high fill; unconfirmed setups are not entry alerts and do not consume the daily cap.",
     "Live preparation uses configurable 1mo intraday history, enforces the F19 warmup floor, rebuilds session turnover as the sum of intraday close*volume, and suppresses Early entries when that exact context is unavailable.",
     "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
@@ -46,7 +47,8 @@
     "regressions": [
       "Future-session prefix invariance and explicit completed-history gate activation.",
       "Deterministic cap selection across slow feeds and bounded retries, with stale dispatch rejection.",
-      "Backtest/live same-symbol/day deduplication and nonpositive-cap fail-closed behavior."
+      "Backtest/live same-symbol/day deduplication and nonpositive-cap fail-closed behavior.",
+      "Preparation-time live throughput/freshness feasibility, including the 777-symbol/0.20-second log-scale regression."
     ],
     "original_report_replay": "Not run: the original full OHLCV dataset and provenance remain unavailable, so no revised 19-signal/14-trade performance claim is made."
   },

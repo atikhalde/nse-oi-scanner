@@ -311,6 +311,47 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(set(feed.daily_calls), set(symbols))
         self.assertEqual(set(feed.warmup_calls), set(symbols[:8]))
 
+    def test_preparation_rejects_live_pacing_that_cannot_fit_freshness(self):
+        symbols = [f"S{index}" for index in range(10)]
+        for interval, budget, fits in ((0.20, 1.0, False), (0.20, 2.0, False), (0.10, 2.0, True)):
+            with self.subTest(interval=interval, budget=budget, fits=fits):
+                feed = self.Feed(symbols)
+                runner = make_runner(
+                    feed=feed,
+                    universe_provider=lambda: self.universe(symbols),
+                    max_lag_seconds=budget,
+                    wake_offset=0.0,
+                )
+                with mock.patch.dict(os.environ, {"M17_YAHOO_REQUEST_INTERVAL": str(interval)}), mock.patch.object(
+                    runner_module, "ABSOLUTE_MINIMUM_EQ", 10
+                ), mock.patch.object(runner_module, "is_daily_eligible", return_value=True):
+                    if fits:
+                        stats = runner.prepare_session(DAY)
+                        self.assertAlmostEqual(stats["live_paced_seconds"], 1.0)
+                    else:
+                        with self.assertRaisesRegex(PreparationError, "live throughput.*freshness budget"):
+                            runner.prepare_session(DAY)
+                        rejected = next(
+                            record for record in runner.audit.records
+                            if record.get("event") == "live_throughput_rejected"
+                        )
+                        self.assertEqual(rejected["ready_symbols"], 10)
+                        self.assertEqual(rejected["request_interval_s"], interval)
+                        self.assertEqual(rejected["max_lag_s"], budget)
+                self.assertEqual(runner.eligible_symbols, [] if not fits else symbols)
+
+    def test_log_scale_ready_universe_is_rejected_before_live_scanning(self):
+        runner = make_runner()
+        with mock.patch.dict(os.environ, {"M17_YAHOO_REQUEST_INTERVAL": "0.20"}):
+            with self.assertRaisesRegex(PreparationError, "777 symbols.*155.4s.*120.0s"):
+                runner._validate_live_throughput(777)
+        rejected = next(
+            record for record in runner.audit.records
+            if record.get("event") == "live_throughput_rejected"
+        )
+        self.assertAlmostEqual(rejected["paced_seconds"], 155.4)
+        self.assertEqual(rejected["ready_symbols"], 777)
+
     def test_low_coverage_aborts_before_warmup_or_scanning(self):
         symbols = [f"S{index}" for index in range(10)]
         feed = self.Feed(symbols, bad_daily={"S7", "S8", "S9"})
