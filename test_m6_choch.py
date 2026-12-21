@@ -51,9 +51,16 @@ def _day(df, day=DAY):
 
 
 def _hist(df):
-    """Rows strictly before DAY with dt as the index (the runner's eng_hist)."""
+    """Rows strictly before DAY with dt as the index (the runner's eng_hist).
+
+    m6_runner.symbol_history() sets index.name = None on the tail, so the
+    fixture mirrors that: the CHoCH frame builder must not depend on the
+    history index being pre-named.
+    """
     h = df[df["dt"].dt.strftime("%Y-%m-%d") < DAY].copy()
-    return h.set_index("dt")[["open", "high", "low", "close", "volume"]]
+    tail = h.set_index("dt")[["open", "high", "low", "close", "volume"]]
+    tail.index.name = None
+    return tail
 
 
 # ------------------------------------------------------------------ reference
@@ -406,6 +413,75 @@ def test_hook_gap_and_board_offline():
        and stats["entries"] == 0, str(stats))
 
 
+def test_hook_error_is_counted():
+    """Regression 2026-12-21: a crash inside the CHoCH check must surface as
+    an error — never as a clean 'no CHoCH today' evaluation."""
+    real = M.m6_choch.check
+
+    def boom(side, etime, frame, day, **kw):
+        raise TypeError("'<' not supported between instances of 'float' and 'str'")
+
+    M.m6_choch.check = boom
+    try:
+        stats, sent, st, _o, _c = _run_scan()
+    finally:
+        M.m6_choch.check = real
+    ok("errors: a crashing check is counted, not hidden as no-event",
+       stats["choch_eval"] == 0 and stats["choch_event"] == 0
+       and stats["choch_errors"] == 1 and stats["choch_entries"] == 0
+       and st["choch_day"]["errors"] == 1 and st["choch_day"]["eval"] == 0
+       and sent == [] and st["trades"] == {},
+       f"{stats} {st.get('choch_day')}")
+
+
+def test_real_symbol_history_shape():
+    """Regression 2026-12-21: the real symbol_history() record (index name
+    None) must still fire a CHoCH entry through choch_scan()."""
+    f = _frame()
+    tmp = Path(tempfile.mkdtemp())
+    f[["dt", "open", "high", "low", "close", "volume"]].to_csv(
+        tmp / "SUNPHARMA.csv", index=False)
+    old_hist = M.L.HIST
+    M.L.HIST = tmp
+    M._SYM_CACHE.clear()
+    try:
+        cache = M.symbol_history("SUNPHARMA", DAY)
+    finally:
+        M.L.HIST = old_hist
+        M._SYM_CACHE.clear()
+    ok("live frame: symbol_history leaves eng_hist's index unnamed",
+       cache.get("ok") and cache["eng_hist"].index.name is None,
+       repr(cache.get("eng_hist").index.name if cache.get("eng_hist") is not None else None))
+
+    bars = M._prep(_day(f))
+    res = _res(110, "BUY-EX11", "09:40")
+    st = M.fresh_state(DAY)
+    sent = []
+    old = (M.ALLOW_NETWORK, M.STATE6, M.send, M.save_state, M.fetch_symbols,
+           M.symbol_history, M.run_engine_jobs)
+    M.ALLOW_NETWORK = False
+    M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
+    M.send = lambda text, silent=False, dry_run=False: (sent.append(text), True)[-1]
+    M.save_state = lambda s, dry_run=False: None
+    M.fetch_symbols = lambda symbols, now=None, workers=None: {}
+    M.symbol_history = lambda s, d: cache if s == "SUNPHARMA" else {"ok": False}
+    M.run_engine_jobs = lambda jobs, on_result=None: {s: res for s, _ in jobs}
+    try:
+        close_ts = pd.Timestamp(f"{DAY} 09:45", tz=M.IST).to_pydatetime()
+        now = pd.Timestamp(f"{DAY} 09:45:01", tz=M.IST).to_pydatetime()
+        stats = M.choch_scan(st, DAY, close_ts, now, {"SUNPHARMA": bars},
+                             {"SUNPHARMA": cache}, dry_run=False,
+                             fetch_missing=False)
+    finally:
+        (M.ALLOW_NETWORK, M.STATE6, M.send, M.save_state, M.fetch_symbols,
+         M.symbol_history, M.run_engine_jobs) = old
+    ok("live frame: the real symbol_history record fires the CHoCH entry",
+       stats["choch_eval"] == 1 and stats["choch_event"] == 1
+       and stats["choch_entries"] == 1 and stats["choch_errors"] == 0
+       and sent and "M6 CHoCH" in sent[0] and "SUNPHARMA" in st["trades"],
+       f"{stats} {sent} {list(st['trades'])}")
+
+
 def test_hook_with_score_path():
     """Score + CHoCH share one engine run; both positions register."""
     sym = "SUNPHARMA"
@@ -484,6 +560,8 @@ def main():
     test_hook_seed_grace_never_double_fires()
     test_hook_dedupe_and_shared_ledger()
     test_hook_gap_and_board_offline()
+    test_hook_error_is_counted()
+    test_real_symbol_history_shape()
     test_hook_with_score_path()
     print("ALL M6 CHoCH TESTS PASSED")
 

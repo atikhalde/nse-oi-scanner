@@ -1453,12 +1453,13 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
     max_lag = MAX_LAG if max_lag is None else max_lag
     stats = stats if stats is not None else {}
     for k in ("choch_eval", "choch_event", "choch_pass", "choch_entries",
-              "choch_skips", "choch_fetched"):
+              "choch_skips", "choch_fetched", "choch_errors"):
         stats.setdefault(k, 0)
     if not CHOCH_PATH:
         return stats
     day = st.setdefault("choch_day", {"eval": 0, "event": 0, "pass": 0,
-                                      "entries": 0, "skips": 0})
+                                      "entries": 0, "skips": 0, "errors": 0})
+    day.setdefault("errors", 0)
     engine_res = engine_res if engine_res is not None else {}
     target_bar = (pd.Timestamp(close_ts)
                   - pd.Timedelta(minutes=CANDLE_MIN)).strftime("%H:%M")
@@ -1541,6 +1542,10 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
                           engine_res.get(sym), max_lag, stats, day, dry_run,
                           oi_data=choch_oi.get(sym), close_ts=close_ts)
         except Exception as e:
+            # A crash must never look like "no CHoCH today": count it so the EOD
+            # report (choch_day) shows the failure instead of a clean zero.
+            stats["choch_errors"] = int(stats.get("choch_errors") or 0) + 1
+            day["errors"] = int(day.get("errors") or 0) + 1
             print(f"  M6 choch {sym}: {type(e).__name__}: {e}")
     return stats
 
@@ -1559,10 +1564,17 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
     parts = []
     hist = cache.get("eng_hist")
     if hist is not None and len(hist):
-        parts.append(hist.reset_index())
+        # symbol_history leaves eng_hist's index unnamed, so a bare
+        # reset_index() names the column "index" instead of "dt" — history
+        # rows then carry dt=NaT, are collapsed by drop_duplicates("dt") and
+        # m6_choch.check raises on the NaN date (21-Dec-2026: 94/94 evals).
+        # Name the axis explicitly so the dt column survives.
+        parts.append(hist.rename_axis("dt").reset_index())
     parts.append(closed)
     frame = pd.concat(parts, ignore_index=True)
-    frame = frame.drop_duplicates("dt").sort_values("dt").reset_index(drop=True)
+    frame["dt"] = pd.to_datetime(frame["dt"], utc=True).dt.tz_convert(IST)
+    frame = (frame.dropna(subset=["dt"])
+                  .drop_duplicates("dt").sort_values("dt").reset_index(drop=True))
 
     def _skip(etime, side, name, entry, why):
         if _add_skip(st, {"symbol": sym, "side": side, "signal": name,
@@ -1595,9 +1607,11 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             continue                        # no engine seed on this bar
         code, name = seed
         side = "BUY" if code < 200 else "SELL"
+        v = m6_choch.check(side, etime, frame, today)
+        # Counted only after check() returns: a crash inside check() is an
+        # error (choch_errors), never a silent "no event" evaluation.
         stats["choch_eval"] += 1
         day["eval"] += 1
-        v = m6_choch.check(side, etime, frame, today)
         if v["stage"] == m6_choch.STAGE_NO_EVENT:
             if not from_pending:
                 pending = (etime, seed)     # give this seed the next bar only
