@@ -394,6 +394,30 @@ class M17Runner:
         sources = {symbol: source for symbol, source in sources.items() if symbol in frames}
         return frames, sources, errors, rate_limited
 
+    def _validate_live_throughput(self, ready_symbols: int) -> float:
+        """Reject a ready universe whose request pacing cannot fit freshness.
+
+        This is a necessary planning check, not a latency guarantee: HTTP time,
+        retries, and batch dispatch still need headroom inside the same budget.
+        """
+
+        interval = float(yahoo_transport.status()["request_interval"])
+        paced_seconds = float(ready_symbols) * interval
+        if ready_symbols > 0 and paced_seconds >= self.max_lag_seconds:
+            self._audit(
+                "live_throughput_rejected",
+                ready_symbols=ready_symbols,
+                request_interval_s=interval,
+                paced_seconds=paced_seconds,
+                max_lag_s=self.max_lag_seconds,
+            )
+            raise PreparationError(
+                f"live throughput {ready_symbols} symbols at {interval:.3f}s/request needs "
+                f"{paced_seconds:.1f}s, which does not fit the {self.max_lag_seconds:.1f}s "
+                "freshness budget; HTTP time and retries need additional headroom"
+            )
+        return paced_seconds
+
     def prepare_session(self, session_day: date | None = None) -> dict:
         """Attempt every official EQ symbol, then apply only data/eligibility filters."""
 
@@ -516,6 +540,7 @@ class M17Runner:
         if not warm_frames:
             raise PreparationError("zero symbols with usable intraday history; refusing to start blind")
 
+        live_paced_seconds = self._validate_live_throughput(len(warm_frames))
         self.daily_contexts = contexts
         self.buffers = {
             symbol: frame.tail(500).reset_index(drop=True)
@@ -534,9 +559,16 @@ class M17Runner:
             "intraday_contexts": sum(value == "intraday-sum" for value in context_sources.values()),
             "daily_context_fallbacks": sum(value == "daily-bar-fallback" for value in context_sources.values()),
             "rate_limited": daily_rate_limited or warm_rate_limited,
+            "live_paced_seconds": live_paced_seconds,
+            "live_freshness_budget_s": self.max_lag_seconds,
             "elapsed_s": monotonic_time.monotonic() - started,
         }
         self._audit("session_prepared", **result)
+        print(
+            f"M17 live pacing estimate: {live_paced_seconds:.1f}s/"
+            f"{self.max_lag_seconds:.1f}s freshness budget (HTTP/retries extra)",
+            flush=True,
+        )
         return result
 
     def _analyze_symbol(self, symbol: str, expected: datetime, now: datetime) -> SymbolResult:
