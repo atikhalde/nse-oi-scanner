@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Independent M17 F19 entry-gate and live-context regression tests.
 
-The pinned engine is deliberately not edited here.  These tests exercise the
-actual qualify_signals masks and the live adapter's context/feed boundaries.
+These tests exercise the actual qualify_signals masks, causal history gates,
+and the live adapter's context/feed boundaries.
 """
 from __future__ import annotations
 
@@ -201,6 +201,36 @@ class EntryGateTests(unittest.TestCase):
         frame = feature_row(prev_above_all3=False)
         self.assertTrue(bool(qualify_signals(frame, self.core).iloc[0]))
         self.assertFalse(bool(qualify_signals(frame, self.early).iloc[0]))
+
+    def test_future_sessions_cannot_change_an_earlier_rows_qualification(self):
+        # The first row lacks prior-day range. It is eligible while fewer than
+        # six sessions are available, but must not become ineligible merely
+        # because a full-frame backtest also contains later sessions.
+        first = feature_row(_daily_hist_days=0, prev_day_range_pct=np.nan)
+        future = [
+            feature_row(
+                session=(pd.Timestamp(DAY) + pd.Timedelta(days=offset)).date(),
+                _daily_hist_days=0,
+                prev_day_range_pct=0.03,
+            )
+            for offset in range(1, 6)
+        ]
+        frame = pd.concat([first, *future], ignore_index=True)
+        full_mask = qualify_signals(frame, self.core).tolist()
+        for end in range(1, len(frame) + 1):
+            with self.subTest(end=end):
+                prefix_mask = qualify_signals(frame.iloc[:end], self.core).tolist()
+                self.assertEqual(full_mask[end - 1], prefix_mask[-1])
+        self.assertTrue(full_mask[0])
+
+    def test_injected_completed_history_still_activates_history_gates(self):
+        # Live context supplies history_days including the current session.
+        # Five days leaves the six-session gate off; six activates it and the
+        # missing prior-day range must then fail closed.
+        five = feature_row(_daily_hist_days=5, prev_day_range_pct=np.nan)
+        six = feature_row(_daily_hist_days=6, prev_day_range_pct=np.nan)
+        self.assertTrue(bool(qualify_signals(five, self.core).iloc[0]))
+        self.assertFalse(bool(qualify_signals(six, self.core).iloc[0]))
 
 
 class DailyContextTests(unittest.TestCase):

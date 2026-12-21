@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from .config import StrategyConfig, build_early_escalation_config
+from .execution import entry_candidate_sort_key
 from .indicators import MULTIDAY_TIMEFRAMES, add_features, prepare_bars, qualify_signals
 
 # M17 adaptation: binary floating-point residuals (the attachment's LINDEINDIA
@@ -757,15 +758,37 @@ def run_backtest(
 
     trades_df = pd.DataFrame(trades, columns=TRADE_COLUMNS) if trades else _empty_trades()
     max_per_day = getattr(config, "max_trades_per_day", None)
-    if max_per_day is not None and max_per_day > 0 and len(trades_df) > 0:
-        # Chronological real-time daily cap (no lookahead): take first N trades by entry_time,
-        # breaking exact same-bar ties by higher RVOL explosion.
-        trades_df = (
-            trades_df.sort_values(["entry_time", "rvol"], ascending=[True, False])
-            .groupby("session", sort=False)
-            .head(int(max_per_day))
-            .reset_index(drop=True)
+    if len(trades_df) > 0:
+        # Match EntryBook.claim(): deterministic entry-time/RVOL ordering, one
+        # claimed entry per symbol/day, then the daily cap. A suppressed
+        # duplicate does not consume a slot. Nonpositive caps fail closed.
+        cap = None if max_per_day is None else max(0, int(max_per_day))
+        ordered_indices = sorted(
+            trades_df.index,
+            key=lambda idx: entry_candidate_sort_key(
+                entry_timestamp=trades_df.at[idx, "entry_time"],
+                setup_timestamp=trades_df.at[idx, "signal_time"],
+                relative_volume=trades_df.at[idx, "rvol"],
+                symbol=trades_df.at[idx, "symbol"],
+                timeframe=trades_df.at[idx, "timeframe"],
+                track=trades_df.at[idx, "signal_track"],
+            ),
         )
+        selected_indices = []
+        claimed_symbol_days = set()
+        daily_counts = {}
+        for idx in ordered_indices:
+            session = str(trades_df.at[idx, "session"])
+            symbol = str(trades_df.at[idx, "symbol"]).upper()
+            symbol_day = (session, symbol)
+            if symbol_day in claimed_symbol_days:
+                continue
+            if cap is not None and daily_counts.get(session, 0) >= cap:
+                continue
+            selected_indices.append(idx)
+            claimed_symbol_days.add(symbol_day)
+            daily_counts[session] = daily_counts.get(session, 0) + 1
+        trades_df = trades_df.loc[selected_indices].reset_index(drop=True)
     metrics = compute_metrics(trades_df, total_signals=total_signals, config=config)
     if daily_volume_tail:
         metrics["daily_volume_tail"] = daily_volume_tail

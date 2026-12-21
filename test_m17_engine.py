@@ -112,7 +112,7 @@ def metric_row(net, net_r, symbol="TEST"):
 
 
 class ProvenanceTests(unittest.TestCase):
-    def test_f19_overlay_and_untouched_engine_files(self):
+    def test_f19_overlay_and_documented_engine_adaptations(self):
         cfg = pdf_f19_config()
         self.assertEqual(ENGINE_COMMIT, "aff64e06e2647b9c556c300d3c1be7ed660f87b6")
         self.assertEqual(cfg.min_body_to_range, 0.50)
@@ -125,12 +125,15 @@ class ProvenanceTests(unittest.TestCase):
         provenance = json.loads((ROOT / "m17" / "provenance.json").read_text())
         self.assertEqual(provenance["engine_commit"], ENGINE_COMMIT)
         self.assertIn("7 early + 7 core", provenance["research_warning"])
-        for name in ("config.py", "indicators.py", "models.py", "scanner.py"):
+        for name in ("config.py", "models.py", "scanner.py"):
             digest = hashlib.sha256((ROOT / "m17" / name).read_bytes()).hexdigest()
             self.assertEqual(digest, provenance["original_aff64e0_file_sha256"][name], name)
-        # The only pinned-engine source edit is the documented metrics tolerance.
-        current = hashlib.sha256((ROOT / "m17" / "backtest.py").read_bytes()).hexdigest()
-        self.assertNotEqual(current, provenance["original_aff64e0_file_sha256"]["backtest.py"])
+        # Original hashes remain recorded, while each intentional engine
+        # adaptation is separately pinned to its reviewed worktree hash.
+        for name in ("indicators.py", "backtest.py"):
+            digest = hashlib.sha256((ROOT / "m17" / name).read_bytes()).hexdigest()
+            self.assertNotEqual(digest, provenance["original_aff64e0_file_sha256"][name], name)
+            self.assertEqual(digest, provenance["validated_adaptation_sha256"][name], name)
 
 
 class BreakevenTests(unittest.TestCase):
@@ -288,6 +291,41 @@ class ExecutionParityTests(unittest.TestCase):
         self.assertEqual(list(trades["symbol"]), ["B", "A"])
         self.assertEqual(metrics["trades"], 2)
         self.assertEqual(metrics["total_signals"], 3)
+
+    def test_backtest_symbol_day_dedup_and_cap_match_live_claim_rules(self):
+        # A has two non-overlapping candidates; B has a later candidate. Live
+        # suppresses A's second claim without consuming a slot, so B can still
+        # fill the remaining daily capacity.
+        for cap, expected_symbols in ((None, ["A", "B"]), (2, ["A", "B"]), (1, ["A"]), (0, []), (-1, [])):
+            with self.subTest(cap=cap):
+                cfg = test_config(
+                    entry_mode="close",
+                    enable_early_escalation_track=False,
+                    max_trades_per_day=cap,
+                )
+                groups = []
+                for symbol in ("A", "B"):
+                    bars = bars_for(symbol, periods=8)
+                    if symbol == "A":
+                        bars.loc[2, "low"] = 98.0
+                        bars.loc[4, "low"] = 98.0
+                    features = add_features(bars, cfg)
+                    features["rvol"] = 20.0
+                    groups.append((symbol, "5m", features))
+
+                def masks(frame, active):
+                    out = pd.Series(False, index=frame.index)
+                    if str(frame["symbol"].iloc[0]) == "A":
+                        out.loc[[1, 3]] = True
+                    else:
+                        out.loc[5] = True
+                    return out
+
+                trades, metrics = run_with_masks(groups, cfg, masks)
+                self.assertEqual(list(trades["symbol"]), expected_symbols)
+                self.assertEqual(metrics["trades"], len(expected_symbols))
+                self.assertEqual(metrics["total_signals"], 3)
+                self.assertLessEqual(trades.groupby(["session", "symbol"]).size().max() if len(trades) else 0, 1)
 
 
 if __name__ == "__main__":

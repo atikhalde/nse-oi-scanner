@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Offline scheduling, freshness, state, coverage, and streaming M17 tests."""
+"""Offline scheduling, freshness, state, coverage, and batch-dispatch M17 tests."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 import json
 import os
@@ -421,30 +422,40 @@ class CliTests(unittest.TestCase):
             self.assertEqual(runner_module.main(["--session", "--stop-after-ist", "14:40", "--report-dir", ""]), 0)
 
 
-class StreamingDispatchTests(unittest.TestCase):
-    def test_fast_symbol_dispatches_before_slow_symbol_finishes(self):
+class BoundaryDispatchTests(unittest.TestCase):
+    def test_boundary_batch_waits_for_slow_symbol_and_uses_higher_rvol(self):
         clock = Clock()
-        fast_claimed = threading.Event()
+        fast_processed = threading.Event()
         slow_started = threading.Event()
         release_slow = threading.Event()
 
         class SignalingAudit(AuditLog):
             def append(self, record):
                 super().append(record)
-                if record.get("event") == "entry_claimed" and record.get("symbol") == "FAST":
-                    fast_claimed.set()
+                if record.get("event") == "symbol_processed" and record.get("symbol") == "FAST":
+                    fast_processed.set()
 
         runner = make_runner(clock=clock, audit=SignalingAudit(None, clock=clock))
+        runner.config = replace(runner.config, max_trades_per_day=1)
         runner.eligible_symbols = ["SLOW", "FAST"]
-        fast_signal = signal("FAST")
+        fast_signal = replace(signal("FAST"), relative_volume=10.0)
+        slow_signal = replace(signal("SLOW"), relative_volume=50.0)
 
         def analyze(symbol, expected, now):
             if symbol == "SLOW":
                 slow_started.set()
                 if not release_slow.wait(3):
                     raise TimeoutError("test did not release slow symbol")
-                return SymbolResult(symbol, pd.DataFrame(columns=BAR_COLUMNS), [], None, "fake")
-            return SymbolResult(symbol, pd.DataFrame(columns=BAR_COLUMNS), [EntryEvent(fast_signal, fast_signal.timestamp)], None, "fake")
+                selected = slow_signal
+            else:
+                selected = fast_signal
+            return SymbolResult(
+                symbol,
+                pd.DataFrame(columns=BAR_COLUMNS),
+                [EntryEvent(selected, selected.timestamp)],
+                None,
+                "fake",
+            )
 
         runner._analyze_symbol = analyze
         outcome = []
@@ -455,14 +466,94 @@ class StreamingDispatchTests(unittest.TestCase):
         thread = threading.Thread(target=cycle)
         thread.start()
         self.assertTrue(slow_started.wait(1))
-        self.assertTrue(fast_claimed.wait(1), "FAST was held behind the slow batch")
-        self.assertEqual(runner.book.daily_count(), 1)
+        self.assertTrue(fast_processed.wait(1), "FAST was not processed")
+        claims_before_release = runner.book.daily_count()
         release_slow.set()
         thread.join(3)
         self.assertFalse(thread.is_alive())
-        self.assertEqual(len(outcome), 1)
+
+        self.assertEqual(claims_before_release, 0, "a fast result consumed the cap before the batch was complete")
+        self.assertEqual([item.symbol for item in outcome], ["SLOW"])
+        claims = [r for r in runner.audit.records if r.get("event") == "entry_claimed"]
+        self.assertEqual([(r["symbol"], r["rank"]) for r in claims], [("SLOW", 1)])
         complete = next(r for r in runner.audit.records if r.get("event") == "cycle_complete")
         self.assertEqual((complete["attempted"], complete["processed"], complete["coverage"]), (2, 2, 1.0))
+
+    def test_retry_result_competes_for_cap_before_any_claim(self):
+        clock = Clock()
+        runner = make_runner(clock=clock)
+        runner.config = replace(runner.config, max_trades_per_day=1)
+        runner.eligible_symbols = ["SLOW", "FAST"]
+        attempts = {"SLOW": 0, "FAST": 0}
+
+        def analyze(symbol, expected, now):
+            attempts[symbol] += 1
+            if symbol == "SLOW" and attempts[symbol] == 1:
+                raise TimeoutError("missing first-pass bar")
+            selected = replace(
+                signal(symbol),
+                relative_volume=50.0 if symbol == "SLOW" else 10.0,
+            )
+            return SymbolResult(
+                symbol,
+                pd.DataFrame(columns=BAR_COLUMNS),
+                [EntryEvent(selected, selected.timestamp)],
+                None,
+                "fake",
+            )
+
+        runner._analyze_symbol = analyze
+        outcome = runner.run_boundary_cycle(BOUNDARY, retry_offsets=(0.0, 0.0))
+        self.assertEqual(attempts, {"SLOW": 2, "FAST": 1})
+        self.assertEqual([item.symbol for item in outcome], ["SLOW"])
+        passes = [r for r in runner.audit.records if r.get("event") == "cycle_pass"]
+        self.assertEqual(len(passes), 2)
+        self.assertEqual([r["candidates_this_pass"] for r in passes], [1, 1])
+        self.assertTrue(all(r["claimed_this_pass"] == 0 for r in passes))
+        dispatch = next(r for r in runner.audit.records if r.get("event") == "cycle_dispatch")
+        self.assertEqual((dispatch["candidates"], dispatch["claimed"]), (2, 1))
+
+    def test_batch_entries_becoming_stale_while_waiting_are_not_claimed(self):
+        clock = Clock()
+        fast_processed = threading.Event()
+        release_slow = threading.Event()
+
+        class SignalingAudit(AuditLog):
+            def append(self, record):
+                super().append(record)
+                if record.get("event") == "symbol_processed" and record.get("symbol") == "FAST":
+                    fast_processed.set()
+
+        runner = make_runner(clock=clock, audit=SignalingAudit(None, clock=clock))
+        runner.eligible_symbols = ["SLOW", "FAST"]
+
+        def analyze(symbol, expected, now):
+            if symbol == "SLOW" and not release_slow.wait(3):
+                raise TimeoutError("test did not release slow symbol")
+            selected = signal(symbol)
+            return SymbolResult(
+                symbol,
+                pd.DataFrame(columns=BAR_COLUMNS),
+                [EntryEvent(selected, selected.timestamp)],
+                None,
+                "fake",
+            )
+
+        runner._analyze_symbol = analyze
+        outcome = []
+        thread = threading.Thread(
+            target=lambda: outcome.extend(runner.run_boundary_cycle(BOUNDARY, retry_offsets=(0.0,)))
+        )
+        thread.start()
+        self.assertTrue(fast_processed.wait(1))
+        clock.value = BOUNDARY + timedelta(seconds=121)
+        release_slow.set()
+        thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(outcome, [])
+        self.assertEqual(runner.book.daily_count(), 0)
+        stale = [r for r in runner.audit.records if r.get("event") == "stale_entry_rejected"]
+        self.assertEqual(len(stale), 2)
 
     def test_stale_entry_is_not_claimed_or_sent(self):
         clock = Clock(BOUNDARY + timedelta(seconds=121))

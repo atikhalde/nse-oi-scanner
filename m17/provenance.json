@@ -19,9 +19,16 @@
     "scanner.py": "39e74d7605c9f70acdcb71a6688eaf2e1d25aaa517db2df85d009647ae6fc75c",
     "backtest.py": "31a5b55fdf1cb01e803adde64e6c815ab78ec406de989e7269248a4129a1c119"
   },
+  "validated_adaptation_sha256": {
+    "indicators.py": "f4b1a34e46fb4167f94e88c5fb26fc5ebb3818612812d0528fd5ddd7e127b044",
+    "backtest.py": "d5ba3c9021dea437a82e54c681578a7c3e157306f582ea2bbad335c975be37c6"
+  },
   "intentional_adaptations": [
     "Package-relative imports and M17 entry dispatch/live feed adapters are separate from the pinned engine.",
     "backtest.py uses an explicit 1e-12 breakeven tolerance so floating-point residuals are not wins or losses, and rejects non-finite net metrics.",
+    "indicators.py counts sessions causally at each row so future sessions cannot activate history gates on earlier signals; injected completed-day history retains the original gate thresholds.",
+    "backtest.py and the live runner share deterministic entry-time/descending-RVOL ordering and enforce one claimed entry per symbol/day without duplicate candidates consuming cap slots.",
+    "Live boundary claims wait for bounded missing-symbol retries and are freshly rechecked at dispatch; this removes feed-arrival-order cap selection but adds documented batching latency.",
     "Live core entries require the next completed bar's confirm-high fill; unconfirmed setups are not entry alerts and do not consume the daily cap.",
     "Live preparation uses configurable 1mo intraday history, enforces the F19 warmup floor, rebuilds session turnover as the sum of intraday close*volume, and suppresses Early entries when that exact context is unavailable.",
     "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
@@ -31,8 +38,17 @@
   "entry_rule_audit": {
     "date": "2026-12-21",
     "test_file": "test_m17_entry_rules.py",
-    "result": "Core and Early active gates independently exercised; execution and alert wording regressions included.",
+    "result": "Core and Early active gates independently exercised; execution, alert wording, and future-session prefix-invariance regressions included.",
     "prev_all3_scope": "Early two-bar track only in the pinned qualify_signals implementation; Core retains its separate gates."
+  },
+  "correctness_validation": {
+    "date": "2026-12-21",
+    "regressions": [
+      "Future-session prefix invariance and explicit completed-history gate activation.",
+      "Deterministic cap selection across slow feeds and bounded retries, with stale dispatch rejection.",
+      "Backtest/live same-symbol/day deduplication and nonpositive-cap fail-closed behavior."
+    ],
+    "original_report_replay": "Not run: the original full OHLCV dataset and provenance remain unavailable, so no revised 19-signal/14-trade performance claim is made."
   },
   "research_warning": "The attached 14-trade F19 sample (7 early + 7 core) is a same-data pipeline/setup sanity check and ablation, not independent or out-of-sample validation."
 }

@@ -399,7 +399,17 @@ def qualify_signals(features: pd.DataFrame, config) -> pd.Series:
         valid &= features["above_ema9_ema15"]
     if getattr(config, "require_ema_trend", False):
         valid &= features["ema_trend_ok"]
-    session_count = features.groupby(["symbol", "timeframe"], sort=False)["session"].transform("nunique")
+    # Count only sessions available at each row. A whole-frame nunique would
+    # let future sessions activate history gates on an earlier signal.
+    history = features[["symbol", "timeframe", "session"]].reset_index(drop=True)
+    history["_row"] = np.arange(len(history))
+    history = history.sort_values(["symbol", "timeframe", "session", "_row"], kind="stable")
+    first_session_row = ~history.duplicated(["symbol", "timeframe", "session"], keep="first")
+    ordered_counts = first_session_row.astype(int).groupby(
+        [history["symbol"], history["timeframe"]], sort=False
+    ).cumsum()
+    causal_counts = pd.Series(ordered_counts.to_numpy(), index=history.index).sort_index()
+    session_count = pd.Series(causal_counts.to_numpy(), index=features.index)
     if "_daily_hist_days" in features.columns:
         session_count = np.maximum(session_count, features["_daily_hist_days"].fillna(0).astype(int))
     has_multiday_hist = session_count >= 6
