@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Offline scheduling, freshness, state, coverage, and streaming M17 tests."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+import pandas as pd
+
+import m17_runner as runner_module
+from m17.daily import BAR_COLUMNS, completed_bars, require_expected_bar
+from m17.feed import normalize_bars
+from m17.models import Signal
+from m17.state import EntryBook, StateError
+from m17.telegram import TelegramDelivery, credentials
+from m17.universe import Universe, UniverseError
+from m17_runner import (
+    AuditLog,
+    EntryEvent,
+    M17Runner,
+    PreparationError,
+    SymbolResult,
+    next_wake_time,
+    session_closes,
+)
+
+DAY = date(2026, 12, 21)
+BOUNDARY = datetime(2026, 12, 21, 10, 0, 0)  # candle close
+NOW = datetime(2026, 12, 21, 10, 0, 1)       # close+1 dispatch clock
+EXPECTED = datetime(2026, 12, 21, 9, 55)     # candle start
+URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+
+
+class Clock:
+    def __init__(self, value=None):
+        self.value = NOW if value is None else value
+
+    def __call__(self):
+        return self.value
+
+
+def signal(symbol="TEST", track="early_2bar_close", timestamp=EXPECTED):
+    core = track == "core_confirm_high"
+    return Signal(
+        symbol=symbol,
+        timeframe="5m",
+        timestamp=timestamp,
+        close=100.0,
+        volume=1000.0,
+        relative_volume=20.0,
+        breakout_line=99.0,
+        vwap=99.0,
+        atr=1.0,
+        track=track,
+        open=100.0,
+        high=101.0,
+        low=99.0,
+        entry_price=101.0 if core else 100.0,
+        stop_price=99.0,
+        tp1_price=105.0 if core else 102.0,
+        be_price=103.0 if core else 101.0,
+        risk_pct=0.02,
+        turnover_cr=1.0,
+        body_pct=0.02,
+        body_to_range=0.6,
+        atr_mult=6.0,
+        vwap_ext_pct=0.01,
+    )
+
+
+def engine_frame(symbol, timestamps, *, open=100.0, high=101.0, low=99.0, close=100.0):
+    count = len(timestamps)
+    return pd.DataFrame(
+        {
+            "timestamp": list(timestamps),
+            "symbol": symbol,
+            "timeframe": "5m",
+            "open": [open] * count,
+            "high": [high] * count,
+            "low": [low] * count,
+            "close": [close] * count,
+            "volume": [1000.0] * count,
+        }
+    )[BAR_COLUMNS]
+
+
+def raw_frame(timestamps):
+    count = len(timestamps)
+    return pd.DataFrame(
+        {
+            "dt": list(timestamps),
+            "open": [100.0] * count,
+            "high": [101.0] * count,
+            "low": [99.0] * count,
+            "close": [100.0] * count,
+            "volume": [1000.0] * count,
+        }
+    )
+
+
+def make_runner(clock=None, **kwargs):
+    clock = clock or Clock()
+    options = dict(
+        clock=clock,
+        dry_run=True,
+        book=EntryBook(None, clock().date().isoformat()),
+        audit=AuditLog(None, clock=clock),
+        workers=4,
+        retry_offsets=(0.0,),
+        max_lag_seconds=120,
+        min_coverage=0.8,
+    )
+    options.update(kwargs)
+    return M17Runner(**options)
+
+
+class ScheduleAndFreshnessTests(unittest.TestCase):
+    def test_m6_schedule_and_next_second_wake(self):
+        closes = session_closes(DAY)
+        self.assertEqual(len(closes), 74)
+        self.assertEqual(closes[0], datetime(2026, 12, 21, 9, 20))
+        self.assertEqual(closes[-1], datetime(2026, 12, 21, 15, 25))
+        wake, close = next_wake_time(datetime(2026, 12, 21, 9, 19, 59), 1.0)
+        self.assertEqual(close, datetime(2026, 12, 21, 9, 20))
+        self.assertEqual(wake, datetime(2026, 12, 21, 9, 20, 1))
+        wake, close = next_wake_time(datetime(2026, 12, 21, 15, 25, 2), 1.0)
+        self.assertIsNone(wake)
+        wake, close = next_wake_time(datetime(2026, 12, 18, 15, 26), 1.0, True)
+        self.assertEqual(close.date(), DAY)
+
+    def test_once_rejects_weekend_before_feed_preparation(self):
+        sunday = datetime(2026, 12, 20, 10, 0, 1)
+        runner = make_runner(clock=Clock(sunday))
+        with mock.patch.object(runner, "prepare_session", side_effect=AssertionError("feed must not be called")):
+            with self.assertRaisesRegex(PreparationError, "weekend"):
+                runner.run_once()
+
+    def test_non_finite_timing_configuration_fails_closed(self):
+        for changes in (
+            {"wake_offset": float("nan")},
+            {"max_lag_seconds": float("inf")},
+            {"min_coverage": float("nan")},
+            {"retry_offsets": (0.0, float("nan"))},
+            {"retry_offsets": (0.0, float("inf"))},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                make_runner(**changes)
+
+    def test_only_exact_completed_expected_bar_is_accepted(self):
+        stamps = pd.to_datetime(["2026-12-21 09:55+05:30", "2026-12-21 10:00+05:30"])
+        normalized = normalize_bars(raw_frame(stamps), "TEST")
+        completed = completed_bars(normalized, BOUNDARY)
+        self.assertEqual(list(completed["timestamp"]), [pd.Timestamp(EXPECTED)])
+        closed = require_expected_bar(completed, EXPECTED, BOUNDARY)
+        self.assertEqual(len(closed), 1)
+        with self.assertRaisesRegex(ValueError, "still forming"):
+            require_expected_bar(completed, EXPECTED, datetime(2026, 12, 21, 9, 59, 59))
+        wrong_bar = engine_frame("TEST", [EXPECTED - timedelta(minutes=5)])
+        with self.assertRaisesRegex(ValueError, "stale/missing"):
+            require_expected_bar(wrong_bar, EXPECTED, BOUNDARY)
+
+    def test_off_grid_quote_and_invalid_ohlc_cannot_signal(self):
+        stamps = pd.to_datetime(["2026-12-21 09:55:01+05:30", "2026-12-21 09:55:00+05:30"])
+        raw = raw_frame(stamps)
+        raw.loc[1, "high"] = 99.0  # below open/close: malformed candle
+        normalized = normalize_bars(raw, "TEST")
+        self.assertTrue(normalized.empty)
+
+
+class StateAndTelegramTests(unittest.TestCase):
+    def test_daily_cap_is_atomic_under_concurrent_claims(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state17.json"
+            book = EntryBook(path, DAY.isoformat())
+
+            def claim(index):
+                sym = f"S{index}"
+                sig = signal(sym)
+                return book.claim(
+                    f"key-{index}", sym, sig,
+                    setup_timestamp=sig.timestamp,
+                    claimed_at=BOUNDARY.isoformat(),
+                    max_per_day=3,
+                )
+
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                records = list(pool.map(claim, range(10)))
+            self.assertEqual(sum(record is not None for record in records), 3)
+            self.assertEqual(book.daily_count(), 3)
+            persisted = json.loads(path.read_text())
+            self.assertEqual(len(persisted["entries"]), 3)
+            self.assertIsNone(claim(0))
+            self.assertEqual(book.daily_count(), 3)
+
+    def test_one_symbol_per_day_and_corrupt_state_fail_closed(self):
+        book = EntryBook(None, DAY.isoformat())
+        first = signal("A")
+        self.assertIsNotNone(book.claim("a1", "A", first, setup_timestamp=first.timestamp, claimed_at="x", max_per_day=3))
+        second = signal("A", timestamp=EXPECTED + timedelta(minutes=5))
+        self.assertIsNone(book.claim("a2", "A", second, setup_timestamp=second.timestamp, claimed_at="x", max_per_day=3))
+        other = signal("B")
+        self.assertIsNotNone(book.claim("b1", "B", other, setup_timestamp=other.timestamp, claimed_at="x", max_per_day=3))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state17.json"
+            path.write_text("{not-json")
+            with self.assertRaises(StateError):
+                EntryBook(path, DAY.isoformat())
+
+    def test_failed_state_write_rolls_back_claim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            book = EntryBook(Path(tmp) / "state17.json", DAY.isoformat())
+            sig = signal()
+            with mock.patch("m17.state.os.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(StateError):
+                    book.claim("key", "TEST", sig, setup_timestamp=sig.timestamp, claimed_at="x", max_per_day=3)
+            self.assertEqual(book.daily_count(), 0)
+
+    def test_only_dedicated_m17_credentials_are_accepted(self):
+        with self.assertRaises(RuntimeError):
+            credentials({"TELEGRAM_BOT_TOKEN": "shared", "TELEGRAM_CHAT_ID": "shared", "M16_BOT_TOKEN": "m16"})
+        self.assertEqual(credentials({"M17_BOT_TOKEN": "token", "M17_CHAT_ID": "chat"}), ("token", "chat"))
+        calls = []
+
+        def sender(token, chat, text):
+            calls.append((token, chat, text))
+            return True
+
+        delivery = TelegramDelivery("token", "chat", workers=1, sender=sender)
+        try:
+            ok, _ = delivery.send("hello")
+            self.assertTrue(ok)
+            self.assertEqual(calls, [("token", "chat", "hello")])
+        finally:
+            delivery.close()
+
+        failed = TelegramDelivery("token", "chat", workers=1, sender=lambda *_: False)
+        try:
+            ok, _ = failed.send("hello")
+            self.assertFalse(ok)
+            self.assertEqual(failed.failed_count, 1)
+        finally:
+            failed.close()
+
+
+class PreparationTests(unittest.TestCase):
+    class Feed:
+        def __init__(self, symbols, bad_daily=()):
+            self.symbols = symbols
+            self.bad_daily = set(bad_daily)
+            self.daily_calls = []
+            self.warmup_calls = []
+
+        def daily(self, symbol):
+            self.daily_calls.append(symbol)
+            if symbol in self.bad_daily:
+                return pd.DataFrame(columns=["timestamp", "symbol", "timeframe", "open", "high", "low", "close", "volume"])
+            stamps = pd.date_range(end="2026-12-18", periods=25, freq="B")
+            frame = engine_frame(symbol, stamps)
+            frame["timeframe"] = "1d"
+            frame["high"] = 103.0
+            frame["low"] = 97.0
+            return frame
+
+        def warmup(self, symbol, now):
+            self.warmup_calls.append(symbol)
+            stamps = pd.date_range(end="2026-12-18 15:25", periods=60, freq="5min")
+            return engine_frame(symbol, stamps), "fake"
+
+    def universe(self, symbols):
+        return Universe(tuple(symbols), URL, "test-hash", len(symbols), "now")
+
+    def test_full_attempt_and_eighty_percent_coverage_guard(self):
+        symbols = [f"S{index}" for index in range(10)]
+        feed = self.Feed(symbols, bad_daily={"S8", "S9"})
+        runner = make_runner(feed=feed, universe_provider=lambda: self.universe(symbols), min_coverage=0.8)
+        with mock.patch.object(runner_module, "ABSOLUTE_MINIMUM_EQ", 10), mock.patch.object(
+            runner_module, "is_daily_eligible", return_value=True
+        ):
+            stats = runner.prepare_session(DAY)
+        self.assertEqual(stats["universe"], 10)
+        self.assertEqual(stats["ready"], 8)
+        self.assertEqual(set(feed.daily_calls), set(symbols))
+        self.assertEqual(set(feed.warmup_calls), set(symbols[:8]))
+
+    def test_low_coverage_aborts_before_warmup_or_scanning(self):
+        symbols = [f"S{index}" for index in range(10)]
+        feed = self.Feed(symbols, bad_daily={"S7", "S8", "S9"})
+        runner = make_runner(feed=feed, universe_provider=lambda: self.universe(symbols), min_coverage=0.8)
+        with mock.patch.object(runner_module, "ABSOLUTE_MINIMUM_EQ", 10):
+            with self.assertRaisesRegex(PreparationError, "refusing a partial-universe scan"):
+                runner.prepare_session(DAY)
+        self.assertEqual(feed.warmup_calls, [])
+        self.assertEqual(runner.eligible_symbols, [])
+
+    def test_runner_rejects_small_injected_universe_independently(self):
+        runner = make_runner(universe_provider=lambda: self.universe(["A", "B"]))
+        with self.assertRaisesRegex(PreparationError, "full-NSE floor"):
+            runner.prepare_session(DAY)
+
+    def test_short_warmup_cannot_silently_redefine_sma50(self):
+        symbols = [f"S{index}" for index in range(10)]
+        feed = self.Feed(symbols)
+        feed.warmup = lambda symbol, now: (engine_frame(symbol, pd.date_range(periods=20, freq="5min")), "fake")
+        runner = make_runner(feed=feed, universe_provider=lambda: self.universe(symbols), min_warmup_bars=1)
+        self.assertGreaterEqual(runner.min_warmup_bars, 50)
+        with mock.patch.object(runner_module, "ABSOLUTE_MINIMUM_EQ", 10), mock.patch.object(
+            runner_module, "is_daily_eligible", return_value=True
+        ):
+            with self.assertRaisesRegex(PreparationError, "warmup coverage"):
+                runner.prepare_session(DAY)
+
+
+class CliTests(unittest.TestCase):
+    def test_universe_check_status_and_live_credential_gate(self):
+        universe = Universe(("A", "B"), URL, "hash", 2, "now")
+        with mock.patch.object(runner_module, "load_universe", return_value=universe):
+            self.assertEqual(runner_module.main(["--check-universe"]), 0)
+        with mock.patch.object(runner_module, "load_universe", side_effect=UniverseError("offline")):
+            self.assertEqual(runner_module.main(["--check-universe"]), 1)
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            runner_module, "M6Feed", side_effect=AssertionError("feed must not be constructed")
+        ):
+            self.assertEqual(runner_module.main(["--session"]), 1)
+
+
+class StreamingDispatchTests(unittest.TestCase):
+    def test_fast_symbol_dispatches_before_slow_symbol_finishes(self):
+        clock = Clock()
+        fast_claimed = threading.Event()
+        slow_started = threading.Event()
+        release_slow = threading.Event()
+
+        class SignalingAudit(AuditLog):
+            def append(self, record):
+                super().append(record)
+                if record.get("event") == "entry_claimed" and record.get("symbol") == "FAST":
+                    fast_claimed.set()
+
+        runner = make_runner(clock=clock, audit=SignalingAudit(None, clock=clock))
+        runner.eligible_symbols = ["SLOW", "FAST"]
+        fast_signal = signal("FAST")
+
+        def analyze(symbol, expected, now):
+            if symbol == "SLOW":
+                slow_started.set()
+                if not release_slow.wait(3):
+                    raise TimeoutError("test did not release slow symbol")
+                return SymbolResult(symbol, pd.DataFrame(columns=BAR_COLUMNS), [], None, "fake")
+            return SymbolResult(symbol, pd.DataFrame(columns=BAR_COLUMNS), [EntryEvent(fast_signal, fast_signal.timestamp)], None, "fake")
+
+        runner._analyze_symbol = analyze
+        outcome = []
+
+        def cycle():
+            outcome.extend(runner.run_boundary_cycle(BOUNDARY, retry_offsets=(0.0,)))
+
+        thread = threading.Thread(target=cycle)
+        thread.start()
+        self.assertTrue(slow_started.wait(1))
+        self.assertTrue(fast_claimed.wait(1), "FAST was held behind the slow batch")
+        self.assertEqual(runner.book.daily_count(), 1)
+        release_slow.set()
+        thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(outcome), 1)
+        complete = next(r for r in runner.audit.records if r.get("event") == "cycle_complete")
+        self.assertEqual((complete["attempted"], complete["processed"], complete["coverage"]), (2, 2, 1.0))
+
+    def test_stale_entry_is_not_claimed_or_sent(self):
+        clock = Clock(BOUNDARY + timedelta(seconds=121))
+        runner = make_runner(clock=clock)
+        sig = signal()
+        self.assertFalse(runner._dispatch_event(EntryEvent(sig, sig.timestamp), BOUNDARY))
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertTrue(any(r.get("event") == "stale_entry_rejected" for r in runner.audit.records))
+
+    def test_early_entry_requires_exact_intraday_turnover_context(self):
+        runner = make_runner(clock=Clock())
+        frame = engine_frame("TEST", [EXPECTED])
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return frame, "fake"
+
+        runner.feed = Feed()
+        early = signal("TEST", "early_2bar_close")
+        with mock.patch.object(runner_module, "scan_bars", return_value=[early]):
+            runner.daily_contexts = {"TEST": {"avg_daily_turnover_source": "daily-close-approximation"}}
+            rejected = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+            self.assertEqual(rejected.events, [])
+            self.assertTrue(any(r.get("event") == "entry_rejected_context" for r in runner.audit.records))
+            runner.daily_contexts = {"TEST": {"avg_daily_turnover_source": "intraday-sum"}}
+            accepted = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+        self.assertEqual(len(accepted.events), 1)
+
+    def test_core_setup_claims_only_after_next_bar_confirmation(self):
+        clock = Clock()
+        setup = signal("TEST", "core_confirm_high", EXPECTED - timedelta(minutes=5))
+        runner = make_runner(clock=clock)
+        runner.pending_setups["TEST"] = setup
+        confirming = engine_frame(
+            "TEST", [EXPECTED], open=100.0, high=102.0, low=99.5, close=101.0
+        )
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return confirming, "fake"
+
+        runner.feed = Feed()
+        with mock.patch.object(runner_module, "scan_bars", return_value=[]):
+            result = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertEqual(len(result.events), 1)
+        self.assertEqual(result.events[0].signal.track, "core_confirm_high")
+        self.assertTrue(runner._dispatch_event(result.events[0], BOUNDARY))
+        self.assertEqual(runner.book.daily_count(), 1)
+        self.assertTrue(any(r.get("event") == "entry_queued" for r in runner.audit.records))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

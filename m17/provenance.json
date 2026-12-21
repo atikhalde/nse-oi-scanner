@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/atikhalde/Massive-volume-",
+  "engine_commit": "aff64e06e2647b9c556c300d3c1be7ed660f87b6",
+  "attachment": {
+    "sha256": "829e72d7c0812c55812811f56a1a9992e0e8ff51aaefabecb293a408889ca9da",
+    "bytes": 204699,
+    "pages": 4
+  },
+  "current_origin_comparison": {
+    "commit": "47c0e12344e8401be2ded15d09aa8733a333a6ad",
+    "compared_at": "2026-12-21",
+    "pdf_sha256": "b283386632f54ad1dd728cf211394812ad3e3089a545ec87bcf00de4e4bd014d",
+    "extracted_text_difference": "Only Generated timestamp: attachment 2026-12-21 21:32 UTC; origin 2026-12-21 21:50 UTC"
+  },
+  "original_aff64e0_file_sha256": {
+    "config.py": "43c7fa9fafda6dcebd9716e9557e3814b04ff07dccdc138fd7c9d4b2ff2ca0a2",
+    "indicators.py": "600a5d0f3da5d53feb0edc5ac8c870fb772fdeccb83acab9c0699128ead76d2b",
+    "models.py": "077a8929877ec7c3505c824b16e65b1030b5654c4abca341a7a850a92afe3a4e",
+    "scanner.py": "39e74d7605c9f70acdcb71a6688eaf2e1d25aaa517db2df85d009647ae6fc75c",
+    "backtest.py": "31a5b55fdf1cb01e803adde64e6c815ab78ec406de989e7269248a4129a1c119"
+  },
+  "intentional_adaptations": [
+    "Package-relative imports and M17 entry dispatch/live feed adapters are separate from the pinned engine.",
+    "backtest.py uses an explicit 1e-12 breakeven tolerance so floating-point residuals are not wins or losses, and rejects non-finite net metrics.",
+    "Live core entries require the next completed bar's confirm-high fill; unconfirmed setups are not entry alerts and do not consume the daily cap.",
+    "Live preparation uses configurable 1mo intraday history, enforces the F19 warmup floor, rebuilds session turnover as the sum of intraday close*volume, and suppresses Early entries when that exact context is unavailable.",
+    "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
+    "Live/feed parity is best-effort across provider retention and missing histories; no bit-for-bit reproduction of the unavailable full-NSE backtest dataset is claimed."
+  ],
+  "entry_rule_audit": {
+    "date": "2026-12-21",
+    "test_file": "test_m17_entry_rules.py",
+    "result": "Core and Early active gates independently exercised; execution and alert wording regressions included.",
+    "prev_all3_scope": "Early two-bar track only in the pinned qualify_signals implementation; Core retains its separate gates."
+  },
+  "research_warning": "The attached 14-trade F19 sample (7 early + 7 core) is a same-data pipeline/setup sanity check and ablation, not independent or out-of-sample validation."
+}
