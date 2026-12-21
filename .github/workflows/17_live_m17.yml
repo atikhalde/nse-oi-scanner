@@ -1,0 +1,110 @@
+name: "17. LIVE M17 — PDF F19 dual-track (paper alerts only)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "session / once / prepare-only dry-run / dedicated-bot test / universe check"
+        type: choice
+        default: session
+        options: [session, once, dry-run, test-alert, check-universe]
+  # 08:45 IST. The 360-minute job and 14:40 runner cutoff include the last
+  # 14:30 setup's next-bar core confirmation at 14:40. Actions scheduling and
+  # public-feed publication are best effort, never a zero-latency guarantee.
+  schedule:
+    - cron: "15 3 * * 1-5"
+
+permissions:
+  contents: write
+
+concurrency:
+  # session and once share state17.json; probes also queue rather than risk
+  # overlapping a live writer. No M17 mode may update the same state concurrently.
+  group: live-m17-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-m17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      MODE: ${{ github.event.inputs.mode || 'session' }}
+      M17_BOT_TOKEN: ${{ secrets.M17_BOT_TOKEN }}
+      M17_CHAT_ID: ${{ secrets.M17_CHAT_ID }}
+      # Optional M6-feed fallback only. It never supplies the scan universe.
+      DHAN_TOKEN: ${{ secrets.DHAN_TOKEN }}
+      M17_WAKE_OFFSET_SECONDS: "1.0"
+      M17_MAX_ALERT_LAG_SECONDS: "120"
+      M17_RETRY_OFFSETS: "1,5,12,22"
+      M17_FETCH_WORKERS: "16"
+      M17_MIN_UNIVERSE: "2000"
+      M17_MIN_FEED_COVERAGE: "0.80"
+      M17_MIN_WARMUP_BARS: "50"
+      M17_WARMUP_RANGE: "1mo"
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pinned runtime dependencies
+        run: pip install -r requirements.txt
+
+      - name: M17 offline regression suite
+        run: |
+          python -u test_m17_engine.py
+          python -u test_m17_universe.py
+          python -u test_m17_feed.py
+          python -u test_m17_entry_rules.py
+          python -u test_m17_runner.py
+
+      - name: Run selected M17 mode
+        run: |
+          case "$MODE" in
+            test-alert)
+              python -u m17_runner.py --test-alert
+              ;;
+            check-universe)
+              python -u m17_runner.py --check-universe
+              ;;
+            dry-run)
+              # Validate the official universe and real feed coverage without
+              # sending messages, claiming entries, or writing live state.
+              python -u m17_runner.py --prepare-only --dry-run
+              ;;
+            once)
+              python -u m17_runner.py --once
+              ;;
+            session)
+              python -u m17_runner.py --session --stop-after-ist 14:40
+              ;;
+            *)
+              echo "Unknown M17 mode: $MODE" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Upload M17 universe/coverage/latency audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m17-audit-${{ github.run_id }}
+          path: reports/M17/*.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Persist dedicated M17 dedup/cap state
+        if: always() && (env.MODE == 'session' || env.MODE == 'once') && hashFiles('state17.json') != ''
+        run: |
+          git config user.name "paper-bot"
+          git config user.email "paper-bot@users.noreply.github.com"
+          git add -- state17.json
+          if ! git diff --cached --quiet; then
+            git commit -m "m17 state $(date -u +%F_%H%M)Z"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

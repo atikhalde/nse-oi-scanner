@@ -1,0 +1,114 @@
+name: "17. M17 checks (pull request gate)"
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "m17/**"
+      - "m17_runner.py"
+      - "test_m17_*.py"
+      - ".github/workflows/17_live_m17.yml"
+      - ".github/workflows/17_m17_checks.yml"
+      - "feeds.py"
+      - "telegram_bot.py"
+      - "dhan_security_ids.csv"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m17-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run every M17 offline test file
+        run: |
+          for test in test_m17_engine.py test_m17_universe.py test_m17_feed.py \
+                      test_m17_entry_rules.py test_m17_runner.py; do
+            echo "=== $test"
+            python -u "$test" || exit 1
+          done
+
+  public-feed-connectivity:
+    # Informational only: public providers can be unavailable or rate-limited
+    # without making the offline code regression fail.  The JSON report and
+    # log distinguish success, unavailable, and credential-blocked checks.
+    name: Public NSE/Yahoo connectivity (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Probe official universe and Yahoo history
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import feeds
+          from m17.universe import load_universe
+
+          report = {"probe_scope": "read-only public PR connectivity; no orders or Telegram"}
+          try:
+              universe = load_universe(timeout=(4, 10))
+              report["nse_universe"] = {
+                  "status": "success", "symbols": len(universe.symbols),
+                  "source": universe.source, "sha256": universe.sha256,
+              }
+          except Exception as exc:
+              report["nse_universe"] = {
+                  "status": "unavailable", "error_type": type(exc).__name__,
+                  "error": str(exc)[:800],
+              }
+          for name, rng, interval in (("yahoo_5m_1mo", "1mo", "5m"), ("yahoo_daily_3mo", "3mo", "1d")):
+              try:
+                  frame = feeds.fetch_bars_yahoo(
+                      "RELIANCE", rng, interval=interval, raise_errors=True,
+                      timeout=(4, 8), log=lambda _message: None,
+                  )
+                  report[name] = {
+                      "status": "success" if frame is not None and len(frame) else "unavailable",
+                      "rows": 0 if frame is None else len(frame),
+                  }
+                  if report[name]["status"] == "unavailable":
+                      report[name]["error"] = "empty Yahoo response"
+              except Exception as exc:
+                  report[name] = {
+                      "status": "unavailable", "error_type": type(exc).__name__,
+                      "error": str(exc)[:800],
+                  }
+          # Do not pass repository secrets to a pull-request job.  An authenticated
+          # Dhan probe is deliberately left for the manual/post-merge workflow.
+          report["dhan_authenticated"] = {
+              "status": "credential-blocked",
+              "reason": "DHAN_TOKEN was not supplied to this read-only PR probe; no authenticated request made",
+          }
+          path = Path("reports/M17/connectivity-pr.json")
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(report, indent=2, sort_keys=True), flush=True)
+          PY
+      - name: Upload connectivity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m17-connectivity-pr-${{ github.run_id }}
+          path: reports/M17/connectivity-pr.json
+          if-no-files-found: error
+          retention-days: 30

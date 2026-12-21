@@ -1,0 +1,140 @@
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class StrategyConfig:
+    """Dual-Track SIGACHI Massive-Volume Early-Ignition & Institutional Surge Engine."""
+
+    # Signal detection — Core Institutional Surge (K01: H25 + Prior-Day Range Elasticity >= 2.0%)
+    rvol_threshold: float = 15.0           # Massive 5m volume surge (>= 15x SMA(50); UNCAPPED so 30x-100x SIGACHI blasts fire!)
+    max_rvol: float | None = None          # Never cap massive volume (SIGACHI was 98.9x!)
+    breakout_lookback: int = 12            # Prior 12 bars (1h on 5m) consolidation range
+    baseline_bars: int = 50                # 50-bar rolling volume baseline (~4h intraday SMA50)
+    volume_baseline_mode: str = "sma"      # 'sma' (prior 50 bars), 'sma_inclusive' (Chartink), or 'median'
+    min_baseline_observations: int = 3
+    dry_days: int = 5                      # Recent completed days checked for dry volume
+    dry_baseline_days: int = 20            # Reference daily volume baseline window (days)
+    dry_ratio_mode: str = "5d"             # '5d' (5d/20d) or 'min_3d_5d' (min of 3d/20d & 5d/20d)
+    max_prior_vol_ratio: float | None = 0.65  # Prior 5d avg daily vol <= 65% of 20d avg (dead-quiet base before SIGACHI blast)
+    min_bar_vol_pct_of_daily: float | None = None         # Optional: 5m bar vol >= X fraction of 20d avg FULL-DAY vol (e.g. 0.05 = 5%)
+    min_bar_vol_pct_of_recent_daily: float | None = None  # Optional: 5m bar vol >= X fraction of 5d avg FULL-DAY vol (e.g. 0.40 = 40%)
+    max_avg_daily_turnover_cr: float | None = None        # Optional: cap normal 20d avg daily turnover in ₹ Cr (focus on thin/sleepy rockets)
+    max_prior_5d_return_pct: float | None = None          # Optional: require prior 5-day return <= cap (e.g. 0.02 = quiet/pulled-back base)
+    min_prev_day_range_pct: float | None = 0.020          # Prior-day (H-L)/C >= 2.0% (proven background elasticity filter: eliminates sluggish duds!)
+    require_two_bar_escalation: bool = False              # Single-track 2-bar Coil->Ignition->Escalation mode
+    min_vol_accel_ratio: float = 1.5                      # When require_two_bar_escalation=True: cur vol >= X * prev vol
+    prev_bar_min_rvol: float = 3.0                        # When require_two_bar_escalation=True: prev ignition bar rvol >= X
+    enable_early_escalation_track: bool = True            # Dual-track: also fire Track A (2-Bar Coiled Escalation at T0+1 CLOSE — 1 bar earlier!)
+    min_close: float = 10.0                # Ignore sub-₹10 penny stocks
+    min_volume: float = 0.0                # Liquidity enforced via min_turnover so ₹400+ stocks aren't penalized
+    min_turnover: float = 10_000_000.0     # Minimum candle rupee turnover (₹1.0 Crore institutional surge)
+    breakout_buffer_pct: float = 0.015     # Decisive breakout: close clears prior 12-bar high & Day High by >= 1.5%
+    min_body_pct: float = 0.015            # Explosive green body: (close - open) / open >= 1.5%
+    max_body_pct: float | None = None      # Do not cap explosive green breakout candles
+    min_body_to_range: float | None = 0.50 # Candle purity: (close - open)/(high - low) >= 50% (blocks two-sided climax spinning-tops)
+    min_close_pos: float = 0.70            # Close in top 30% of candle (minimal upper wick)
+    min_risk_pct: float = 0.010            # Min SL distance 1.0% (filters flat/tight chop)
+    max_risk_pct: float = 0.032            # Max SL distance 3.2% (blocks wide >3.2% overextended top-tick chases)
+    min_atr_mult: float = 5.0              # Sudden expansion >= 5x prior ATR out of quiet coil
+    min_prior_atr_pct: float | None = 0.0020  # Prior 14-bar ATR >= 0.20% of price (avoids dead illiquid ticks with spoofed atr_mult)
+    min_prior_10d_return_pct: float | None = 0.0  # Track B Core only: prior completed 10d return >= 0% (avoids downtrend overhead supply)
+    require_daily_ema_uptrend: bool = False        # Optional multi-day trend guard: prior completed daily EMA10 >= EMA20 (Core only)
+    min_pos_in_20d_range: float | None = None      # Optional multi-day position guard: prior close in upper part of 20d range
+    max_local_rvol: float | None = None            # Optional cap on local_rvol vs prior 12 bars (blocks isolated lunch block prints)
+    require_prev_above_vwap: bool = False          # Optional Track A guard: Bar #1 already closed above session VWAP
+    require_prev_above_all3: bool = False          # Optional Track A guard: Bar #1 already closed above VWAP + EMA9 + EMA15
+    require_session_high_break: bool = True  # Must break fresh intraday Day High (zero overhead supply)
+    session_high_buffer_pct: float | None = None  # Defaults to breakout_buffer_pct (+1.5% clear Day High break)
+    session_high_exclude_open_until: str | None = None  # Optional HH:MM (e.g. '09:30') to ignore opening-noise spike in Day High
+    max_session_high_ext_pct: float | None = None # No artificial Day High upper cap
+    max_open_vs_vwap_pct: float | None = None     # Optional anti-late-entry cap: (bar open - prev_vwap)/prev_vwap <= cap
+    require_above_vwap: bool = True        # Entry candle must close above session VWAP (or 20-bar VWAP on 1d)
+    require_above_ema9_ema15: bool = True  # Entry candle must close above both EMA9 and EMA15
+    require_ema_trend: bool = True         # Close > EMA9 >= EMA20 upward momentum alignment
+    require_first_cross_all3: bool = False # Allow bar #2/#3 explosive confirmation (e.g. SIGACHI 14:25 98.9x blast)
+    first_cross_min_below_bars: int = 1    # Minimum prior consecutive bars not above all 3 before first cross
+    first_cross_max_bars: int = 1          # Used when require_first_cross_all3=True
+    only_first_cross_of_day: bool = False  # Optional: restrict to very first triple-cross of the session
+    require_flat_base_open: bool = False   # Optional: require prior close within [-1.5%, +2.0%] of session open
+    require_vwap_non_falling: bool = False # Optional: require session VWAP flat/rising vs 6 bars ago
+    require_breakout: bool = True          # Require close > prior_range_high * (1 + breakout_buffer_pct)
+    max_coil_spread_pct: float | None = 0.008  # Tight-coil guard: prior-bar (EMA9, EMA15, VWAP) spread <= 0.8%
+    max_prior_range_pct: float | None = None   # Optional max prior consolidation range (high-low)/close
+    min_local_rvol: float | None = None        # Optional min volume vs prior 12-bar quiet coil average
+    max_low_above_cluster_pct: float | None = None  # Optional max (low - max(EMA9,EMA15,VWAP))/close
+    entry_start_time: str | None = "10:00" # Entry allowed only after 10:00 IST
+    entry_end_time: str | None = "14:30"   # Skip late-session exhaustion (14:35-15:30)
+    skip_lunch_window: bool = True         # Skip 12:30-13:30 IST lunchtime chop
+    max_vwap_ext_pct: float | None = 0.035 # Avoid chasing candles already > 3.5% extended above VWAP
+    atr_period: int = 14
+
+    # Execution & Fast 5-15 Bar Quick-Move Risk Rules (confirm_high, candle_low SL, BE @ +1R, 12-bar momentum timeout, max 3/day)
+    entry_mode: str = "confirm_high"       # 'confirm_high' (next bar breaks signal high), 'close', or 'pullback_mid'
+    sl_mode: str = "candle_low"            # 'candle_low' (proven best), 'candle_mid', or 'ema9'
+    sl_buffer_pct: float = 0.0002          # 0.02% buffer below signal candle low
+    tp1_rr: float = 2.0                    # TP1 threshold at 1:2 risk-to-reward to arm EMA9 trailing
+    tp1_partial_pct: float = 0.0           # 0.0 = trail 100% on EMA9 after TP1 for maximum rocket capture (e.g. +8.8% SIGACHI)
+    trail_ema_period: int = 9              # Trail runner until any 5m candle closes below EMA9
+    trail_after_tp1_only: bool = True      # Arm EMA9 trail only once TP1 (1:2) is reached
+    trail_trigger_r: float | None = None   # Optional custom R-multiple to arm EMA trailing
+    be_trigger_r: float | None = 1.0       # Move SL to net breakeven once trade hits +1.0R (protects green trades)
+    move_sl_to_breakeven_after_tp1: bool = False  # Handled earlier by be_trigger_r=1.0
+    momentum_timeout_bars: int | None = 12 # Fast-move filter: exit stalled trades if MFE < +1.0R after 12 bars (60 min)
+    momentum_min_r: float = 1.0            # Minimum favorable excursion (in R) required within momentum_timeout_bars
+    max_hold_bars: int | None = None       # Optional hard max holding bars cap (None = let confirmed rockets ride EMA9)
+    max_trades_per_day: int | None = 3     # Chronological cap per session (1-3 max daily SIGACHI-type trades)
+    enforce_entry_risk_cap: bool = True    # Enforce actual (entry_price - stop_price)/entry_price <= max_risk_pct
+    eod_time: str | None = None            # Optional HH:MM EOD exit cutoff (None = last bar of session)
+    round_trip_cost_bps: float = 20.0
+
+
+def build_early_escalation_config(base: StrategyConfig) -> StrategyConfig:
+    """Build verified Track A (Early 2-Bar Coiled Escalation) config from a base StrategyConfig.
+
+    Fires at Bar T (T0+1) CLOSE — 1 full bar earlier than confirm_high — when:
+    - Bar T-1 emerged out of a razor-tight EMA9/EMA15/VWAP coil (<= 0.7%) with ignition RVOL >= 5x
+    - Bar T accelerates volume >= 1.5x over Bar T-1, closes above Bar T-1 high, clears ex-open Day High (+0.5%),
+      prints >= 50% of prior 5-day average FULL-DAY volume in a single 5m candle, with turnover >= ₹50L & VWAP ext <= 6.5%
+    - Background elasticity: prior-day range >= 2.0%, 3d/5d volume dryness <= 65%, sleepy stock (<= ₹25Cr/day avg)
+    """
+
+    return replace(
+        base,
+        enable_early_escalation_track=False,
+        require_two_bar_escalation=True,
+        prev_bar_min_rvol=5.0,
+        min_vol_accel_ratio=1.5,
+        rvol_threshold=max(15.0, base.rvol_threshold),
+        dry_ratio_mode="min_3d_5d",
+        max_prior_vol_ratio=0.65 if base.max_prior_vol_ratio is None else base.max_prior_vol_ratio,
+        min_turnover=min(5_000_000.0, base.min_turnover) if base.min_turnover > 0 else 5_000_000.0,
+        min_bar_vol_pct_of_recent_daily=0.50,
+        max_avg_daily_turnover_cr=25.0,
+        min_prev_day_range_pct=0.020 if base.min_prev_day_range_pct is None else base.min_prev_day_range_pct,
+        min_body_pct=0.015,
+        min_close_pos=0.65,
+        min_atr_mult=4.0,
+        breakout_buffer_pct=0.005,
+        require_session_high_break=True,
+        session_high_exclude_open_until="09:30",
+        session_high_buffer_pct=0.005,
+        require_ema_trend=True,
+        require_first_cross_all3=True,
+        first_cross_max_bars=4,
+        max_coil_spread_pct=0.007,
+        max_risk_pct=max(0.045, base.max_risk_pct),
+        max_vwap_ext_pct=0.065,
+        min_prior_10d_return_pct=None,
+        require_daily_ema_uptrend=False,
+        min_pos_in_20d_range=None,
+        max_local_rvol=None,
+        enforce_entry_risk_cap=True,
+        entry_mode="close",
+    )
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    timezone: str = "Asia/Kolkata"
+    telegram_enabled: bool = True
+    scanner_timeframes: tuple[str, ...] = ("1m", "5m")

@@ -39,6 +39,11 @@ reports/M16/telemetry_M16_2027-01-*.jsonl
 # CI checkout can build the 15:25 workbook without a packaging step. Keep them.
 !reports/*/.gitkeep
 
+# M17's running JSONL audits are uploaded as Actions artifacts, not committed.
+# Its small state17.json dedup/cap file is intentionally handled by workflow 17.
+reports/M17/*.json
+reports/M17/*.jsonl
+
 # Snapshot size: the workspace is what agents snapshot, and the committed
 # history/labels were most of it. Both are produced by the scheduled jobs:
 #   * data/history/*.csv  - "2. Bootstrap" re-downloads the 60-day series for
