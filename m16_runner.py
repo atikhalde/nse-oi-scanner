@@ -689,6 +689,9 @@ def _resolve_worker_cache(symbol, cache):
     if hit is None:
         hit = shared.symbol_history(symbol, str(cache["day"]))
         _WORKER_HISTORY[key] = hit
+    frozen = (shared.frozen_prev_close(str(cache["day"])) or {}).get(str(symbol).strip().upper())
+    if frozen and hit.get("prev_close") != frozen:
+        hit = dict(hit, prev_close=float(frozen))
     return hit
 
 
@@ -2568,6 +2571,43 @@ def running_snapshot_usable(bars, started, observed):
             0 <= (receipt-model.stamp(started)).total_seconds() <= MAX_LAG)
 
 
+def freeze_session_prev_close(st, cache, dormant=()):
+    """Pin each symbol's previous close for the whole session.
+
+    The first session of the day records `history_provenance` closes into
+    `st["session_prev_close"]`. Every later session (a restart re-reads an
+    updated `data/history` tail — 2026-12-21: 348/350 symbols had a different
+    prev_close by the EOD report, LUPIN 2252 at 09:15 vs 2285 at 15:30) reuses
+    the frozen set instead, and `m6_runner.symbol_history` returns them as
+    `prev_close` for every process it spawns. One previous close per session:
+    the 09:15 gap, `cond19`, the sector synthesis base and the own-bars movers
+    ranking can no longer be evaluated against a baseline that moved.
+    """
+    day = str(st.get("date"))
+    frozen = {sym: float(v) for sym, v in (st.get("session_prev_close") or {}).items()
+              if isinstance(v, (int, float)) and float(v) > 0}
+    if not frozen:
+        frozen = {sym: round(float(rec["prev_close"]), 4)
+                  for sym, rec in cache.items()
+                  if sym not in set(dormant or ()) and rec.get("prev_close") is not None}
+        if frozen:
+            st["session_prev_close"] = frozen
+            shared.set_frozen_prev_close(day, frozen)
+            print(f"M16 prev_close frozen for {len(frozen)} symbol(s) (session baseline)")
+        return frozen
+    shared.set_frozen_prev_close(day, frozen)
+    changed = {sym: (st.get("history_provenance", {}).get(sym) or {}).get("prev_close")
+               for sym in frozen
+               if (st.get("history_provenance", {}).get(sym) or {}).get("prev_close") is not None
+               and abs(float(st["history_provenance"][sym]["prev_close"]) - frozen[sym]) > 0.002 * abs(frozen[sym])}
+    if changed:
+        st.setdefault("prev_close_frozen_restores", {}).update(
+            {sym: dict(frozen=frozen[sym], history=val) for sym, val in changed.items()})
+        print(f"M16 prev_close frozen baseline restored for {len(changed)} symbol(s) "
+              f"after restart (history tail had moved)")
+    return frozen
+
+
 def register_session_start(st, automatic=True):
     """Bound automatic chains without preventing an operator recovery start.
 
@@ -2755,8 +2795,9 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 target_bar = current_close - pd.Timedelta(minutes=5)
                 sector_bars = {sym: item[0] for sym, item in latest.items()
                                if sym in basket_members and not needs_discovery_refresh(item, target_bar)}
-                sector_future = (sector_pool.submit(m16_sector.refresh, now, sector_bars)
-                                 if sector_bars else sector_pool.submit(m16_sector.refresh, now))
+                frozen_pc = st.get("session_prev_close") or None
+                sector_future = (sector_pool.submit(m16_sector.refresh, now, sector_bars, frozen_pc)
+                                 if sector_bars else sector_pool.submit(m16_sector.refresh, now, None, frozen_pc))
                 sector_retry = time.monotonic() + (sector_gap if has_close_board else 2.0)
             elif sector_future is None and not first_close_ready and st.get("sector_health", {}).get("phase") != "awaiting_first_close":
                 st["sector_health"] = dict(ok=True, active=False, phase="awaiting_first_close", at=now.isoformat())
@@ -2915,7 +2956,10 @@ def live_session(st, cache, max_minutes, dry_run=False):
                 if not cache.get(sym, {}).get("ok"):
                     continue
                 executor = active_pool if sym in active else discovery
-                worker_cache = dict(ok=True, day=st["date"]) if "eng_hist" in cache[sym] else cache[sym]
+                worker_cache = dict(ok=True, day=st["date"]) if "eng_hist" in cache[sym] else dict(cache[sym])
+                frozen_map = st.get("session_prev_close") or {}
+                if sym in frozen_map:
+                    worker_cache["prev_close"] = float(frozen_map[sym])
                 engines[executor.submit(analyze, (sym, bars, worker_cache, cursor, received))] = sym
             flush(st, shared.now_ist(), dry_run)
             if time.monotonic() >= next_health:
@@ -3589,6 +3633,13 @@ def main():
                   eng_bars=(int(len(rec["eng_hist"])) if rec.get("eng_hist") is not None else 0))
         for sym, rec in cache.items() if sym not in dormant
     }
+    frozen = freeze_session_prev_close(st, cache, dormant)
+    for sym, rec in cache.items():
+        if sym in frozen:
+            rec["prev_close"] = frozen[sym]
+    for sym, rec in st["history_provenance"].items():
+        if sym in frozen:
+            rec["prev_close"] = round(float(frozen[sym]), 4)
     stale_hist = history_provenance_warnings(st["history_provenance"], now.strftime("%Y-%m-%d"))
     if stale_hist:
         st["history_stale_prior_day"] = stale_hist
@@ -3613,7 +3664,7 @@ def main():
         result = None
         if model.before(now, telemetry_window_close()):
             try:
-                result = m16_sector.refresh(shared.now_ist())
+                result = m16_sector.refresh(shared.now_ist(), None, st.get("session_prev_close") or None)
             except Exception as exc:
                 st["sector_health"] = dict(ok=False, active=True, reason=str(exc))
         else:

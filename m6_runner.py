@@ -406,6 +406,38 @@ _IDX_CACHE: dict[tuple, dict] = {}
 _CACHE_LOCK = threading.Lock()
 ALLOW_NETWORK = True          # tests flip this off to stay fully offline
 
+# The session's frozen previous closes: {symbol: price}, keyed by session date.
+# Written once by the runner (first session of the day, from `history_provenance`)
+# and inherited by dynamically spawned worker processes (which share this module
+# state through spawn's pickled bootstrap). A restart re-reads an updated
+# `data/history` tail, but `symbol_history` then returns the frozen close for
+# `prev_close`/`prev2_close`, so the 09:15 gap baseline, `cond19`, the sector
+# synthesis base and the own-bars movers ranking all keep ONE previous close for
+# the whole session.
+_FROZEN_PREV: tuple[str, dict] | None = None
+
+
+def set_frozen_prev_close(day, prev_closes):
+    """Freeze `{symbol: prev_close}` for session `day` in this process."""
+    global _FROZEN_PREV
+    _FROZEN_PREV = (str(day), {str(k).strip().upper(): float(v)
+                               for k, v in (prev_closes or {}).items()
+                               if v is not None and float(v) > 0})
+
+
+def frozen_prev_close(day=None):
+    """The frozen {symbol: prev_close} for `day` (or the active freeze)."""
+    if not _FROZEN_PREV:
+        return None
+    if day is not None and _FROZEN_PREV[0] != str(day):
+        return None
+    return dict(_FROZEN_PREV[1])
+
+
+def clear_frozen_prev_close():
+    global _FROZEN_PREV
+    _FROZEN_PREV = None
+
 
 def symbol_history(sym, today):
     """Cached prior-day context for one symbol: yesterday bars, prev closes,
@@ -449,6 +481,12 @@ def symbol_history(sym, today):
                 before = hist[d < last_day]
                 prev_close = float(yd["close"].iloc[-1])
                 prev2_close = float(before["close"].iloc[-1]) if len(before) else prev_close
+                # The frozen session baseline wins over whatever the history
+                # file now ends on: a mid-session cache refresh (workflow 2 or a
+                # session restart) must not move the previous close.
+                frozen = (frozen_prev_close(today) or {}).get(str(sym).strip().upper())
+                if frozen:
+                    prev_close = float(frozen)
                 tail = hist.tail(HIST_BARS).set_index("dt")[["open", "high", "low", "close", "volume"]]
                 tail.index = pd.to_datetime(tail.index, utc=True).tz_convert(IST)
                 tail.index.name = None
