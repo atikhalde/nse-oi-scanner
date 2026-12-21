@@ -1743,6 +1743,25 @@ def finish(st, dry_run=False):
     if dry_run:
         print("[DRY] M16 TXT + PDF + telemetry JSON full-day review")
         return
+    # Report-only consistency check: the previous close the 09:15 gap was
+    # measured against must be the one the end-of-day report says the engine
+    # ran on. A mid-session history refresh used to move it (2026-12-21:
+    # 348/350 symbols disagreed) — surface it instead of shipping a report
+    # whose own two prev_close numbers contradict each other.
+    try:
+        _contra = prev_close_contradictions(st.get("gap_sensitivity"),
+                                            st.get("history_provenance"))
+        if _contra:
+            st.setdefault("prev_close_contradictions", _contra)
+            st.setdefault("diagnostics", []).append(dict(
+                reason="prev_close changed mid-session (gap_sensitivity vs history_provenance)",
+                count=len(_contra),
+                examples=dict(list(_contra.items())[:5])))
+            print(f"M16 prev_close CHANGED MID-SESSION for {len(_contra)} symbol(s): "
+                  f"{', '.join(f'{k} {v}' for k, v in list(_contra.items())[:5])}"
+                  f"{' …' if len(_contra) > 5 else ''}")
+    except Exception as exc:
+        print(f"M16 prev_close consistency check failed: {type(exc).__name__}: {exc}")
     import m16_audit
     text = "\n\n".join(name+"\n"+"\n".join(lines) for name,lines in m16_audit.sections(st))
     reports_dir().mkdir(parents=True, exist_ok=True)
@@ -3026,6 +3045,33 @@ def history_provenance_warnings(provenance, today):
         if last and str(last)[:10] < want:
             bad.append(sym)
     return sorted(bad)
+
+
+def prev_close_contradictions(gap_sensitivity, provenance, min_ratio=0.002):
+    """Symbols whose two recorded previous-close sources disagree.
+
+    `gap_sensitivity[sym]["prev_close"]` is the close the 09:15 gap was measured
+    against; `history_provenance[sym]["prev_close"]` is the close the end-of-day
+    report says the engine ran on. They are the same number in a consistent
+    session. On 2026-12-21 they differed for 348/350 symbols (341/350 on 18/12)
+    because a mid-session history-cache refresh moved the prior-day tail under
+    the running session — JUBLFOOD 434.3 vs 429.4, COFORGE 2277.7 vs 2330.0.
+    Every previous-close condition (`cond19` in particular) is then evaluated
+    against a close the report cannot reproduce, and a seed can exist on one
+    side of the session and not the other.
+
+    Returns {symbol: "gap=X prov=Y"} for pairs differing by more than
+    `min_ratio` (relative). Report-only; never changes the alert path.
+    """
+    out = {}
+    for sym, gap in (gap_sensitivity or {}).items():
+        rec = (provenance or {}).get(sym) or {}
+        a, b = gap.get("prev_close"), rec.get("prev_close")
+        if a is None or b is None or not b:
+            continue
+        if abs(float(a) - float(b)) / abs(float(b)) > min_ratio:
+            out[sym] = f"gap={round(float(a), 4)} prov={round(float(b), 4)}"
+    return out
 
 
 def gap_sensitive_symbols(provenance, first_bars, limit_pct=4.0):

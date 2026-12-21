@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 import m6_runner as M
+import feeds
 import flow_map as FM
 from concurrent.futures import ProcessPoolExecutor
 import live_runner as L
@@ -1294,6 +1295,135 @@ def test_day_activity_audit():
 
 
 # ------------------------------------------------------------------ main
+def test_broker_bars_primary():
+    """The seed engine must read the broker's bars, not Yahoo's (chart parity).
+
+    2026-12-21: every CHoCH alert was seeded by a label (BUY-EX / SELL-EX5 /
+    BUY-REVERSAL1) the chart never printed, on knife-edge exceptions whose
+    survival rate under a ±5 bps bar perturbation was 0/12, 3/10, 4/10. The
+    chart's scanner study runs on Dhan bars; M6's engine ran on Yahoo. The
+    fetch path must prefer the broker and fall back to Yahoo on any miss.
+    """
+    import datetime as _dt
+    now = pd.Timestamp(f"{DAY} 10:30", tz=M.IST).to_pydatetime()
+    seen = {}
+
+    def fake_dhan(sid, frm, to, interval="5"):
+        seen["dhan"] = (sid, frm, to, interval)
+        return pd.DataFrame([{"dt": pd.Timestamp(f"{DAY} 10:25", tz=M.IST),
+                              "open": 101.0, "high": 103.0, "low": 100.5,
+                              "close": 102.0, "volume": 10.0}])
+
+    old = (M.ALLOW_NETWORK, M.BROKER_BARS, feeds.dhan_ok, feeds.fetch_bars_dhan,
+           feeds.fetch_today, M._BROKER_AUTH_BAD)
+    try:
+        M.ALLOW_NETWORK = True
+        M.BROKER_BARS = True
+        M._BROKER_AUTH_BAD = False
+        feeds.dhan_ok = lambda: True
+        feeds.fetch_bars_dhan = fake_dhan
+        feeds.fetch_today = lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("Yahoo must not be called when the broker answered"))
+        old_sid = L.SID.get("SUNPHARMA")
+        L.SID["SUNPHARMA"] = 999999
+        try:
+            bars = M._broker_today("SUNPHARMA", now)
+            ok("broker bars: Dhan is preferred over Yahoo for the seed engine",
+               bars is not None and len(bars) == 1 and float(bars["close"].iloc[0]) == 102.0,
+               str(bars))
+            ok("broker bars: the Dhan call covers 09:15 → now",
+               seen.get("dhan", (None, None, None))[1].endswith("09:15:00")
+               and seen["dhan"][2].endswith("10:30:00"), str(seen))
+            # A lagging broker frame (older than BROKER_MAX_LAG_MIN) falls back to Yahoo.
+            def stale_dhan(sid, frm, to, interval="5"):
+                return pd.DataFrame([{"dt": pd.Timestamp(f"{DAY} 09:20", tz=M.IST),
+                                      "open": 1.0, "high": 1.0, "low": 1.0,
+                                      "close": 1.0, "volume": 1.0}])
+            feeds.fetch_bars_dhan = stale_dhan
+            ok("broker bars: a lagging broker frame falls back to Yahoo",
+               M._broker_today("SUNPHARMA", now) is None)
+            feeds.fetch_bars_dhan = fake_dhan
+            # A symbol with no Dhan id cannot use the broker path → None (Yahoo fallback).
+            L.SID["SUNPHARMA"] = ""
+            ok("broker bars: a symbol with no Dhan id falls back to Yahoo",
+               M._broker_today("SUNPHARMA", now) is None)
+            L.SID["SUNPHARMA"] = 999999
+            # A 401/403 trips the breaker: one bad token costs one call per process.
+            class Boom(Exception):
+                response = type("R", (), {"status_code": 401})()
+            def boom(*a, **k):
+                raise Boom("unauthorized")
+            feeds.fetch_bars_dhan = boom
+            ok("broker bars: an auth failure returns None (Yahoo fallback)",
+               M._broker_today("SUNPHARMA", now) is None)
+            ok("broker bars: the auth failure trips the process-wide breaker",
+               M._BROKER_AUTH_BAD is True)
+            feeds.fetch_bars_dhan = fake_dhan
+            ok("broker bars: the breaker stops further Dhan calls",
+               M._broker_today("SUNPHARMA", now) is None)
+            # M6_BROKER_BARS=0 pins the Yahoo-only path.
+            M._BROKER_AUTH_BAD = False
+            M.BROKER_BARS = False
+            ok("broker bars: M6_BROKER_BARS=0 disables the broker-first path",
+               M._broker_today("SUNPHARMA", now) is None)
+        finally:
+            if old_sid is None:
+                L.SID.pop("SUNPHARMA", None)
+            else:
+                L.SID["SUNPHARMA"] = old_sid
+    finally:
+        (M.ALLOW_NETWORK, M.BROKER_BARS, feeds.dhan_ok, feeds.fetch_bars_dhan,
+         feeds.fetch_today, M._BROKER_AUTH_BAD) = old
+
+
+def test_prev_close_pinned_per_session():
+    """`symbol_history` must not let a mid-session history rewrite move prev_close.
+
+    2026-12-21: JUBLFOOD's prev_close was 434.3 at the 09:15 gap measure and
+    429.4 in the end-of-day provenance (348/350 symbols disagreed) because the
+    cache key included the CSV's mtime and workflow 2 refreshes the history at
+    15:10 IST. `cond19` and every warm-up indicator read prev_close: one session
+    must see one prior-day tail. A file that does not exist yet is still
+    re-probed so a late seed is picked up.
+    """
+    import tempfile
+    from pathlib import Path
+    tmp = Path(tempfile.mkdtemp())
+    # The row must be on a PRIOR session: symbol_history keeps days < today.
+    prior = (pd.Timestamp(DAY) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    rows = [{"dt": pd.Timestamp(f"{prior} 10:00", tz=M.IST), "open": 100.0,
+             "high": 101.0, "low": 99.0, "close": 100.5, "volume": 1.0}]
+    frame = pd.DataFrame(rows)
+    frame["dt"] = frame["dt"].astype(str)
+    fp = tmp / "SUNPHARMA.csv"
+    frame.to_csv(fp, index=False)
+    old_hist = M.L.HIST
+    M.L.HIST = tmp
+    M._SYM_CACHE.clear()
+    try:
+        first = M.symbol_history("SUNPHARMA", DAY)
+        ok("history: a missing file is cached as absent and re-probed later",
+           M.symbol_history("MISSING", DAY).get("ok") is False
+           and M._SYM_CACHE["MISSING"]["_key"] == (DAY, False))
+        # Rewrite the CSV with a different prior-day close and bump its mtime.
+        frame2 = frame.copy()
+        frame2["close"] = 250.0
+        frame2.to_csv(fp, index=False)
+        os.utime(fp, (time.time() + 5, time.time() + 5))
+        again = M.symbol_history("SUNPHARMA", DAY)
+        ok("history: a mid-session CSV rewrite does NOT change prev_close",
+           again is first and abs(float(again["prev_close"]) - 100.5) < 1e-6,
+           str(again.get("prev_close")))
+        # A brand-new session day DOES re-read the file.
+        M._SYM_CACHE.clear()
+        nxt = M.symbol_history("SUNPHARMA", "2026-11-18")
+        ok("history: a new session day reloads the rewritten file",
+           abs(float(nxt["prev_close"]) - 250.0) < 1e-6, str(nxt.get("prev_close")))
+    finally:
+        M.L.HIST = old_hist
+        M._SYM_CACHE.clear()
+
+
 def main():
     print(f"M6 next-second runner tests · MAX_LAG={M.MAX_LAG}s · EXIT_LAG={M.EXIT_LAG}s · "
           f"wake offset={M.WAKE_OFFSET}s · fetch workers={M.FETCH_WORKERS}")
@@ -1321,6 +1451,8 @@ def main():
     test_stock_leader_ranking()
     test_big_move_follow_through()
     test_day_activity_audit()
+    test_broker_bars_primary()
+    test_prev_close_pinned_per_session()
     # The success banner is printed by __main__ after the state guard, so a run
     # that damaged state6.json can never end with "ALL ... PASSED".
 
