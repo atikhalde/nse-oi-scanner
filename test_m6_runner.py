@@ -1296,13 +1296,16 @@ def test_day_activity_audit():
 
 # ------------------------------------------------------------------ main
 def test_broker_bars_primary():
-    """The seed engine must read the broker's bars, not Yahoo's (chart parity).
+    """Broker bars are OPT-IN; the deployed seed path is Yahoo-only.
 
-    2026-12-21: every CHoCH alert was seeded by a label (BUY-EX / SELL-EX5 /
-    BUY-REVERSAL1) the chart never printed, on knife-edge exceptions whose
-    survival rate under a ±5 bps bar perturbation was 0/12, 3/10, 4/10. The
-    chart's scanner study runs on Dhan bars; M6's engine ran on Yahoo. The
-    fetch path must prefer the broker and fall back to Yahoo on any miss.
+    2026-12-21: CHoCH entries were seeded by labels the chart never printed
+    (JUBLFOOD 10:50 BUY-EX, SUNPHARMA 10:00 BUY-EX, COFORGE 10:15 SELL-EX,
+    ATHERENERG 09:55 BUY-REVERSAL1). The chart's scanner study runs on Dhan
+    bars, but the deployment has no DHAN_TOKEN, so the broker path must stay
+    DORMANT by default (`M6_BROKER_BARS=0`) and only run when explicitly
+    enabled; the chart-parity fix lives in the scanner-table seed gate
+    (`M6_CHOCH_TABLE_SEED`). When enabled, the broker is preferred over Yahoo
+    and any miss falls back to Yahoo so one broker miss never kills a cycle.
     """
     import datetime as _dt
     now = pd.Timestamp(f"{DAY} 10:30", tz=M.IST).to_pydatetime()
@@ -1314,6 +1317,8 @@ def test_broker_bars_primary():
                               "open": 101.0, "high": 103.0, "low": 100.5,
                               "close": 102.0, "volume": 10.0}])
 
+    ok("broker bars: the default is OFF (Yahoo-only deployment)",
+       M.BROKER_BARS is False)
     old = (M.ALLOW_NETWORK, M.BROKER_BARS, feeds.dhan_ok, feeds.fetch_bars_dhan,
            feeds.fetch_today, M._BROKER_AUTH_BAD)
     try:
@@ -1322,6 +1327,11 @@ def test_broker_bars_primary():
         M._BROKER_AUTH_BAD = False
         feeds.dhan_ok = lambda: True
         feeds.fetch_bars_dhan = fake_dhan
+        # With the broker path OFF the call is a no-op even when a token exists.
+        M.BROKER_BARS = False
+        ok("broker bars: the broker path stays dormant with M6_BROKER_BARS=0",
+           M._broker_today("SUNPHARMA", now) is None and not seen)
+        M.BROKER_BARS = True
         feeds.fetch_today = lambda *a, **k: (_ for _ in ()).throw(
             AssertionError("Yahoo must not be called when the broker answered"))
         old_sid = L.SID.get("SUNPHARMA")

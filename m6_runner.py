@@ -144,8 +144,10 @@ MAX_LAG = _env_int("M6_MAX_ALERT_LAG_SECONDS", 120)          # entry freshness b
 EXIT_LAG = _env_int("M6_MAX_EXIT_LAG_SECONDS", 360)          # exits may be a bit later
 FETCH_WORKERS = max(1, _env_int("M6_FETCH_WORKERS", 16))
 # Broker (Dhan) bars for the engine seed path — the same bars the chart's
-# scanner study runs on (see `_broker_today`). 1 = broker first, Yahoo on miss.
-BROKER_BARS = _env_int("M6_BROKER_BARS", 1) == 1
+# scanner study runs on (see `_broker_today`). OFF by default: the deployment
+# runs without a DHAN_TOKEN, so the seed path is Yahoo-only. Set
+# M6_BROKER_BARS=1 (with a valid token) to prefer broker bars again.
+BROKER_BARS = _env_int("M6_BROKER_BARS", 0) == 1
 # A broker response whose newest bar is older than this falls back to Yahoo.
 BROKER_MAX_LAG_MIN = max(5, _env_int("M6_BROKER_MAX_LAG_MIN", 20))
 ENGINE_WORKERS = max(1, _env_int("M6_ENGINE_WORKERS", min(4, os.cpu_count() or 1)))
@@ -163,6 +165,18 @@ CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
 # ...and no later than CHOCH_MAX_TIME (user rule: entry end time 11:35;
 # 11:35 itself is allowed, 11:40 onward blocked).  Override: M6_CHOCH_MAX_TIME=HH:MM.
 CHOCH_MAX_TIME = os.environ.get("M6_CHOCH_MAX_TIME", "11:35")
+# Chart-parity seed gate for the CHoCH path: only a bar that carries the
+# scanner TABLE label the chart paints (`scanCodeToday`: first exception of
+# the day, upgraded only on a strictly higher rank, 90/290 wiped after 09:45)
+# may seed a CHoCH entry.  The per-bar engine stack is knife-edge — a few bps
+# of Yahoo-vs-chart bar difference flips it — and on 2026-12-21 that produced
+# four CHoCH entries on seeds the chart never printed (JUBLFOOD 10:50 BUY-EX,
+# SUNPHARMA 10:00 BUY-EX, COFORGE 10:15 SELL-EX1/EX5, ATHERENERG 09:55
+# BUY-REVERSAL1 — its table label was 09:30 SELL-EX8).  Three of the four
+# were not even table labels at their seed bar; the fourth (COFORGE 10:15)
+# was an EX5 the as-of stack graded EX1 — neither prints an EX label there.
+# Set M6_CHOCH_TABLE_SEED=0 to accept any per-bar seed again.
+CHOCH_TABLE_SEED = _env_int("M6_CHOCH_TABLE_SEED", 1) == 1
 
 
 # --------------------------------------------------------------- time helpers
@@ -1640,6 +1654,49 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
     return stats
 
 
+def _choch_table_seeds(res, today):
+    """The scanner TABLE label the chart paints at each bar of `today`.
+
+    The chart's MASTER SECTOR BATCH SCANNER study shows one table cell per
+    symbol (Pine `scanCodeToday`): the day's first exception, replaced only
+    when a strictly higher-rank exception prints later, and 90/290 ENTRY
+    previews wiped once the bar is >= 09:45.  `_signal_rows` returns every
+    PER-BAR engine row; the table is a running pick over those rows.  A bar
+    seeds a CHoCH entry only when its own row IS that table pick — the label
+    the chart would be showing — never on a per-bar row that the table never
+    displays (JUBLFOOD 10:50 BUY-EX behind 10:20's SELL-EX2, ATHERENERG 09:55
+    BUY-REVERSAL1 behind 09:30's SELL-EX8: both phantom seeds on 21/12).
+
+    Returns {hh:mm: (code, name)} for the bars whose row is the table pick.
+    """
+    rank = {90: 1, 290: 1, 80: 2, 280: 2}
+
+    def _r(c):
+        return rank.get(c, 3 if 101 <= c <= 220 else 0)
+
+    rows = []
+    for idx, code, name in _signal_rows(res, today):
+        ts = pd.Timestamp(idx)
+        if getattr(ts, "tzinfo", None) is not None:
+            ts = ts.tz_convert(IST)
+        rows.append((ts, code, name))
+    rows.sort(key=lambda r: r[0])
+    out, stored, stored_rank = {}, None, -1
+    for ts, code, name in rows:
+        et = ts.strftime("%H:%M")
+        if et >= "09:45":
+            if stored in (90, 290):
+                stored, stored_rank = None, -1   # Pine wipes ENTRY previews
+            if code in (90, 290):
+                continue                          # ...and never stores a new one
+        r = _r(code)
+        if stored is None or r > stored_rank:
+            stored, stored_rank = code, r
+        if code == stored:
+            out[et] = (code, name)
+    return out
+
+
 def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
                   stats, day, dry_run, oi_data=None, close_ts=None):
     """One symbol's CHoCH evaluation (seeds → check → gates → ledger/alert)."""
@@ -1649,6 +1706,10 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
         if getattr(et, "tzinfo", None) is not None:
             et = et.tz_convert(IST)
         seeds[et.strftime("%H:%M")] = (code, name)
+    if CHOCH_TABLE_SEED:
+        # Seed only where the chart's scanner TABLE carries the label — the
+        # knife-edge per-bar stack is what produced the 21/12 phantom seeds.
+        seeds = _choch_table_seeds(res, today)
     # structure frame: full saved history + today's closed bars (causal at
     # every bar — m6_choch only ever looks backwards from each seed)
     parts = []
