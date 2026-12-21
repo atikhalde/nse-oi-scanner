@@ -42,10 +42,12 @@ from m17.feed import M6Feed, load_security_ids
 from m17.scanner import scan_bars
 from m17.state import EntryBook, StateError
 from m17.telegram import TelegramDelivery, credentials, format_m17_alert
+from m17 import transport as yahoo_transport
 from m17.universe import ABSOLUTE_MINIMUM_EQ, UniverseError, load_universe
 
 ROOT = Path(__file__).resolve().parent
 IST = ZoneInfo("Asia/Kolkata")
+PREPARATION_START = time(8, 45)  # Matches workflow 17's scheduled start.
 FIRST_CLOSE = time(9, 20)
 LAST_CLOSE = time(15, 25)       # M6-compatible 74 closes; entry window ends earlier
 CANDLE_MINUTES = 5
@@ -85,6 +87,28 @@ def session_closes(day: date, first=FIRST_CLOSE, last=LAST_CLOSE) -> list[dateti
         out.append(current)
         current += timedelta(minutes=CANDLE_MINUTES)
     return out
+
+
+def session_skip_reason(now: datetime, stop_after_ist: str | None = None) -> str | None:
+    """Return why a live session should do no work, or ``None`` if it may start.
+
+    Manual runs outside the scheduled preparation window are successful no-ops,
+    not feed-coverage failures.  Explicit prepare-only/universe probes do not
+    call this helper and remain available at any time.
+    """
+
+    if now.weekday() >= 5:
+        return "weekend"
+    if stop_after_ist:
+        try:
+            cutoff = datetime.strptime(stop_after_ist, "%H:%M").time()
+        except ValueError as exc:
+            raise ValueError("stop-after-ist must use HH:MM (24-hour IST)") from exc
+        if now.time() > cutoff:
+            return f"after {stop_after_ist} IST stop"
+    if now.time() < PREPARATION_START:
+        return "before 08:45 IST preparation window"
+    return None
 
 
 def next_wake_time(now: datetime, offset: float = 1.0, allow_rollover: bool = False):
@@ -169,7 +193,12 @@ class M17Runner:
         self.config = config or pdf_f19_config()
         self.clock = clock
         self.dry_run = bool(dry_run)
-        self.feed = feed or M6Feed(load_security_ids(ROOT / "dhan_security_ids.csv"))
+        if feed is None:
+            # Install before M6Feed captures Yahoo and fetch_today so daily,
+            # warmup, and live calls all share the same M17 request budget.
+            yahoo_transport.install()
+            feed = M6Feed(load_security_ids(ROOT / "dhan_security_ids.csv"))
+        self.feed = feed
         self.universe_provider = universe_provider or load_universe
         self.workers = max(1, int(workers or _env_int("M17_FETCH_WORKERS", 16)))
         self.wake_offset = float(_env_float("M17_WAKE_OFFSET_SECONDS", 1.0) if wake_offset is None else wake_offset)
@@ -177,6 +206,10 @@ class M17Runner:
             _env_float("M17_MAX_ALERT_LAG_SECONDS", 120.0) if max_lag_seconds is None else max_lag_seconds
         )
         self.min_coverage = float(_env_float("M17_MIN_FEED_COVERAGE", 0.80) if min_coverage is None else min_coverage)
+        self.prepare_rate_limit_retries = _env_int("M17_PREPARE_RATE_LIMIT_RETRIES", 1)
+        self.prepare_retry_max_wait = _env_float("M17_PREPARE_RETRY_MAX_WAIT", 90.0)
+        if self.prepare_rate_limit_retries < 0 or not math.isfinite(self.prepare_retry_max_wait) or self.prepare_retry_max_wait < 0:
+            raise ValueError("M17 preparation retry count/wait must be finite and non-negative")
         configured_warmup = int(_env_int("M17_MIN_WARMUP_BARS", 50) if min_warmup_bars is None else min_warmup_bars)
         # F19 names SMA(50), prior ATR(14), and a 12-bar breakout range.
         # Do not let a short response silently turn those into 3/7-bar
@@ -279,6 +312,83 @@ class M17Runner:
                     errors[symbol] = f"{type(exc).__name__}: {exc}"
         return frames, sources, errors
 
+    def _wait_for_rate_limit_retry(self, delay: float) -> None:
+        if self._stop.wait(max(0.0, delay)):
+            raise PreparationError("interrupted during Yahoo rate-limit backoff")
+
+    def _preparation_phase(self, phase: str, symbols: list[str], operation) -> tuple[dict, dict, dict, bool]:
+        """Run a feed phase, retrying only missing symbols after a 429 cooldown.
+
+        ``operation`` returns ``(frames, sources, errors)``.  Ordinary symbol
+        failures are never retried by this helper.  The process-wide transport
+        counters distinguish provider throttling from an ordinary empty bar.
+        """
+
+        frames: dict[str, pd.DataFrame] = {}
+        sources: dict[str, str] = {}
+        errors: dict[str, str] = {}
+        pending = list(symbols)
+        rate_limited = False
+        for attempt in range(self.prepare_rate_limit_retries + 1):
+            if not pending:
+                break
+            before = yahoo_transport.status()
+            new_frames, new_sources, new_errors = operation(pending)
+            frames.update(new_frames)
+            sources.update(new_sources)
+            errors.update(new_errors)
+            for symbol in new_frames:
+                errors.pop(symbol, None)
+            pending = [symbol for symbol in pending if symbol not in new_frames]
+            after = yahoo_transport.status()
+            limited = (
+                after["rate_limit_events"] > before["rate_limit_events"]
+                or after["blocked_requests"] > before["blocked_requests"]
+                or after["cooldown_seconds"] > 0
+            )
+            if not limited:
+                break
+            rate_limited = True
+            if not pending:
+                break
+            delay = float(after["cooldown_seconds"])
+            can_retry = attempt < self.prepare_rate_limit_retries and delay <= self.prepare_retry_max_wait
+            self._audit(
+                "yahoo_rate_limit" if can_retry else "yahoo_rate_limit_exhausted",
+                phase=phase,
+                attempt=attempt + 1,
+                max_retries=self.prepare_rate_limit_retries,
+                pending=len(pending),
+                delay_s=delay,
+                max_wait_s=self.prepare_retry_max_wait,
+                budget=after,
+            )
+            if not can_retry:
+                for symbol in pending:
+                    errors[symbol] = (
+                        f"Yahoo rate-limit cooldown {delay:.1f}s; "
+                        + errors.get(symbol, "no usable response")
+                    )
+                print(
+                    f"M17 Yahoo rate limit persisted during {phase}; "
+                    f"{len(pending)} symbols remain unavailable after bounded retry handling",
+                    flush=True,
+                )
+                break
+            # A small margin avoids waking just before a monotonic cooldown ends.
+            wait = delay + 0.05
+            print(
+                f"M17 Yahoo rate limit during {phase}; retrying {len(pending)} missing symbols "
+                f"in {delay:.1f}s (retry {attempt + 1}/{self.prepare_rate_limit_retries})",
+                flush=True,
+            )
+            self._wait_for_rate_limit_retry(wait)
+        for symbol in pending:
+            errors.setdefault(symbol, "no usable response")
+        errors = {symbol: error for symbol, error in errors.items() if symbol not in frames}
+        sources = {symbol: source for symbol, source in sources.items() if symbol in frames}
+        return frames, sources, errors, rate_limited
+
     def prepare_session(self, session_day: date | None = None) -> dict:
         """Attempt every official EQ symbol, then apply only data/eligibility filters."""
 
@@ -306,7 +416,14 @@ class M17Runner:
         )
 
         feeds.reset_feed_stats()
-        daily_frames, daily_errors = self._parallel_daily(self.universe)
+
+        def daily_operation(symbols):
+            daily_frames, daily_errors = self._parallel_daily(symbols)
+            return daily_frames, {}, daily_errors
+
+        daily_frames, _, daily_errors, daily_rate_limited = self._preparation_phase(
+            "daily context", self.universe, daily_operation
+        )
         contexts: dict[str, dict] = {}
         for symbol, frame in daily_frames.items():
             try:
@@ -327,11 +444,15 @@ class M17Runner:
             missing_count=len(daily_errors),
             missing_sample=sorted(daily_errors.items())[:100],
             feed_stats=feeds.feed_stats(),
+            yahoo_budget=yahoo_transport.status(),
+            rate_limited=daily_rate_limited,
         )
         print(f"M17 daily context: {len(contexts)}/{len(self.universe)} ({coverage:.1%})", flush=True)
         if coverage < self.min_coverage:
+            suffix = " after Yahoo rate limiting" if daily_rate_limited else ""
             raise PreparationError(
-                f"daily feed coverage {coverage:.1%} below {self.min_coverage:.1%}; refusing a partial-universe scan"
+                f"daily feed coverage {coverage:.1%} below {self.min_coverage:.1%}{suffix}; "
+                "refusing a partial-universe scan"
             )
 
         candidates = sorted(
@@ -341,7 +462,9 @@ class M17Runner:
         if not candidates:
             raise PreparationError("zero daily-eligible symbols; refusing to start blind")
         now = self.clock()
-        warm_frames, warm_sources, warm_errors = self._parallel_warmup(candidates, now)
+        warm_frames, warm_sources, warm_errors, warm_rate_limited = self._preparation_phase(
+            "warmup", candidates, lambda symbols: self._parallel_warmup(symbols, now)
+        )
 
         # Rebuild context from the same intraday history used by the scanner.
         # This removes the daily-close*volume approximation from final Early
@@ -375,11 +498,15 @@ class M17Runner:
             sources={name: list(warm_sources.values()).count(name) for name in sorted(set(warm_sources.values()))},
             context_sources={name: list(context_sources.values()).count(name) for name in sorted(set(context_sources.values()))},
             feed_stats=feeds.feed_stats(),
+            yahoo_budget=yahoo_transport.status(),
+            rate_limited=warm_rate_limited,
         )
         print(f"M17 warmup: {len(warm_frames)}/{len(candidates)} daily-eligible ({warm_coverage:.1%})", flush=True)
         if warm_coverage < self.min_coverage:
+            suffix = " after Yahoo rate limiting" if warm_rate_limited else ""
             raise PreparationError(
-                f"warmup coverage {warm_coverage:.1%} below {self.min_coverage:.1%}; refusing a partial scan"
+                f"warmup coverage {warm_coverage:.1%} below {self.min_coverage:.1%}{suffix}; "
+                "refusing a partial scan"
             )
         if not warm_frames:
             raise PreparationError("zero symbols with usable intraday history; refusing to start blind")
@@ -401,6 +528,7 @@ class M17Runner:
             "warmup_coverage": warm_coverage,
             "intraday_contexts": sum(value == "intraday-sum" for value in context_sources.values()),
             "daily_context_fallbacks": sum(value == "daily-bar-fallback" for value in context_sources.values()),
+            "rate_limited": daily_rate_limited or warm_rate_limited,
             "elapsed_s": monotonic_time.monotonic() - started,
         }
         self._audit("session_prepared", **result)
@@ -686,11 +814,10 @@ class M17Runner:
     def run_session(self, *, stop_after_ist: str | None = None, max_runtime_minutes: int | None = None) -> None:
         started = monotonic_time.monotonic()
         now = self.clock()
-        if now.weekday() >= 5:
-            self._audit("session_skipped", reason="weekend")
-            return
-        if stop_after_ist and now.strftime("%H:%M") > stop_after_ist:
-            self._audit("session_skipped", reason="after stop", now=now.isoformat())
+        skip_reason = session_skip_reason(now, stop_after_ist)
+        if skip_reason:
+            self._audit("session_skipped", reason=skip_reason, now=now.isoformat())
+            print(f"M17 session skipped: {skip_reason}; no feed preparation or alerts", flush=True)
             return
         stats = self.prepare_session(now.date())
         startup = (
@@ -730,13 +857,15 @@ class M17Runner:
         now = self.clock()
         if now.weekday() >= 5:
             raise PreparationError("weekend: refusing to prepare or replay an M17 session")
-        self.prepare_session(now.date())
+        # Validate timing before any universe/feed work.  The old order could
+        # download the full NSE history and only then discover a closed market.
         eligible = [close for close in session_closes(now.date()) if close + timedelta(seconds=self.wake_offset) <= now]
         if not eligible:
-            raise PreparationError("no completed M6 close is available for --once")
+            raise PreparationError("no completed M6 close is available for --once; no feed preparation attempted")
         close = eligible[-1]
         if (now - close).total_seconds() > self.max_lag_seconds:
-            raise PreparationError(f"latest close {close} is stale; refusing to replay it")
+            raise PreparationError(f"latest close {close} is stale; refusing to replay it without feed preparation")
+        self.prepare_session(now.date())
         return self.run_boundary_cycle(close, retry_offsets=(0.0,))
 
 
@@ -781,26 +910,48 @@ def main(argv=None) -> int:
                 flush=True,
             )
         else:
-            dry = bool(args.dry_run)
-            if not dry:
-                delivery = TelegramDelivery(*credentials())
-            feed = M6Feed(load_security_ids(ROOT / "dhan_security_ids.csv"))
-            runner = M17Runner(
-                feed=feed,
-                notifier=delivery,
-                dry_run=dry,
-                state_path=None if dry else args.state_file,
-                report_dir=args.report_dir or None,
-                workers=args.workers,
-                min_coverage=args.min_coverage,
+            probe_now = now_ist()
+            skip_reason = (
+                None
+                if args.prepare_only or args.once
+                else session_skip_reason(probe_now, args.stop_after_ist)
             )
-            if args.prepare_only:
-                print(json.dumps(runner.prepare_session(), indent=2, default=str), flush=True)
-            elif args.once:
-                fired = runner.run_once()
-                print(f"M17 one-shot complete: {len(fired)} entries claimed", flush=True)
+            if skip_reason:
+                # Closed-market manual sessions are successful no-ops.  Do this
+                # before credentials/feed construction so no network or alert is
+                # possible and a missing bot secret cannot mask the real reason.
+                report_dir = Path(args.report_dir) if args.report_dir else None
+                audit_path = report_dir / f"session-{probe_now.date().isoformat()}.jsonl" if report_dir else None
+                audit = AuditLog(audit_path, clock=lambda: probe_now)
+                audit.append(
+                    {
+                        "event": "session_skipped",
+                        "model": "M17",
+                        "variant": F19_NAME,
+                        "reason": skip_reason,
+                        "now": probe_now.isoformat(),
+                    }
+                )
+                print(f"M17 session skipped: {skip_reason}; no feed preparation or alerts", flush=True)
             else:
-                runner.run_session(stop_after_ist=args.stop_after_ist, max_runtime_minutes=args.max_runtime_min)
+                dry = bool(args.dry_run)
+                if not dry:
+                    delivery = TelegramDelivery(*credentials())
+                runner = M17Runner(
+                    notifier=delivery,
+                    dry_run=dry,
+                    state_path=None if dry else args.state_file,
+                    report_dir=args.report_dir or None,
+                    workers=args.workers,
+                    min_coverage=args.min_coverage,
+                )
+                if args.prepare_only:
+                    print(json.dumps(runner.prepare_session(), indent=2, default=str), flush=True)
+                elif args.once:
+                    fired = runner.run_once()
+                    print(f"M17 one-shot complete: {len(fired)} entries claimed", flush=True)
+                else:
+                    runner.run_session(stop_after_ist=args.stop_after_ist, max_runtime_minutes=args.max_runtime_min)
     except (UniverseError, PreparationError, StateError, RuntimeError, ValueError) as exc:
         print(f"M17_FAIL {type(exc).__name__}: {exc}", flush=True)
         status = 1

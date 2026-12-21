@@ -37,6 +37,11 @@ jobs:
       M17_MAX_ALERT_LAG_SECONDS: "120"
       M17_RETRY_OFFSETS: "1,5,12,22"
       M17_FETCH_WORKERS: "16"
+      # Five request starts/second across ALL M17 workers. A 429 opens one
+      # process-wide cooldown; preparation retries only missing symbols once.
+      M17_YAHOO_REQUEST_INTERVAL: "0.20"
+      M17_PREPARE_RATE_LIMIT_RETRIES: "1"
+      M17_PREPARE_RETRY_MAX_WAIT: "90"
       M17_MIN_UNIVERSE: "2000"
       M17_MIN_FEED_COVERAGE: "0.80"
       M17_MIN_WARMUP_BARS: "50"
@@ -60,6 +65,7 @@ jobs:
           python -u test_m17_engine.py
           python -u test_m17_universe.py
           python -u test_m17_feed.py
+          python -u test_m17_transport.py
           python -u test_m17_entry_rules.py
           python -u test_m17_runner.py
 

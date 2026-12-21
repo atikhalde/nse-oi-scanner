@@ -36,7 +36,7 @@ jobs:
       - name: Run every M17 offline test file
         run: |
           for test in test_m17_engine.py test_m17_universe.py test_m17_feed.py \
-                      test_m17_entry_rules.py test_m17_runner.py; do
+                      test_m17_transport.py test_m17_entry_rules.py test_m17_runner.py; do
             echo "=== $test"
             python -u "$test" || exit 1
           done
