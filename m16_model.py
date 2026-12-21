@@ -131,6 +131,40 @@ def ema_holds(bar, sign, tolerance_pct=0.0):
     return c <= min(e9, e10)*(1+tol) + 1e-10
 
 
+def structure_bos_ok(bar, sign):
+    """True unless the bar is structure-annotated and lacks a same-bar BOS.
+
+    The runner annotates every closed bar with `smc_bos`: the directions in
+    which `m6_choch.structure_events` (the SMC port of the chart's own
+    internal/swing structure engine) printed a **BOS** at that exact bar.
+    An entry alert is a BOS alert: it may only fire on a candle where the
+    chart's structure engine confirms a BOS in the same direction (internal
+    or swing layer). A CHoCH-only break, or no break at all, is not a BOS
+    alert (2026-12-21: 12 of 16 delivered alerts had no same-bar BOS on the
+    chart; ATHERENERG's 09:55 was a CHoCH).
+
+    Bars without the `smc_bos` annotation (pure model callers, replay
+    fixtures without a structure frame) keep the previous behaviour.
+    """
+    try:
+        if "smc_bos" not in bar:
+            return True
+    except TypeError:
+        return True
+    try:
+        dirs = bar.get("smc_bos") if hasattr(bar, "get") else None
+    except Exception:
+        return True
+    if dirs is None:
+        return True
+    if isinstance(dirs, (int, float)):
+        dirs = (dirs,)
+    try:
+        return int(sign) in {int(d) for d in dirs}
+    except (TypeError, ValueError):
+        return False
+
+
 def rally_metrics(trail, sign):
     """Directional progress + efficiency + both EMA slopes, no future bars."""
     if len(trail) < RALLY_MIN_BARS:
@@ -602,6 +636,8 @@ def confirm_swing_bos(st, key, bar, level, peak_bar, anchor, pullback_low, pullb
     original = st["setups"][key]
     t = stamp(bar["dt"])
     sign = 1 if original["side"] == "BUY" else -1
+    if not structure_bos_ok(bar, sign):
+        return False
     close = float(bar["close"])
     original.update(dict(
         anchor=anchor, peak=level, peak_bar=peak_bar,
@@ -877,6 +913,9 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
                     s["invalid_reason"] = "breakout candle retraces more than 50% of rally"
                 elif not confirmed:
                     s["invalid_reason"] = "breakout candle failed to close beyond BOS"
+                if confirmed and not structure_bos_ok(bar, sign):
+                    s.update(phase="failed", invalid_reason="no SMC structure BOS on the breakout candle")
+                    continue
                 s["phase"] = "confirmed" if confirmed else "failed"
                 emit(st, s, "CLOSE_CONFIRMED" if confirmed else "CLOSE_FAILED", t, c, now, fresh)
                 continue
@@ -895,6 +934,8 @@ def closed_bar(st, symbol, bar, now, max_lag=30):
                 continue
         if s["phase"] == "armed" and t > stamp(s["pullback_bar"]):
             if sign * (c-s["bos"]) > 0:
+                if not structure_bos_ok(bar, sign):
+                    continue
                 s["phase"] = "confirmed"
                 emit(st, s, "CLOSE_ONLY", t, c, now, fresh)
                 continue
@@ -956,6 +997,8 @@ def running_bar(st, symbol, bar, now):
             s.update(phase="invalid", invalid_reason="pullback retraced more than 50% during running candle")
             continue
         if sign * (price-s["bos"]) > 0:
+            if not structure_bos_ok(bar, sign):
+                continue
             if st.get("sector_gate_required") and m16_sector.decision(st, symbol, s["side"], now)["status"] == "unknown":
                 s["awaiting_sector_running_at"] = now.isoformat()
                 continue
