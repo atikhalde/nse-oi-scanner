@@ -123,12 +123,19 @@ def dormant_members(history, stale_days=7):
 _DORMANT_BASELINE_READY: set[tuple[str, str, tuple[str, ...]]] = set()
 
 
-def refresh(now, shared_bars=None):
-    """Dedicated process: no M6 state, orders or Telegram functions called."""
+def refresh(now, shared_bars=None, prev_close=None):
+    """Dedicated process: no M6 state, orders or Telegram functions called.
+
+    `prev_close` is the session-frozen {symbol: close} baseline from the runner;
+    without it a worker re-reading data/history mid-day would rank the own-bars
+    movers and score the board against a different previous close.
+    """
     import m6_runner as S
     import m16_transport
     m16_transport.install()
     now = stamp(now)
+    if prev_close:
+        S.set_frozen_prev_close(now.strftime('%Y-%m-%d'), prev_close)
     close = now.floor('5min')
     if close < now.normalize() + pd.Timedelta(hours=9, minutes=20):
         raise ValueError('first 5m session candle has not closed yet (09:20 IST)')

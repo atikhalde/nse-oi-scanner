@@ -357,5 +357,51 @@ class StructureBosGateTests(unittest.TestCase):
             self.assertEqual([e["kind"] for e in st["events"]], ["RUNNING_BREAK"])
 
 
-if __name__ == '__main__':
-    unittest.main()
+class SessionPrevCloseFreezeTests(unittest.TestCase):
+    """A mid-session history refresh must not move the session's prev_close.
+
+    2026-12-21: 348/350 symbols had a different prev_close in `gap_sensitivity`
+    (09:15) than in the EOD `history_provenance` (LUPIN 2252 vs 2285, session
+    restarted twice). LUPIN was ranked -1.34% against 2252 and stayed off the
+    own-bars losers list (rank 63) instead of -2.03% against the real prior
+    close. The first session's closes are frozen for the whole day.
+    """
+
+    def test_first_session_freezes_and_restart_restores(self):
+        import m6_runner as S
+        S.clear_frozen_prev_close()
+        try:
+            st = {"date": "2026-12-21", "history_provenance": {"LUPIN": {"prev_close": 2252.0}}}
+            cache = {"LUPIN": {"ok": True, "prev_close": 2252.0},
+                     "X": {"ok": True, "prev_close": 10.0}}
+            frozen = R.freeze_session_prev_close(st, cache, ())
+            self.assertEqual(frozen, {"LUPIN": 2252.0, "X": 10.0})
+            self.assertEqual(st["session_prev_close"], frozen)
+            self.assertEqual(S.frozen_prev_close("2026-12-21"), frozen)
+            # A restart re-reads a moved history tail (2285): the frozen
+            # baseline wins, and the disagreement is recorded for the report.
+            st2 = {"date": "2026-12-21", "session_prev_close": dict(frozen),
+                   "history_provenance": {"LUPIN": {"prev_close": 2285.0}}}
+            self.assertEqual(R.freeze_session_prev_close(
+                st2, {"LUPIN": {"ok": True, "prev_close": 2285.0}}, ()), {"LUPIN": 2252.0, "X": 10.0})
+            self.assertEqual(st2["prev_close_frozen_restores"],
+                             {"LUPIN": {"frozen": 2252.0, "history": 2285.0}})
+            # symbol_history returns the frozen close for the session.
+            self.assertEqual(S.frozen_prev_close("2026-12-22"), None)
+        finally:
+            S.clear_frozen_prev_close()
+
+    def test_worker_cache_carries_the_frozen_prev_close(self):
+        import m6_runner as S
+        S.clear_frozen_prev_close()
+        try:
+            S.set_frozen_prev_close("2026-12-21", {"LUPIN": 2252.0})
+            cache = {"ok": True, "day": "2026-12-21"}
+            with patch.object(S, "symbol_history",
+                              return_value={"ok": True, "prev_close": 2285.0, "eng_hist": []}):
+                R._WORKER_HISTORY.clear()
+                fixed = R._resolve_worker_cache("LUPIN", cache)
+            self.assertEqual(fixed["prev_close"], 2252.0)
+        finally:
+            S.clear_frozen_prev_close()
+            R._WORKER_HISTORY.clear()
