@@ -25,6 +25,7 @@
     "Live core entries require the next completed bar's confirm-high fill; unconfirmed setups are not entry alerts and do not consume the daily cap.",
     "Live preparation uses configurable 1mo intraday history, enforces the F19 warmup floor, rebuilds session turnover as the sum of intraday close*volume, and suppresses Early entries when that exact context is unavailable.",
     "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
+    "Closed-market sessions skip before credentials/feed work; M17-only Yahoo pacing, a shared 429 cooldown, and bounded missing-symbol preparation retries preserve the full-universe and coverage guards.",
     "Live/feed parity is best-effort across provider retention and missing histories; no bit-for-bit reproduction of the unavailable full-NSE backtest dataset is claimed."
   ],
   "entry_rule_audit": {

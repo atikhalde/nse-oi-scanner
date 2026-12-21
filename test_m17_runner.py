@@ -142,6 +142,27 @@ class ScheduleAndFreshnessTests(unittest.TestCase):
             with self.assertRaisesRegex(PreparationError, "weekend"):
                 runner.run_once()
 
+    def test_session_skips_closed_market_before_any_feed_preparation(self):
+        # Exact shape of failed Actions run 50915480259: manual session at
+        # 04:03 IST.  It must be a successful no-op, not a Yahoo coverage run.
+        closed = datetime(2026, 12, 22, 4, 3, 0)
+        runner = make_runner(clock=Clock(closed))
+        with mock.patch.object(runner, "prepare_session", side_effect=AssertionError("feed must not be called")):
+            runner.run_session(stop_after_ist="14:40")
+        skipped = next(r for r in runner.audit.records if r.get("event") == "session_skipped")
+        self.assertEqual(skipped["reason"], "before 08:45 IST preparation window")
+
+    def test_once_rejects_closed_or_stale_market_before_feed_preparation(self):
+        for now, message in (
+            (datetime(2026, 12, 22, 4, 3, 0), "no completed M6 close"),
+            (datetime(2026, 12, 21, 16, 0, 0), "stale"),
+        ):
+            with self.subTest(now=now):
+                runner = make_runner(clock=Clock(now))
+                with mock.patch.object(runner, "prepare_session", side_effect=AssertionError("feed must not be called")):
+                    with self.assertRaisesRegex(PreparationError, message):
+                        runner.run_once()
+
     def test_non_finite_timing_configuration_fails_closed(self):
         for changes in (
             {"wake_offset": float("nan")},
@@ -316,6 +337,63 @@ class PreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(PreparationError, "warmup coverage"):
                 runner.prepare_session(DAY)
 
+    def test_rate_limit_retries_only_missing_symbols_after_cooldown(self):
+        runner = make_runner()
+        runner.prepare_rate_limit_retries = 1
+        runner.prepare_retry_max_wait = 90
+        calls = []
+
+        def operation(symbols):
+            calls.append(list(symbols))
+            if len(calls) == 1:
+                return (
+                    {"A": engine_frame("A", [EXPECTED])},
+                    {"A": "yahoo"},
+                    {"B": "HTTP 429"},
+                )
+            frames = {symbol: engine_frame(symbol, [EXPECTED]) for symbol in symbols}
+            return frames, {symbol: "yahoo" for symbol in symbols}, {}
+
+        def budget(events, blocked, cooldown):
+            return {
+                "rate_limit_events": events,
+                "blocked_requests": blocked,
+                "cooldown_seconds": cooldown,
+            }
+
+        with mock.patch.object(
+            runner_module.yahoo_transport,
+            "status",
+            side_effect=[budget(0, 0, 0), budget(1, 2, 30), budget(1, 2, 0), budget(1, 2, 0)],
+        ), mock.patch.object(runner, "_wait_for_rate_limit_retry") as wait:
+            frames, sources, errors, limited = runner._preparation_phase("warmup", ["A", "B"], operation)
+        self.assertEqual(calls, [["A", "B"], ["B"]])
+        self.assertEqual(set(frames), {"A", "B"})
+        self.assertEqual(set(sources), {"A", "B"})
+        self.assertEqual(errors, {})
+        self.assertTrue(limited)
+        wait.assert_called_once_with(30.05)
+
+    def test_rate_limit_retry_is_bounded_and_error_remains_visible(self):
+        runner = make_runner()
+        runner.prepare_rate_limit_retries = 0
+        calls = []
+
+        def operation(symbols):
+            calls.append(list(symbols))
+            return {}, {}, {symbol: "HTTP 429" for symbol in symbols}
+
+        status = {"rate_limit_events": 1, "blocked_requests": 2, "cooldown_seconds": 120}
+        with mock.patch.object(runner_module.yahoo_transport, "status", side_effect=[status, status]), mock.patch.object(
+            runner, "_wait_for_rate_limit_retry"
+        ) as wait:
+            frames, _, errors, limited = runner._preparation_phase("warmup", ["A"], operation)
+        self.assertEqual(calls, [["A"]])
+        self.assertEqual(frames, {})
+        self.assertTrue(limited)
+        self.assertIn("cooldown 120.0s", errors["A"])
+        wait.assert_not_called()
+
 
 class CliTests(unittest.TestCase):
     def test_universe_check_status_and_live_credential_gate(self):
@@ -325,9 +403,22 @@ class CliTests(unittest.TestCase):
         with mock.patch.object(runner_module, "load_universe", side_effect=UniverseError("offline")):
             self.assertEqual(runner_module.main(["--check-universe"]), 1)
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            runner_module, "now_ist", return_value=NOW
+        ), mock.patch.object(
             runner_module, "M6Feed", side_effect=AssertionError("feed must not be constructed")
         ):
             self.assertEqual(runner_module.main(["--session"]), 1)
+
+    def test_closed_market_session_needs_no_credentials_or_feed(self):
+        closed = datetime(2026, 12, 22, 4, 3, 0)
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            runner_module, "now_ist", return_value=closed
+        ), mock.patch.object(
+            runner_module, "M6Feed", side_effect=AssertionError("feed must not be constructed")
+        ), mock.patch.object(
+            runner_module, "TelegramDelivery", side_effect=AssertionError("delivery must not be constructed")
+        ):
+            self.assertEqual(runner_module.main(["--session", "--stop-after-ist", "14:40", "--report-dir", ""]), 0)
 
 
 class StreamingDispatchTests(unittest.TestCase):
