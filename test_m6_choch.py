@@ -544,6 +544,45 @@ def test_hook_with_score_path():
        len(sent) == 2 and sum("M6 CHoCH" in t for t in sent) == 1, str(sent))
 
 
+# ------------------------------------------------------- chart-table seed gate
+def test_choch_table_seeds():
+    """The scanner TABLE label (first exception, rank-upgrade only) is the
+    seed — the per-bar stack produced the 21/12 phantom CHoCH seeds.
+
+    Reproduces the per-bar stacks of the four flagged symbols from the
+    2026-12-21 audit bars; only the table pick may seed a CHoCH entry.
+    """
+    def res_of(rows):
+        idx = pd.DatetimeIndex([pd.Timestamp(f"{DAY} {t}", tz=M.IST) for t, _ in rows])
+        return pd.DataFrame({"scan_code": [c for _, c in rows],
+                             "scan_name": [f"L{c}" for _, c in rows]}, index=idx)
+
+    # JUBLFOOD: 09:20 ENTRY 90 (wiped >= 09:45, EX2 10:20 outranks a new 101)
+    t = M._choch_table_seeds(res_of([("09:20", 90), ("10:20", 202),
+                                     ("10:50", 101)]), DAY)
+    ok("table seed: JUBLFOOD 10:50 BUY-EX is not a table label (10:20 SELL-EX2 holds)",
+       "10:50" not in t and t.get("10:20") == (202, "L202"), str(t))
+    # SUNPHARMA: 09:25 ENTRY 290 (preview) then 10:00 BUY-EX — the 290 is wiped
+    t = M._choch_table_seeds(res_of([("09:25", 290), ("10:00", 101)]), DAY)
+    ok("table seed: SUNPHARMA 10:00 BUY-EX IS the table label",
+       t.get("10:00") == (101, "L101") and "09:25" in t, str(t))
+    # ATHERENERG: 09:30 SELL-EX8 (rank 3) holds; 09:55 BUY-REVERSAL1 is not painted
+    t = M._choch_table_seeds(res_of([("09:25", 290), ("09:30", 209),
+                                     ("09:55", 103)]), DAY)
+    ok("table seed: ATHERENERG 09:55 REVERSAL1 is not a table label (09:30 EX8 holds)",
+       "09:55" not in t and t.get("09:30") == (209, "L209"), str(t))
+    # Replacement needs a strictly HIGHER rank: 101 -> 102 is the same rank, so
+    # the earlier code stays; 101 -> 105 (rank 3 vs 2 for 101? both 3 here) is
+    # also not an upgrade — only the first exception keeps the cell.
+    t = M._choch_table_seeds(res_of([("09:50", 101), ("10:35", 104)]), DAY)
+    ok("table seed: the first exception holds until a strictly higher rank prints",
+       t == {"09:50": (101, "L101")}, str(t))
+    # ENTRY previews (rank 1) are wiped at 09:45 and never stored after it
+    t = M._choch_table_seeds(res_of([("09:20", 90), ("09:50", 290)]), DAY)
+    ok("table seed: 90/290 previews are wiped at 09:45 and not stored after",
+       t == {"09:20": (90, "L90")}, str(t))
+
+
 # ------------------------------------------------------------------ main
 def main():
     print(f"M6 CHoCH path tests · fixture={FIXTURE.name}")
@@ -563,6 +602,7 @@ def main():
     test_hook_error_is_counted()
     test_real_symbol_history_shape()
     test_hook_with_score_path()
+    test_choch_table_seeds()
     print("ALL M6 CHoCH TESTS PASSED")
 
 

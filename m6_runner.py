@@ -143,6 +143,13 @@ WAKE_OFFSET = _env_float("M6_WAKE_OFFSET_SECONDS", 1.0)      # land at close + 1
 MAX_LAG = _env_int("M6_MAX_ALERT_LAG_SECONDS", 120)          # entry freshness budget
 EXIT_LAG = _env_int("M6_MAX_EXIT_LAG_SECONDS", 360)          # exits may be a bit later
 FETCH_WORKERS = max(1, _env_int("M6_FETCH_WORKERS", 16))
+# Broker (Dhan) bars for the engine seed path — the same bars the chart's
+# scanner study runs on (see `_broker_today`). OFF by default: the deployment
+# runs without a DHAN_TOKEN, so the seed path is Yahoo-only. Set
+# M6_BROKER_BARS=1 (with a valid token) to prefer broker bars again.
+BROKER_BARS = _env_int("M6_BROKER_BARS", 0) == 1
+# A broker response whose newest bar is older than this falls back to Yahoo.
+BROKER_MAX_LAG_MIN = max(5, _env_int("M6_BROKER_MAX_LAG_MIN", 20))
 ENGINE_WORKERS = max(1, _env_int("M6_ENGINE_WORKERS", min(4, os.cpu_count() or 1)))
 HIST_BARS = max(300, _env_int("M6_HIST_BARS", 1500))
 MIN_SECTORS = _env_int("M6_MIN_SECTORS", 20)                 # board strictness
@@ -158,6 +165,18 @@ CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
 # ...and no later than CHOCH_MAX_TIME (user rule: entry end time 11:35;
 # 11:35 itself is allowed, 11:40 onward blocked).  Override: M6_CHOCH_MAX_TIME=HH:MM.
 CHOCH_MAX_TIME = os.environ.get("M6_CHOCH_MAX_TIME", "11:35")
+# Chart-parity seed gate for the CHoCH path: only a bar that carries the
+# scanner TABLE label the chart paints (`scanCodeToday`: first exception of
+# the day, upgraded only on a strictly higher rank, 90/290 wiped after 09:45)
+# may seed a CHoCH entry.  The per-bar engine stack is knife-edge — a few bps
+# of Yahoo-vs-chart bar difference flips it — and on 2026-12-21 that produced
+# four CHoCH entries on seeds the chart never printed (JUBLFOOD 10:50 BUY-EX,
+# SUNPHARMA 10:00 BUY-EX, COFORGE 10:15 SELL-EX1/EX5, ATHERENERG 09:55
+# BUY-REVERSAL1 — its table label was 09:30 SELL-EX8).  Three of the four
+# were not even table labels at their seed bar; the fourth (COFORGE 10:15)
+# was an EX5 the as-of stack graded EX1 — neither prints an EX label there.
+# Set M6_CHOCH_TABLE_SEED=0 to accept any per-bar seed again.
+CHOCH_TABLE_SEED = _env_int("M6_CHOCH_TABLE_SEED", 1) == 1
 
 
 # --------------------------------------------------------------- time helpers
@@ -391,19 +410,31 @@ ALLOW_NETWORK = True          # tests flip this off to stay fully offline
 def symbol_history(sym, today):
     """Cached prior-day context for one symbol: yesterday bars, prev closes,
     engine history tail and the trader warm-up tail.  Read once per session so a
-    candle-close cycle does zero history disk I/O."""
+    candle-close cycle does zero history disk I/O.
+
+    The cache key is the SESSION, not the file's mtime. Keying on mtime let a
+    mid-session bootstrap rewrite (workflow 2 refreshes data/history at 15:10
+    IST; the cache restore fills the same path) swap `prev_close` and the 1500
+    warm-up bars under a running session: on 2026-12-21 JUBLFOOD's prev_close
+    was 434.3 at the 09:15 gap measure and 429.4 in the end-of-day
+    `history_provenance`, with `gap_sensitivity` and `history_provenance`
+    disagreeing for 348/350 symbols (341/350 on 18/12). `cond19` and every
+    indicator warm-up are computed against prev_close, so the same session
+    must not see two different prior-day tails. A missing file re-probes on
+    the next call (still cached when absent), so a late seed is picked up.
+    """
     fp = L.HIST / f"{sym}.csv"
     try:
-        mtime = fp.stat().st_mtime_ns if fp.exists() else None
+        exists = fp.exists()
     except OSError:
-        mtime = None
-    key = (today, mtime)
+        exists = False
+    key = (today, exists)
     with _CACHE_LOCK:
         hit = _SYM_CACHE.get(sym)
         if hit is not None and hit.get("_key") == key:
             return hit
     rec = {"_key": key, "ok": False}
-    if mtime is not None:
+    if exists:
         try:
             h = pd.read_csv(fp)
             h["dt"] = pd.to_datetime(h["dt"], utc=True).dt.tz_convert(IST)
@@ -468,6 +499,14 @@ def preload(today, symbols=None, tickers=None, log=print):
     idx = sum(1 for t in tickers if index_history(t, today) is not None)
     log(f"M6 preload: {ok}/{len(symbols)} symbol histories · {idx}/{len(tickers)} index histories "
         f"· {time.monotonic() - t0:.1f}s")
+    # A symbol with no Dhan id silently cannot use the broker bars the chart
+    # paints (`_broker_today` returns None and it falls back to Yahoo). Name
+    # them once at preload instead of letting the seed divergence stay invisible.
+    if BROKER_BARS and feeds.dhan_ok():
+        no_id = [s for s in symbols if not L.SID.get(s)]
+        if no_id:
+            log(f"M6 broker bars: {len(no_id)} symbol(s) have no Dhan id and stay on "
+                f"Yahoo bars (seed labels may differ from the chart): {', '.join(no_id)}")
     return ok, idx
 
 
@@ -816,10 +855,75 @@ def build_board(close_ts, today, bars_map, idx_live, sym_cache, log=print):
 
 
 # --------------------------------------------------------------- fetching
+_BROKER_AUTH_BAD = False      # trip on HTTP 401/403 so one bad token costs one call
+
+
+def _broker_today(sym, now):
+    """Today's 5-min bars from the BROKER (Dhan) — the bars the chart paints.
+
+    The MASTER SECTOR BATCH SCANNER study on the user's chart runs on Dhan's
+    5-minute bars (charts.dhan.co). Its exception entries sit on knife-edge
+    conditions (baseActive == 21, a single condition within a few paise of its
+    threshold), so evaluating `master_scanner` on Yahoo's slightly different
+    aggregation yields labels the chart never prints and misses labels it does:
+    2026-12-21 JUBLFOOD 10:50 (BUY-EX), COFORGE 10:15 (SELL-EX5), ATHERENERG
+    09:55 (BUY-REVERSAL1), SUNPHARMA 10:00 (BUY-EX) were all seeds with no
+    label on the chart, and every CHoCH alert is seeded by one of these labels.
+    M16 fixed the same divergence with `_scanner_closed` (root cause #1,
+    2026-12-17); M6's seed path never got the broker feed. Perturbing the same
+    bars by ±5 bps already flips SUNPHARMA 10:00 (4/10 survive) and COFORGE
+    10:15 (3/10): the aggregation difference alone is enough.
+
+    Returns None when the token/id is missing, the call fails, or the frame is
+    empty so `_fetch_symbol` falls back to Yahoo: one broker miss never kills a
+    cycle. Set M6_BROKER_BARS=0 to force the Yahoo-only path.
+    """
+    global _BROKER_AUTH_BAD
+    if not (ALLOW_NETWORK and BROKER_BARS and feeds.dhan_ok()) or _BROKER_AUTH_BAD:
+        return None
+    sid = L.SID.get(sym)
+    if not sid:
+        return None
+    try:
+        t = pd.Timestamp(now)
+        if getattr(t, "tzinfo", None) is None:
+            t = t.tz_localize("UTC")
+        t = t.tz_convert(IST)
+        df = feeds.fetch_bars_dhan(sid, t.strftime("%Y-%m-%d 09:15:00"),
+                                   t.strftime("%Y-%m-%d %H:%M:%S"), "5")
+    except Exception as e:
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if status in (401, 403):
+            if not _BROKER_AUTH_BAD:
+                _BROKER_AUTH_BAD = True
+                print(f"  broker bars {sym}: HTTP {status} (Dhan token invalid/expired "
+                      f"— Yahoo bars for the rest of this process)")
+        else:
+            print(f"  broker bars {sym}: {type(e).__name__}: {e} — yahoo fallback")
+        return None
+    out = _prep(df)
+    if out is None or not len(out):
+        return None
+    # A lagging or partial broker response must not stall the cycle: if the
+    # newest broker bar is far behind `now`, fall back to Yahoo for this call.
+    try:
+        newest = pd.Timestamp(out["dt"].max())
+        if (pd.Timestamp(t) - newest) > pd.Timedelta(minutes=BROKER_MAX_LAG_MIN):
+            print(f"  broker bars {sym}: latest {newest.strftime('%H:%M')} lags "
+                  f"{now.strftime('%H:%M') if hasattr(now, 'strftime') else now} — yahoo fallback")
+            return None
+    except Exception:
+        return None
+    return out
+
+
 def _fetch_symbol(sym, now):
     try:
-        b, _src = feeds.fetch_today(sym, L.SID.get(sym), now)
-        return sym, _prep(b)
+        b = _broker_today(sym, now)
+        if b is None:
+            b, _src = feeds.fetch_today(sym, L.SID.get(sym), now)
+            b = _prep(b)
+        return sym, b
     except Exception as e:
         print(f"  feed {sym}: {type(e).__name__}: {e}")
         return sym, None
@@ -1550,6 +1654,49 @@ def choch_scan(st, today, close_ts, now, bars_map, sym_cache, dry_run=False,
     return stats
 
 
+def _choch_table_seeds(res, today):
+    """The scanner TABLE label the chart paints at each bar of `today`.
+
+    The chart's MASTER SECTOR BATCH SCANNER study shows one table cell per
+    symbol (Pine `scanCodeToday`): the day's first exception, replaced only
+    when a strictly higher-rank exception prints later, and 90/290 ENTRY
+    previews wiped once the bar is >= 09:45.  `_signal_rows` returns every
+    PER-BAR engine row; the table is a running pick over those rows.  A bar
+    seeds a CHoCH entry only when its own row IS that table pick — the label
+    the chart would be showing — never on a per-bar row that the table never
+    displays (JUBLFOOD 10:50 BUY-EX behind 10:20's SELL-EX2, ATHERENERG 09:55
+    BUY-REVERSAL1 behind 09:30's SELL-EX8: both phantom seeds on 21/12).
+
+    Returns {hh:mm: (code, name)} for the bars whose row is the table pick.
+    """
+    rank = {90: 1, 290: 1, 80: 2, 280: 2}
+
+    def _r(c):
+        return rank.get(c, 3 if 101 <= c <= 220 else 0)
+
+    rows = []
+    for idx, code, name in _signal_rows(res, today):
+        ts = pd.Timestamp(idx)
+        if getattr(ts, "tzinfo", None) is not None:
+            ts = ts.tz_convert(IST)
+        rows.append((ts, code, name))
+    rows.sort(key=lambda r: r[0])
+    out, stored, stored_rank = {}, None, -1
+    for ts, code, name in rows:
+        et = ts.strftime("%H:%M")
+        if et >= "09:45":
+            if stored in (90, 290):
+                stored, stored_rank = None, -1   # Pine wipes ENTRY previews
+            if code in (90, 290):
+                continue                          # ...and never stores a new one
+        r = _r(code)
+        if stored is None or r > stored_rank:
+            stored, stored_rank = code, r
+        if code == stored:
+            out[et] = (code, name)
+    return out
+
+
 def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
                   stats, day, dry_run, oi_data=None, close_ts=None):
     """One symbol's CHoCH evaluation (seeds → check → gates → ledger/alert)."""
@@ -1559,6 +1706,10 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
         if getattr(et, "tzinfo", None) is not None:
             et = et.tz_convert(IST)
         seeds[et.strftime("%H:%M")] = (code, name)
+    if CHOCH_TABLE_SEED:
+        # Seed only where the chart's scanner TABLE carries the label — the
+        # knife-edge per-bar stack is what produced the 21/12 phantom seeds.
+        seeds = _choch_table_seeds(res, today)
     # structure frame: full saved history + today's closed bars (causal at
     # every bar — m6_choch only ever looks backwards from each seed)
     parts = []

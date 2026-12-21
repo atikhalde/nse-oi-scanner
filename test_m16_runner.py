@@ -4046,6 +4046,31 @@ class HistoryProvenanceTests(unittest.TestCase):
     it loud without touching the alert path.
     """
 
+    def test_prev_close_contradictions_names_a_mid_session_move(self):
+        """The 09:15 gap close and the end-of-day provenance close must agree.
+
+        2026-12-21: JUBLFOOD 434.3 (gap_sensitivity) vs 429.4
+        (history_provenance), 348/350 symbols apart, because a mid-session
+        history refresh moved the prior-day tail under the running session.
+        """
+        gap = {"JUBLFOOD": dict(prev_close=434.3),
+               "COFORGE": dict(prev_close=2277.7),
+               "STABLE": dict(prev_close=100.0)}
+        prov = {"JUBLFOOD": dict(prev_close=429.4),
+                "COFORGE": dict(prev_close=2330.0),
+                "STABLE": dict(prev_close=100.0),
+                "NOGAP": dict(prev_close=50.0)}
+        out = R.prev_close_contradictions(gap, prov)
+        self.assertEqual(sorted(out), ["COFORGE", "JUBLFOOD"])
+        self.assertIn("gap=434.3", out["JUBLFOOD"])
+        self.assertIn("prov=429.4", out["JUBLFOOD"])
+        # Only float noise is not a contradiction.
+        self.assertEqual(R.prev_close_contradictions(
+            {"S": dict(prev_close=100.0)}, {"S": dict(prev_close=100.0001)}), {})
+        # Missing/None values never produce a false positive.
+        self.assertEqual(R.prev_close_contradictions(
+            {"S": dict(prev_close=None), "T": dict()}, {"S": dict(prev_close=1.0)}), {})
+
     def test_expected_prior_session_skips_the_weekend(self):
         self.assertEqual(R.expected_prior_session("2026-12-14"), "2026-12-11")
         self.assertEqual(R.expected_prior_session("2026-12-11"), "2026-12-10")
