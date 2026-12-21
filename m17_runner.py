@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """M17 PDF/F19 full-NSE-EQ entry alerts on the M6 feed (paper research only).
 
-Early entries dispatch at their completed signal bar's close+1 second.  Core
-setups are not entries: they dispatch only when the next completed 5m bar
-confirms the signal high, at that confirming bar's close+1 second.  Every
-symbol is evaluated as its feed future completes; there is no end-of-batch
-wait and no artificial alert sleep.  Missing bars alone get targeted retries.
+Early entries are detected at their completed signal bar's close+1 second.
+Core setups are not entries: they are detected only when the next completed
+5m bar confirms the signal high. Every symbol is evaluated as its feed future
+completes, but claims wait for the boundary's bounded retries and then use a
+deterministic entry-time/RVOL order. Missing bars alone get targeted retries.
 
 The official NSE EQ universe is mandatory.  Neither the target's 214-symbol
 fallback nor this repository's 352-symbol F&O/M16 subset is ever read.  No
@@ -37,7 +37,12 @@ from m17.daily import (
     merge_intraday_bars,
     require_expected_bar,
 )
-from m17.execution import ConfirmationError, confirm_core_signal, entry_event_key
+from m17.execution import (
+    ConfirmationError,
+    confirm_core_signal,
+    entry_candidate_sort_key,
+    entry_event_key,
+)
 from m17.feed import M6Feed, load_security_ids
 from m17.scanner import scan_bars
 from m17.state import EntryBook, StateError
@@ -168,7 +173,7 @@ class SymbolResult:
 
 
 class M17Runner:
-    """Prepared full-universe scanner with immediate per-symbol entry dispatch."""
+    """Prepared full-universe scanner with deterministic boundary-batch dispatch."""
 
     def __init__(
         self,
@@ -688,7 +693,7 @@ class M17Runner:
         return True
 
     def run_boundary_cycle(self, boundary: datetime, retry_offsets=None) -> list:
-        """Run close+1 and targeted missing-bar retries with streaming dispatch."""
+        """Run bounded retries, then claim fresh candidates in deterministic order."""
 
         if not self._cycle_lock.acquire(blocking=False):
             raise RuntimeError("overlapping M17 boundary cycle refused")
@@ -700,6 +705,7 @@ class M17Runner:
                 raise ValueError("an M17 boundary cycle needs at least one offset")
             pending = list(self.eligible_symbols)
             fired: list = []
+            candidates: list[EntryEvent] = []
             processed_symbols: set[str] = set()
             for pass_index, offset in enumerate(offsets, start=1):
                 if self._stop.is_set() or not pending:
@@ -718,7 +724,7 @@ class M17Runner:
                 feeds.reset_feed_stats()
                 next_pending: list[str] = []
                 attempted = len(pending)
-                claims_before_pass = len(fired)
+                candidates_before_pass = len(candidates)
                 pass_started = monotonic_time.monotonic()
                 with ThreadPoolExecutor(
                     max_workers=min(self.workers, len(pending)), thread_name_prefix="m17-poll"
@@ -748,9 +754,9 @@ class M17Runner:
                             self.pending_setups.pop(symbol, None)
                         else:
                             self.pending_setups[symbol] = result.new_setup
-                        for event in result.events:
-                            if self._dispatch_event(event, boundary):
-                                fired.append(event.signal)
+                        # Hold claims until every bounded retry has finished so
+                        # feed completion order cannot consume the daily cap.
+                        candidates.extend(result.events)
                         self._audit(
                             "symbol_processed",
                             symbol=symbol,
@@ -774,14 +780,59 @@ class M17Runner:
                     pass_coverage=(attempted - len(next_pending)) / max(1, attempted),
                     cumulative_coverage=len(processed_symbols) / max(1, len(self.eligible_symbols)),
                     pending=len(pending),
-                    claimed_this_pass=len(fired) - claims_before_pass,
+                    candidates_this_pass=len(candidates) - candidates_before_pass,
+                    candidates_total=len(candidates),
+                    claimed_this_pass=0,
                     claimed_total=len(fired),
+                    dispatch_deferred=True,
                     feed_stats=feeds.feed_stats(),
                 )
                 print(
                     f"M17 {expected.strftime('%H:%M')} pass {pass_index} (+{offset:g}s): "
-                    f"pending={len(pending)} claimed={len(fired)}",
+                    f"pending={len(pending)} candidates={len(candidates)}",
                     flush=True,
+                )
+            self._raise_fatal()
+            if candidates and not self._stop.is_set():
+                ordered_candidates = sorted(
+                    candidates,
+                    key=lambda event: entry_candidate_sort_key(
+                        entry_timestamp=event.signal.timestamp,
+                        setup_timestamp=event.setup_timestamp,
+                        relative_volume=event.signal.relative_volume,
+                        symbol=event.signal.symbol,
+                        timeframe=event.signal.timeframe,
+                        track=event.signal.track,
+                    ),
+                )
+                dispatch_started = monotonic_time.monotonic()
+                for event in ordered_candidates:
+                    # Recheck freshness at actual dispatch; batching never
+                    # extends the 120-second entry/cycle freshness ceiling.
+                    if self._dispatch_event(event, boundary):
+                        fired.append(event.signal)
+                self._audit(
+                    "cycle_dispatch",
+                    boundary=boundary.isoformat(),
+                    candidates=len(ordered_candidates),
+                    claimed=len(fired),
+                    not_claimed=len(ordered_candidates) - len(fired),
+                    candidate_order=[event.signal.symbol for event in ordered_candidates],
+                    elapsed_s=monotonic_time.monotonic() - dispatch_started,
+                    dispatch_latency_s=(self.clock() - boundary).total_seconds(),
+                )
+                print(
+                    f"M17 {expected.strftime('%H:%M')} dispatch: "
+                    f"candidates={len(ordered_candidates)} claimed={len(fired)} "
+                    f"not_claimed={len(ordered_candidates) - len(fired)}",
+                    flush=True,
+                )
+            elif candidates:
+                self._audit(
+                    "cycle_dispatch_skipped",
+                    boundary=boundary.isoformat(),
+                    candidates=len(candidates),
+                    reason="runner stopped",
                 )
             self.session_cycles_run += 1
             self._audit(
@@ -791,6 +842,7 @@ class M17Runner:
                 processed=len(processed_symbols),
                 coverage=len(processed_symbols) / max(1, len(self.eligible_symbols)),
                 missing=len(pending),
+                candidates=len(candidates),
                 claims=len(fired),
             )
             self._raise_fatal()

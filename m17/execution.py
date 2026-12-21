@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
+import math
 
 import pandas as pd
 
@@ -106,3 +107,32 @@ def entry_event_key(symbol: str, timeframe: str, setup_timestamp: datetime, trac
 
     ts = _timestamp(setup_timestamp).isoformat()
     return f"{symbol.upper()}|{timeframe}|{ts}|{track}"
+
+
+def entry_candidate_sort_key(
+    *,
+    entry_timestamp,
+    setup_timestamp,
+    relative_volume,
+    symbol: str,
+    timeframe: str,
+    track: str,
+) -> tuple:
+    """Shared deterministic backtest/live ordering for daily-cap candidates.
+
+    Earlier entries win; exact entry-time ties go to higher RVOL. Remaining
+    fields make ties independent of feed completion and input group order.
+    """
+
+    rvol = float(relative_volume)
+    # NaN sorts last; infinities retain their numeric ordering. This keeps the
+    # key total and deterministic even for directly supplied feature rows.
+    rvol_rank = math.inf if math.isnan(rvol) else -rvol
+    return (
+        _timestamp(entry_timestamp),
+        rvol_rank,
+        str(symbol).upper(),
+        str(timeframe),
+        _timestamp(setup_timestamp),
+        str(track),
+    )
