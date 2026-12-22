@@ -54,6 +54,18 @@
       "Exact-versus-approximate ADT filtering, independent Core retention, six/twelve-session prefilter activation, and feed-coverage accounting before live-work filtering.",
       "Cycle-complete wall/lag/freshness audit fields for both fresh and stale batches."
     ],
+    "hosted_suite": {
+      "run_id": "51044221587",
+      "job_id": "157599797280",
+      "head_sha": "c1997775fa9d30b02ae2f618b3e5a2980eeed51a",
+      "test_files": "29/29 passed",
+      "unittest_cases": 774,
+      "standalone_scripts": 8,
+      "m17_tests": "72/72 passed",
+      "data_history_skips": 0,
+      "artifact_id": "17541985002"
+    },
+    "readiness": "Offline and after-hours transport evidence only; real market-session bounded-cycle and dedicated-Telegram end-to-end gates remain pending. See docs/m17-readiness-2026-12-22.md.",
     "original_report_replay": "Not run: the original full OHLCV dataset and provenance remain unavailable, so no revised 19-signal/14-trade performance claim is made."
   },
   "research_warning": "The attached 14-trade F19 sample (7 early + 7 core) is a same-data pipeline/setup sanity check and ablation, not independent or out-of-sample validation."
