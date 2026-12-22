@@ -88,6 +88,10 @@ class YahooBudgetTests(unittest.TestCase):
         self.assertEqual(source, "none")
         self.assertEqual(transport.status()["blocked_requests"], 2)
 
+    def test_default_request_interval_matches_the_validated_workflow(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertAlmostEqual(transport.YahooBudget.request_interval(), 0.08)
+
     def test_request_interval_spaces_callers(self):
         now = [100.0]
         sleeps = []

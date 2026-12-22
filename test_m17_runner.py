@@ -325,6 +325,9 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(stats["ready"], 9)
         self.assertEqual(stats["exact_context_filtered"], 1)
         self.assertEqual(stats["warmup_coverage"], 1.0)
+        self.assertAlmostEqual(
+            stats["live_headroom_s"], stats["live_freshness_budget_s"] - stats["live_paced_seconds"]
+        )
         self.assertEqual(len(runner.eligible_symbols), 9)
         self.assertEqual(len(runner.buffers), 9)
         coverage = next(r for r in runner.audit.records if r.get("event") == "warmup_coverage")
@@ -372,6 +375,10 @@ class PreparationTests(unittest.TestCase):
         )
         self.assertAlmostEqual(rejected["paced_seconds"], 155.4)
         self.assertEqual(rejected["ready_symbols"], 777)
+        with mock.patch.dict(os.environ, {"M17_YAHOO_REQUEST_INTERVAL": "0.08"}):
+            self.assertAlmostEqual(runner._validate_live_throughput(579), 46.32)
+            with self.assertRaisesRegex(PreparationError, "1500 symbols.*120.0s.*120.0s"):
+                runner._validate_live_throughput(1500)
 
     def test_low_coverage_aborts_before_warmup_or_scanning(self):
         symbols = [f"S{index}" for index in range(10)]
@@ -540,6 +547,10 @@ class BoundaryDispatchTests(unittest.TestCase):
         self.assertEqual([(r["symbol"], r["rank"]) for r in claims], [("SLOW", 1)])
         complete = next(r for r in runner.audit.records if r.get("event") == "cycle_complete")
         self.assertEqual((complete["attempted"], complete["processed"], complete["coverage"]), (2, 2, 1.0))
+        self.assertGreaterEqual(complete["cycle_wall_s"], 0.0)
+        self.assertEqual(complete["cycle_lag_s"], 1.0)
+        self.assertEqual(complete["max_lag_s"], 120)
+        self.assertTrue(complete["within_freshness_budget"])
 
     def test_retry_result_competes_for_cap_before_any_claim(self):
         clock = Clock()
@@ -616,6 +627,9 @@ class BoundaryDispatchTests(unittest.TestCase):
         self.assertEqual(runner.book.daily_count(), 0)
         stale = [r for r in runner.audit.records if r.get("event") == "stale_entry_rejected"]
         self.assertEqual(len(stale), 2)
+        complete = next(r for r in runner.audit.records if r.get("event") == "cycle_complete")
+        self.assertEqual(complete["cycle_lag_s"], 121.0)
+        self.assertFalse(complete["within_freshness_budget"])
 
     def test_stale_entry_is_not_claimed_or_sent(self):
         clock = Clock(BOUNDARY + timedelta(seconds=121))

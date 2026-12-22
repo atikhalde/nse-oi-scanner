@@ -37,9 +37,10 @@ jobs:
       M17_MAX_ALERT_LAG_SECONDS: "120"
       M17_RETRY_OFFSETS: "1,5,12,22"
       M17_FETCH_WORKERS: "16"
-      # Five request starts/second across ALL M17 workers. A 429 opens one
-      # process-wide cooldown; preparation retries only missing symbols once.
-      M17_YAHOO_REQUEST_INTERVAL: "0.20"
+      # 12.5 request starts/second across ALL M17 workers, based on the
+      # documented hosted load replay. A 429 opens one process-wide cooldown;
+      # preparation retries only missing symbols once.
+      M17_YAHOO_REQUEST_INTERVAL: "0.08"
       M17_PREPARE_RATE_LIMIT_RETRIES: "1"
       M17_PREPARE_RETRY_MAX_WAIT: "90"
       M17_MIN_UNIVERSE: "2000"

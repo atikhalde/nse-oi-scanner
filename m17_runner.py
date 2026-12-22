@@ -591,12 +591,14 @@ class M17Runner:
             "rate_limited": daily_rate_limited or warm_rate_limited,
             "live_paced_seconds": live_paced_seconds,
             "live_freshness_budget_s": self.max_lag_seconds,
+            "live_headroom_s": self.max_lag_seconds - live_paced_seconds,
             "elapsed_s": monotonic_time.monotonic() - started,
         }
         self._audit("session_prepared", **result)
         print(
             f"M17 live pacing estimate: {live_paced_seconds:.1f}s/"
-            f"{self.max_lag_seconds:.1f}s freshness budget (HTTP/retries extra)",
+            f"{self.max_lag_seconds:.1f}s freshness budget; "
+            f"headroom={self.max_lag_seconds - live_paced_seconds:.1f}s before HTTP/retries",
             flush=True,
         )
         return result
@@ -759,6 +761,7 @@ class M17Runner:
 
         if not self._cycle_lock.acquire(blocking=False):
             raise RuntimeError("overlapping M17 boundary cycle refused")
+        cycle_started = monotonic_time.monotonic()
         try:
             self._raise_fatal()
             expected = boundary - timedelta(minutes=CANDLE_MINUTES)
@@ -897,6 +900,7 @@ class M17Runner:
                     reason="runner stopped",
                 )
             self.session_cycles_run += 1
+            cycle_lag_s = (self.clock() - boundary).total_seconds()
             self._audit(
                 "cycle_complete",
                 boundary=boundary.isoformat(),
@@ -906,6 +910,10 @@ class M17Runner:
                 missing=len(pending),
                 candidates=len(candidates),
                 claims=len(fired),
+                cycle_wall_s=monotonic_time.monotonic() - cycle_started,
+                cycle_lag_s=cycle_lag_s,
+                max_lag_s=self.max_lag_seconds,
+                within_freshness_budget=-0.25 <= cycle_lag_s <= self.max_lag_seconds,
             )
             self._raise_fatal()
             return fired

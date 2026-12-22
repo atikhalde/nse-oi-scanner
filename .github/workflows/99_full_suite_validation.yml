@@ -1,0 +1,91 @@
+name: "Temporary full-suite cache validation"
+
+on:
+  push:
+    branches: ["arena/d7098231-nse-oi-scanner"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-full-suite-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Restore the existing offline history cache
+        id: history
+        uses: actions/cache/restore@v4
+        with:
+          path: data/history
+          key: m16-history-${{ github.run_id }}
+          restore-keys: |
+            m16-history-
+      - run: pip install -r requirements.txt
+      - name: Make an isolated test tree
+        run: |
+          TEST_ROOT=$(mktemp -d)
+          git archive HEAD | tar -x -C "$TEST_ROOT"
+          cp -r data "$TEST_ROOT"/
+          echo "TEST_ROOT=$TEST_ROOT" >> "$GITHUB_ENV"
+          echo "history_cache_hit=${{ steps.history.outputs.cache-hit }}"
+          test -d "$TEST_ROOT/data/history"
+      - name: Run all 29 test files with their actual runners
+        working-directory: ${{ env.TEST_ROOT }}
+        shell: bash
+        run: |
+          set -u
+          mkdir full-suite-logs
+          summary=full-suite-logs/summary.txt
+          : > "$summary"
+          count=0
+          for test in test_*.py; do
+            count=$((count+1))
+            log="full-suite-logs/${test%.py}.log"
+            case "$test" in
+              test_m16_rally.py|test_m16_structure.py|test_m16_transport.py)
+                runner="python -m unittest -v"
+                ;;
+              *)
+                runner="python -u"
+                ;;
+            esac
+            echo "=== $test ($runner)"
+            if $runner "$test" >"$log" 2>&1; then
+              result=PASS
+            else
+              result=FAIL
+              cat "$log"
+              echo "$test $result" | tee -a "$summary"
+              exit 1
+            fi
+            ran=$(grep -E '^Ran [0-9]+ tests?' "$log" | tail -1 | tr -d '\r' || true)
+            if [ -z "$ran" ]; then ran=$(tail -1 "$log" | tr -d '\r'); fi
+            printf '%-36s %s %s\n' "$test" "$result" "$ran" | tee -a "$summary"
+            tail -3 "$log"
+          done
+          echo "FILES_TOTAL=$count" | tee -a "$summary"
+          test "$count" -eq 29
+          if grep -R -E '^SKIP data/history|OK \(skipped=[1-9]' full-suite-logs/*.log; then
+            echo "Data-dependent tests were skipped despite the restored cache" >&2
+            exit 1
+          fi
+          echo "DATA_HISTORY_SKIPS=0" | tee -a "$summary"
+      - name: Upload full-suite evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-suite-validation-${{ github.run_id }}
+          path: ${{ env.TEST_ROOT }}/full-suite-logs/
+          if-no-files-found: ignore
+          retention-days: 7

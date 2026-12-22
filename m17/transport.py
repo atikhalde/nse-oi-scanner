@@ -31,7 +31,7 @@ class YahooBudget:
     @staticmethod
     def request_interval() -> float:
         try:
-            value = float(os.getenv("M17_YAHOO_REQUEST_INTERVAL", "0.20"))
+            value = float(os.getenv("M17_YAHOO_REQUEST_INTERVAL", "0.08"))
         except (TypeError, ValueError) as exc:
             raise ValueError("M17_YAHOO_REQUEST_INTERVAL must be a finite non-negative number") from exc
         if not math.isfinite(value) or value < 0:
