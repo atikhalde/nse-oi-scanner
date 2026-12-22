@@ -754,15 +754,26 @@ def smc_bos_index(frame):
 
     Runs `m6_choch.structure_events` once over the structure frame; an entry
     alert may only fire on a bar carrying a same-direction BOS.
+
+    Returns **None** when the frame is too short for the structure engine to
+    have registered a pivot at all (fewer than `INTERNAL_SIZE + 2` bars): the
+    bar stays UNANNOTATED and the gate stays open, exactly as before.  When the
+    engine could run, the dict is authoritative: a bar missing from it printed
+    no BOS and the gate blocks (2026-12-22 — reading that `None` as
+    "unannotated" made the whole gate inert).
     """
     try:
         f = frame
         if "dt" not in getattr(f, "columns", ()):
             f = f.rename_axis("dt").reset_index()
+        if len(f) <= m6_choch.INTERNAL_SIZE + 1:
+            return None            # engine cannot have produced a pivot yet
         f = f.copy()
         f["dt"] = pd.to_datetime(f["dt"], utc=True).dt.tz_convert(model.IST)
         f = (f.dropna(subset=["dt"]).drop_duplicates("dt")
               .sort_values("dt").reset_index(drop=True))
+        if len(f) <= m6_choch.INTERNAL_SIZE + 1:
+            return None
         events = m6_choch.structure_events(f)
     except Exception:
         return None
@@ -788,15 +799,15 @@ def analyze(job):
     if closed is None or closed.empty or not cache.get("ok"):
         return symbol, []
     output = []
+    bos_ready = False
     bos_index = None
+    _idx_frame = None
     for i, row in closed.iterrows():
         t = model.stamp(row["dt"])
-        if bos_index is None:
+        if not bos_ready:
+            bos_ready = True
             _idx_frame = shared.engine_frame(cache, closed)
-            if len(_idx_frame) >= 2:
-                bos_index = smc_bos_index(_idx_frame) or {}
-            else:
-                bos_index = {}
+            bos_index = smc_bos_index(_idx_frame) if len(_idx_frame) >= 2 else None
         if cursor and t <= model.stamp(cursor):
             continue
         prefix = closed.iloc[:i+1]
@@ -823,9 +834,12 @@ def analyze(job):
         s_buy, s_buy_at, s_sell, s_sell_at = model.struct_levels(frame)
         bar.update(struct_buy=float(s_buy), struct_buy_at=s_buy_at,
                    struct_sell=float(s_sell), struct_sell_at=s_sell_at)
-        # SMC structure BOS on this exact candle (None when the frame is too
-        # short to build the structure engine: gate then stays open).
-        if bos_index or len(_idx_frame) >= 2:
+        # SMC structure BOS on this exact candle. `bos_index is None` means the
+        # frame was too short for the structure engine to register a pivot:
+        # the key is then OMITTED (unannotated -> gate stays open). Otherwise
+        # the key is set, and a missing bar (None) means "no BOS printed",
+        # which BLOCKS the entry (2026-12-22).
+        if bos_index is not None:
             bar["smc_bos"] = bos_index.get(t)
         # Closed session context only; includes pre-label pattern evidence for
         # original signals that first appear on the BOS breakout itself.

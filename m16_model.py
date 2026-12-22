@@ -143,8 +143,18 @@ def structure_bos_ok(bar, sign):
     alert (2026-12-21: 12 of 16 delivered alerts had no same-bar BOS on the
     chart; ATHERENERG's 09:55 was a CHoCH).
 
-    Bars without the `smc_bos` annotation (pure model callers, replay
-    fixtures without a structure frame) keep the previous behaviour.
+    Bars WITHOUT the `smc_bos` key (pure model callers, replay fixtures
+    without a structure frame, or a structure-engine failure) keep the
+    previous behaviour and stay open.
+
+    A bar that carries the key was annotated by the runner: a missing value
+    (`None`) or an empty tuple means the structure engine printed **no BOS on
+    this candle**, which BLOCKS the entry. Until 2026-12-22 `None` was read as
+    "unannotated" and opened the gate, so the structure gate added on 21/12 was
+    inert: on 22/12 21 of 29 delivered entries fired on a candle with
+    `smc_bos=None` (SWIGGY 09:45, 360ONE 10:05 "NO BOS", CROMPTON, BOSCHLTD,
+    CAMS, YESBANK, MANAPPURAM, JUBLFOOD, DATAPATTNS, ADANIENT …) — the one-way
+    SELL entries with no BOS and no pullback structure on the chart.
     """
     try:
         if "smc_bos" not in bar:
@@ -156,7 +166,7 @@ def structure_bos_ok(bar, sign):
     except Exception:
         return True
     if dirs is None:
-        return True
+        return False          # annotated bar, no BOS printed on this candle
     if isinstance(dirs, (int, float)):
         dirs = (dirs,)
     try:
