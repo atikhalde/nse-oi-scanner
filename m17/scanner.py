@@ -11,6 +11,7 @@ import pandas as pd
 
 from .config import StrategyConfig, build_early_escalation_config
 from .indicators import add_features, prepare_bars, qualify_signals
+from .hybrid_sl import apply_hybrid_sl_cap, validate_hybrid_sl_risk_pct
 from .models import Signal
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,9 @@ def scan_bars(
     """Return signals for qualifying completed candles. No signal uses an unfinished bar."""
 
     config = config or StrategyConfig()
+    hybrid_cap = validate_hybrid_sl_risk_pct(getattr(config, "hybrid_sl_risk_pct", None))
+    if hybrid_cap is not None and str(config.sl_mode).lower().strip() != "candle_low":
+        raise ValueError("hybrid SL supports candle_low structural stops only")
     prepared = prepare_bars(bars)
     if len(prepared) == 0:
         return []
@@ -118,19 +122,27 @@ def scan_bars(
         # - Track A (early_2bar_close): immediate entry at completed signal candle CLOSE
         # - Track B (core_confirm_high): buy-stop entry when next 5m bar breaks signal candle HIGH
         entry_px = sig_close if (is_early or config.entry_mode != "confirm_high") else sig_high
-        stop_px = sig_low * (1.0 - sl_buf)
+        structural_stop_px = sig_low * (1.0 - sl_buf)
+        structural_risk = entry_px - structural_stop_px
+        if structural_risk <= 0 or entry_px <= 0:
+            continue
+        structural_risk_pct = structural_risk / entry_px
+
+        # Preserve the existing rejection before applying the optional cap.
+        if getattr(config, "enforce_entry_risk_cap", True) and active_cfg.max_risk_pct > 0:
+            if structural_risk_pct > active_cfg.max_risk_pct:
+                continue
+        stop_px, sl_cap_applied = apply_hybrid_sl_cap(entry_px, structural_stop_px, hybrid_cap)
         risk = entry_px - stop_px
-        if risk <= 0 or entry_px <= 0:
+        if risk <= 0:
             continue
         risk_pct = risk / entry_px
 
-        # Exact parity with backtest.py enforce_entry_risk_cap
-        if getattr(config, "enforce_entry_risk_cap", True) and active_cfg.max_risk_pct > 0:
-            if risk_pct > active_cfg.max_risk_pct:
-                continue
-
         tp1_px = entry_px + tp1_rr * risk
         be_px = (entry_px + float(be_r) * risk) if (be_r is not None and be_r > 0) else None
+        trail_r = getattr(config, "trail_trigger_r", None)
+        trail_arm_px = entry_px + float(trail_r) * risk if trail_r is not None else None
+        momentum_target_px = entry_px + float(getattr(config, "momentum_min_r", 1.0)) * risk
         vwap_val = float(row["vwap"])
         vwap_ext = ((sig_close - vwap_val) / vwap_val) if vwap_val > 0 else None
 
@@ -160,7 +172,13 @@ def scan_bars(
                 stop_price=stop_px,
                 tp1_price=tp1_px,
                 be_price=be_px,
+                trail_arm_price=trail_arm_px,
+                momentum_target_price=momentum_target_px,
                 risk_pct=risk_pct,
+                structural_stop_price=structural_stop_px,
+                structural_risk_pct=structural_risk_pct,
+                hybrid_sl_risk_pct=hybrid_cap,
+                sl_cap_applied=sl_cap_applied,
                 turnover_cr=_opt_float(row.get("turnover")) / 1e7 if _opt_float(row.get("turnover")) is not None else None,
                 body_pct=_opt_float(row.get("body_pct")),
                 body_to_range=_opt_float(row.get("body_to_range")),

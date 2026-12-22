@@ -8,6 +8,7 @@ import pandas as pd
 from .config import StrategyConfig, build_early_escalation_config
 from .execution import entry_candidate_sort_key
 from .indicators import MULTIDAY_TIMEFRAMES, add_features, prepare_bars, qualify_signals
+from .hybrid_sl import apply_hybrid_sl_cap, validate_hybrid_sl_risk_pct
 
 # M17 adaptation: binary floating-point residuals (the attachment's LINDEINDIA
 # row is ~3.17e-17 net return and ~1.12e-15 R) are breakeven, never wins/losses.
@@ -76,9 +77,33 @@ TRADE_COLUMNS = [
     "signal_track",
 ]
 
+# Audit columns are added only for an explicitly enabled hybrid-SL run.  The
+# default backtest schema, values, and metrics keys remain unchanged while
+# sharing the same execution path.
+_HYBRID_UNSET = object()
 
-def _empty_trades() -> pd.DataFrame:
-    return pd.DataFrame(columns=TRADE_COLUMNS)
+HYBRID_TRADE_COLUMNS = [
+    "structural_stop_price",
+    "structural_risk_pct",
+    "sl_cap_applied",
+    "be_price",
+    "trail_arm_price",
+    "momentum_target_price",
+]
+
+
+def _empty_trades(hybrid_enabled: bool = False) -> pd.DataFrame:
+    columns = TRADE_COLUMNS + (HYBRID_TRADE_COLUMNS if hybrid_enabled else [])
+    return pd.DataFrame(columns=columns)
+
+
+def _with_hybrid_metrics(metrics: dict, trades_df: pd.DataFrame, risk_cap_pct: float | None) -> dict:
+    if risk_cap_pct is None:
+        return metrics
+    out = dict(metrics)
+    out["hybrid_sl_risk_pct"] = float(risk_cap_pct)
+    out["sl_cap_applied_trades"] = int(trades_df["sl_cap_applied"].sum()) if len(trades_df) else 0
+    return out
 
 
 def _session_window(ts: pd.Timestamp) -> str:
@@ -376,12 +401,18 @@ def run_backtest(
     config: StrategyConfig | None = None,
     *,
     precomputed_groups: list[tuple[str, str, pd.DataFrame]] | None = None,
+    hybrid_sl_risk_pct=_HYBRID_UNSET,
 ) -> tuple[pd.DataFrame, dict]:
     """Backtest completed 5m massive-volume breakout signals.
 
-    Execution rules (all configurable via StrategyConfig):
-    - Entry: at the close of the completed signal candle.
-    - Stop Loss: entry candle low minus sl_buffer_pct (default 0.02%).
+    Execution rules:
+    - Entry: at the close of the completed signal candle, or the configured
+      confirm-high/pullback fill.
+    - Stop Loss: signal candle low minus sl_buffer_pct (default 0.02%).
+      Optional ``config.hybrid_sl_risk_pct`` (for example 0.025) raises that
+      structural stop to ``entry * (1 - cap)`` only when needed to cap actual
+      entry risk. It never loosens a tighter stop and defaults to ``None``.
+      The legacy keyword argument remains as an explicit research override.
     - TP1: entry + tp1_rr * risk (default 1:2 R:R). Books tp1_partial_pct (default 50%)
       at TP1 and trails the remaining position.
     - Trail Target: hold until any subsequent 5m candle closes below EMA9 (trail_ema_period).
@@ -394,6 +425,17 @@ def run_backtest(
     """
 
     config = config or StrategyConfig()
+    requested_cap = (
+        getattr(config, "hybrid_sl_risk_pct", None)
+        if hybrid_sl_risk_pct is _HYBRID_UNSET
+        else hybrid_sl_risk_pct
+    )
+    hybrid_sl_risk_pct = validate_hybrid_sl_risk_pct(requested_cap)
+    sl_mode = str(getattr(config, "sl_mode", "candle_low")).lower().strip()
+    if hybrid_sl_risk_pct is not None and sl_mode != "candle_low":
+        raise ValueError("hybrid SL supports candle_low structural stops only")
+    hybrid_enabled = hybrid_sl_risk_pct is not None
+    trade_columns = TRADE_COLUMNS + (HYBRID_TRADE_COLUMNS if hybrid_enabled else [])
     if not (0.0 <= config.tp1_partial_pct <= 1.0):
         raise ValueError("tp1_partial_pct must be between 0.0 and 1.0")
     if config.tp1_rr <= 0:
@@ -405,7 +447,9 @@ def run_backtest(
         # Validate schema up front without duplicating multi-million-row DataFrames.
         prepare_bars(bars.head(1))
         if len(bars) == 0:
-            return _empty_trades(), compute_metrics(_empty_trades(), total_signals=0, config=config)
+            empty = _empty_trades(hybrid_enabled)
+            metrics = compute_metrics(empty, total_signals=0, config=config)
+            return empty, _with_hybrid_metrics(metrics, empty, hybrid_sl_risk_pct)
 
     cost_frac = config.round_trip_cost_bps / 10000.0
     total_signals = 0
@@ -575,15 +619,27 @@ def run_backtest(
             else:
                 sl_ref = sig_low
             entry_low = sig_low
-            stop_price = sl_ref * (1.0 - config.sl_buffer_pct)
-            risk = entry_price - stop_price
-            if entry_price <= 0 or risk <= 0:
+            structural_stop_price = sl_ref * (1.0 - config.sl_buffer_pct)
+            structural_risk = entry_price - structural_stop_price
+            if entry_price <= 0 or structural_risk <= 0:
                 continue
+            structural_risk_pct = structural_risk / entry_price
+            # Preserve the existing actual-fill rejection before the optional
+            # cap.  Otherwise a gap-up trade rejected by F19 could be rescued
+            # merely because the hybrid stop would make its final risk smaller.
             if (
                 getattr(config, "enforce_entry_risk_cap", False)
                 and bar_max_risk is not None
-                and (risk / entry_price) > bar_max_risk
+                and structural_risk_pct > bar_max_risk
             ):
+                continue
+            stop_price, sl_cap_applied = apply_hybrid_sl_cap(
+                entry_price,
+                structural_stop_price,
+                hybrid_sl_risk_pct,
+            )
+            risk = entry_price - stop_price
+            if risk <= 0:
                 continue
 
             tp1_price = entry_price + config.tp1_rr * risk
@@ -724,9 +780,15 @@ def run_backtest(
                     "entry_price": entry_price,
                     "entry_candle_low": entry_low,
                     "stop_price": stop_price,
+                    "structural_stop_price": structural_stop_price,
+                    "structural_risk_pct": structural_risk_pct,
+                    "sl_cap_applied": sl_cap_applied,
                     "risk": risk,
                     "risk_pct": risk / entry_price,
                     "tp1_price": tp1_price,
+                    "be_price": be_price,
+                    "trail_arm_price": trail_arm_price,
+                    "momentum_target_price": mom_target_price,
                     "tp1_hit": bool(tp1_hit),
                     "tp1_time": tp1_time,
                     "tp1_bars": tp1_bars,
@@ -756,7 +818,7 @@ def run_backtest(
             )
             next_available_idx = exit_idx + 1
 
-    trades_df = pd.DataFrame(trades, columns=TRADE_COLUMNS) if trades else _empty_trades()
+    trades_df = pd.DataFrame(trades, columns=trade_columns) if trades else _empty_trades(hybrid_enabled)
     max_per_day = getattr(config, "max_trades_per_day", None)
     if len(trades_df) > 0:
         # Match EntryBook.claim(): deterministic entry-time/RVOL ordering, one
@@ -790,6 +852,7 @@ def run_backtest(
             daily_counts[session] = daily_counts.get(session, 0) + 1
         trades_df = trades_df.loc[selected_indices].reset_index(drop=True)
     metrics = compute_metrics(trades_df, total_signals=total_signals, config=config)
+    metrics = _with_hybrid_metrics(metrics, trades_df, hybrid_sl_risk_pct)
     if daily_volume_tail:
         metrics["daily_volume_tail"] = daily_volume_tail
     return trades_df, metrics

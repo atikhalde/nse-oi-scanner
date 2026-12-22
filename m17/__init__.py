@@ -12,6 +12,7 @@ ENGINE_REPOSITORY = "https://github.com/atikhalde/Massive-volume-"
 ENGINE_COMMIT = "aff64e06e2647b9c556c300d3c1be7ed660f87b6"
 ATTACHMENT_SHA256 = "829e72d7c0812c55812811f56a1a9992e0e8ff51aaefabecb293a408889ca9da"
 F19_NAME = "F19_full_b2r50_prevAll3_ret10_00_patr20"
+LIVE_HYBRID_SL_RISK_PCT = 0.025
 
 
 def pdf_f19_config() -> StrategyConfig:
@@ -32,11 +33,23 @@ def pdf_f19_config() -> StrategyConfig:
     )
 
 
+def live_f19_config() -> StrategyConfig:
+    """Return the live F19 overlay with the approved 2.5% hybrid SL active.
+
+    ``pdf_f19_config()`` remains the uncapped baseline for paired research.
+    Early's overlay inherits this field, so both live tracks share the rule.
+    """
+
+    return replace(pdf_f19_config(), hybrid_sl_risk_pct=LIVE_HYBRID_SL_RISK_PCT)
+
+
 __all__ = [
     "ATTACHMENT_SHA256",
     "ENGINE_COMMIT",
     "ENGINE_REPOSITORY",
     "F19_NAME",
+    "LIVE_HYBRID_SL_RISK_PCT",
     "StrategyConfig",
     "pdf_f19_config",
+    "live_f19_config",
 ]

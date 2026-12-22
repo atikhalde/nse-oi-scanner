@@ -71,6 +71,7 @@ class StrategyConfig:
     # Execution & Fast 5-15 Bar Quick-Move Risk Rules (confirm_high, candle_low SL, BE @ +1R, 12-bar momentum timeout, max 3/day)
     entry_mode: str = "confirm_high"       # 'confirm_high' (next bar breaks signal high), 'close', or 'pullback_mid'
     sl_mode: str = "candle_low"            # 'candle_low' (proven best), 'candle_mid', or 'ema9'
+    hybrid_sl_risk_pct: float | None = None  # Optional actual-entry risk cap; live F19 uses 0.025
     sl_buffer_pct: float = 0.0002          # 0.02% buffer below signal candle low
     tp1_rr: float = 2.0                    # TP1 threshold at 1:2 risk-to-reward to arm EMA9 trailing
     tp1_partial_pct: float = 0.0           # 0.0 = trail 100% on EMA9 after TP1 for maximum rocket capture (e.g. +8.8% SIGACHI)

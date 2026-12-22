@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """M17 PDF/F19 full-NSE-EQ entry alerts on the M6 feed (paper research only).
 
-Early entries are detected at their completed signal bar's close+1 second.
-Core setups are not entries: they are detected only when the next completed
-5m bar confirms the signal high. Every symbol is evaluated as its feed future
-completes, but claims wait for the boundary's bounded retries and then use a
-deterministic entry-time/RVOL order. Missing bars alone get targeted retries.
+Early entries are detected at their completed signal bar's close+0.3 seconds
+by default. Core setups are not entries: authoritative entries are detected
+only when the next completed 5m bar confirms the signal high. Optional,
+disabled-by-default Core forming-candle notices are explicitly provisional and
+never claim entries. Every symbol is evaluated as its feed future completes,
+but claims wait for the boundary's bounded retries and then use a deterministic
+entry-time/RVOL order. Missing bars alone get targeted retries.
 
 The official NSE EQ universe is mandatory.  Neither the target's 214-symbol
 fallback nor this repository's 352-symbol F&O/M16 subset is ever read.  No
@@ -28,7 +30,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 import feeds
-from m17 import F19_NAME, pdf_f19_config
+from m17 import F19_NAME, live_f19_config
 from m17.daily import (
     completed_bars,
     compute_daily_context_from_daily_bars,
@@ -42,11 +44,13 @@ from m17.execution import (
     confirm_core_signal,
     entry_candidate_sort_key,
     entry_event_key,
+    intrabar_trigger_key,
+    observe_core_trigger,
 )
 from m17.feed import M6Feed, load_security_ids
 from m17.scanner import scan_bars
 from m17.state import EntryBook, StateError
-from m17.telegram import TelegramDelivery, credentials, format_m17_alert
+from m17.telegram import TelegramDelivery, credentials, format_m17_alert, format_provisional_alert
 from m17 import transport as yahoo_transport
 from m17.universe import ABSOLUTE_MINIMUM_EQ, UniverseError, load_universe
 
@@ -80,6 +84,18 @@ def _env_int(name: str, default: int) -> int:
         return int(float(os.getenv(name, default)))
     except (TypeError, ValueError):
         return int(default)
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return bool(default)
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be true/false, 1/0, yes/no, or on/off")
 
 
 def session_closes(day: date, first=FIRST_CLOSE, last=LAST_CLOSE) -> list[datetime]:
@@ -116,7 +132,7 @@ def session_skip_reason(now: datetime, stop_after_ist: str | None = None) -> str
     return None
 
 
-def next_wake_time(now: datetime, offset: float = 1.0, allow_rollover: bool = False):
+def next_wake_time(now: datetime, offset: float = 0.3, allow_rollover: bool = False):
     """Return (wake, candle_close), with wake exactly close+offset seconds."""
 
     for close in session_closes(now.date()):
@@ -170,6 +186,150 @@ class SymbolResult:
     events: list[EntryEvent]
     new_setup: object | None
     source: str
+    provisional: list[object] | None = None
+
+
+class ProvisionalMonitor:
+    """Bounded best-effort forming-row polling for one Core setup generation.
+
+    The monitor never scans entries or writes completed-bar buffers. It polls
+    only setups created at the just-completed boundary, using the same feed and
+    global request pacing as the runner. ``stop`` prevents late dispatch after
+    the next boundary; in-flight HTTP calls retain their existing timeouts.
+    """
+
+    def __init__(self, runner, boundary: datetime, *, poll_seconds: float | None = None):
+        self.runner = runner
+        self.boundary = pd.Timestamp(boundary)
+        self.expected = self.boundary - pd.Timedelta(minutes=CANDLE_MINUTES)
+        self.poll_seconds = float(runner.provisional_poll_seconds if poll_seconds is None else poll_seconds)
+        if not math.isfinite(self.poll_seconds) or self.poll_seconds <= 0:
+            raise ValueError("provisional poll interval must be finite and positive")
+        self._stop_event = threading.Event()
+        self._lifecycle_lock = threading.RLock()
+        self._thread = threading.Thread(target=self.run, name="m17-provisional", daemon=True)
+        setups = runner.book.load_setups()
+        self.setups = {
+            symbol: setup for symbol, setup in setups.items()
+            if setup.track == "core_confirm_high"
+            and pd.Timestamp(setup.timestamp) == self.expected
+        }
+
+    def start(self) -> None:
+        if self.setups:
+            self._thread.start()
+
+    def stop(self) -> None:
+        with self._lifecycle_lock:
+            self._stop_event.set()
+
+    def join(self, timeout: float | None = None) -> None:
+        if self._thread.is_alive():
+            self._thread.join(timeout)
+
+    def _outside_window(self, observed_at: datetime) -> bool:
+        ts = pd.Timestamp(observed_at)
+        return ts < self.boundary or ts >= self.boundary + pd.Timedelta(minutes=CANDLE_MINUTES)
+
+    def _poll_once(self) -> int:
+        if not self.setups or self._stop_event.is_set() or self.runner._stop.is_set():
+            return 0
+        poll_started = self.runner.clock()
+        if self._outside_window(poll_started):
+            return 0
+        attempted = len(self.setups)
+        errors = 0
+        triggers = 0
+        started = monotonic_time.monotonic()
+        # Feed calls are parallel but share the runner's process-wide pacing.
+        with ThreadPoolExecutor(
+            max_workers=min(self.runner.workers, attempted),
+            thread_name_prefix="m17-provisional-poll",
+        ) as pool:
+            futures = {
+                pool.submit(self.runner.feed.intraday, symbol, poll_started): symbol
+                for symbol in sorted(self.setups)
+            }
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    incoming, source = future.result()
+                except Exception as exc:
+                    errors += 1
+                    self.runner._audit(
+                        "provisional_feed_error",
+                        symbol=symbol,
+                        boundary=self.boundary.isoformat(),
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+                    continue
+                if self._stop_event.is_set() or self.runner._stop.is_set():
+                    break
+                observed_at = self.runner.clock()
+                if self._outside_window(observed_at):
+                    continue
+                try:
+                    found = self.runner._observe_provisional(
+                        symbol,
+                        self.setups[symbol],
+                        incoming,
+                        self.expected.to_pydatetime(),
+                    )
+                    with self._lifecycle_lock:
+                        if self._stop_event.is_set() or self.runner._stop.is_set():
+                            break
+                        for trigger in found:
+                            triggers += int(self.runner._dispatch_provisional(trigger))
+                except Exception as exc:
+                    # Feed/shape errors are visible and non-authoritative; state
+                    # and delivery failures remain fatal to the whole runner.
+                    if isinstance(exc, (StateError, RuntimeError)):
+                        self.runner._fatal_error = exc
+                        self.runner._stop.set()
+                        self.runner._audit(
+                            "provisional_monitor_fatal",
+                            symbol=symbol,
+                            error=f"{type(exc).__name__}: {exc}",
+                        )
+                        break
+                    errors += 1
+                    self.runner._audit(
+                        "provisional_observation_error",
+                        symbol=symbol,
+                        source=source,
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+        self.runner._audit(
+            "provisional_poll",
+            boundary=self.boundary.isoformat(),
+            attempted=attempted,
+            triggers=triggers,
+            errors=errors,
+            elapsed_s=monotonic_time.monotonic() - started,
+            observed_at=self.runner.clock().isoformat(),
+            feed_stats=feeds.feed_stats(),
+        )
+        return triggers
+
+    def run(self) -> None:
+        try:
+            while not self._stop_event.is_set() and not self.runner._stop.is_set():
+                started = monotonic_time.monotonic()
+                self._poll_once()
+                remaining = self.poll_seconds - (monotonic_time.monotonic() - started)
+                if self._stop_event.wait(max(0.0, remaining)):
+                    break
+        except Exception as exc:
+            self.runner._fatal_error = exc
+            self.runner._stop.set()
+            try:
+                self.runner._audit(
+                    "provisional_monitor_error",
+                    boundary=self.boundary.isoformat(),
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            except Exception:
+                pass
 
 
 class M17Runner:
@@ -192,10 +352,11 @@ class M17Runner:
         wake_offset: float | None = None,
         max_lag_seconds: float | None = None,
         retry_offsets=None,
+        provisional_alerts: bool | None = None,
         min_coverage: float | None = None,
         min_warmup_bars: int | None = None,
     ):
-        self.config = config or pdf_f19_config()
+        self.config = config or live_f19_config()
         self.clock = clock
         self.dry_run = bool(dry_run)
         if feed is None:
@@ -206,7 +367,7 @@ class M17Runner:
         self.feed = feed
         self.universe_provider = universe_provider or load_universe
         self.workers = max(1, int(workers or _env_int("M17_FETCH_WORKERS", 16)))
-        self.wake_offset = float(_env_float("M17_WAKE_OFFSET_SECONDS", 1.0) if wake_offset is None else wake_offset)
+        self.wake_offset = float(_env_float("M17_WAKE_OFFSET_SECONDS", 0.3) if wake_offset is None else wake_offset)
         self.max_lag_seconds = float(
             _env_float("M17_MAX_ALERT_LAG_SECONDS", 120.0) if max_lag_seconds is None else max_lag_seconds
         )
@@ -234,11 +395,21 @@ class M17Runner:
         if not math.isfinite(self.wake_offset) or self.wake_offset < 0 or self.wake_offset > self.max_lag_seconds:
             raise ValueError("M17 wake offset must be finite and between zero and the freshness budget")
         if retry_offsets is None:
-            raw = os.getenv("M17_RETRY_OFFSETS", "1,5,12,22")
+            raw = os.getenv("M17_RETRY_OFFSETS", "0.3,2.5,6,12")
             retry_offsets = tuple(float(x.strip()) for x in raw.split(",") if x.strip())
         self.retry_offsets = tuple(sorted(set(float(x) for x in retry_offsets)))
         if not self.retry_offsets or any(not math.isfinite(x) or x < 0 for x in self.retry_offsets):
             raise ValueError("M17_RETRY_OFFSETS must contain finite non-negative seconds")
+        self.provisional_alerts = (
+            _env_bool("M17_CORE_PROVISIONAL_ALERTS", False)
+            if provisional_alerts is None
+            else bool(provisional_alerts)
+        )
+        self.provisional_poll_seconds = float(_env_float("M17_PROVISIONAL_POLL_SECONDS", 1.0))
+        if not math.isfinite(self.provisional_poll_seconds) or self.provisional_poll_seconds <= 0:
+            raise ValueError("M17_PROVISIONAL_POLL_SECONDS must be finite and positive")
+        self.session_provisional_alerts = 0
+        self._provisional_counter_lock = threading.Lock()
 
         day = self.clock().date().isoformat()
         if book is None:
@@ -603,8 +774,53 @@ class M17Runner:
         )
         return result
 
+    def _observe_provisional(self, symbol: str, setup, merged: pd.DataFrame, expected: datetime) -> list:
+        """Return at most one explicitly provisional trigger for this feed pass.
+
+        No forming row is written to the completed-bar buffer. The exact row
+        and observation window are checked so a delayed/future response cannot
+        manufacture an early confirmation.
+        """
+
+        if not self.provisional_alerts or setup is None or setup.track != "core_confirm_high":
+            return []
+        boundary = pd.Timestamp(expected) + pd.Timedelta(minutes=CANDLE_MINUTES)
+        observed_at = self.clock()
+        observed_ts = pd.Timestamp(observed_at)
+        if observed_ts < boundary or observed_ts >= boundary + pd.Timedelta(minutes=CANDLE_MINUTES):
+            return []
+        rows = merged[pd.to_datetime(merged["timestamp"]) == boundary]
+        if len(rows) != 1:
+            self._audit(
+                "provisional_forming_bar_unavailable",
+                symbol=symbol,
+                forming_timestamp=boundary.isoformat(),
+                observed_at=observed_at.isoformat(),
+                rows=len(rows),
+            )
+            return []
+        try:
+            trigger = observe_core_trigger(
+                setup,
+                rows.iloc[0],
+                self.config,
+                observed_at=observed_at,
+                interval_minutes=CANDLE_MINUTES,
+            )
+        except ConfirmationError as exc:
+            self._audit(
+                "provisional_not_triggered",
+                symbol=symbol,
+                setup_timestamp=setup.timestamp.isoformat(),
+                forming_timestamp=boundary.isoformat(),
+                observed_at=observed_at.isoformat(),
+                reason=str(exc),
+            )
+            return []
+        return [trigger]
+
     def _analyze_symbol(self, symbol: str, expected: datetime, now: datetime) -> SymbolResult:
-        """Fetch and analyze one symbol independently; no shared mutable writes."""
+        """Fetch and analyze one symbol independently; no entry claim is made."""
 
         incoming, source = self.feed.intraday(symbol, now)
         merged = merge_intraday_bars(self.buffers.get(symbol), incoming)
@@ -652,36 +868,160 @@ class M17Runner:
                     new_setup = signal
                 else:
                     raise ValueError(f"unsupported M17 signal track: {signal.track}")
-        return SymbolResult(symbol, closed, events, new_setup, source)
+        provisional = self._observe_provisional(symbol, new_setup, merged, expected)
+        return SymbolResult(symbol, closed, events, new_setup, source, provisional)
+
+    def _send_attempt(self, key: str, attempted_at: str, *, provisional: bool = False) -> None:
+        """Record the actual transport attempt timestamp in state and audit."""
+
+        self.book.mark_send_attempt(key, attempted_at, provisional=provisional)
+        self._audit(
+            "telegram_send_attempt",
+            key=key,
+            alert_kind="provisional" if provisional else "entry",
+            send_attempted_at=attempted_at,
+            timestamp_semantics="delivery worker immediately before Telegram transport; not queue time",
+        )
+
+    def _delivery_failed(self, key: str, exc: Exception, *, provisional: bool = False) -> None:
+        self._fatal_error = exc
+        self._stop.set()
+        try:
+            self._audit(
+                "delivery_callback_error",
+                key=key,
+                alert_kind="provisional" if provisional else "entry",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+        except Exception:
+            pass
+        print(f"M17_FAIL delivery callback {key}: {type(exc).__name__}: {exc}", flush=True)
 
     def _delivery_done(self, future, key: str, boundary: datetime, queued_monotonic: float) -> None:
         try:
             ok, detail = future.result()
             finished = self.clock()
             delivery_s = monotonic_time.monotonic() - queued_monotonic
+            attempted_at = self.book.send_attempted_at(key)
             self.book.mark_delivery(
                 key,
                 sent=bool(ok),
                 detail=str(detail),
                 finished_at=finished.isoformat(),
                 delivery_latency_s=delivery_s,
+                send_attempted_at=attempted_at,
             )
             self._audit(
                 "telegram_delivery",
                 key=key,
+                alert_kind="entry",
                 sent=bool(ok),
                 detail=str(detail),
+                send_attempted_at=attempted_at,
                 queue_to_complete_s=delivery_s,
                 total_after_close_s=(finished - boundary).total_seconds(),
             )
         except Exception as exc:
-            self._fatal_error = exc
-            self._stop.set()
-            try:
-                self._audit("delivery_callback_error", key=key, error=f"{type(exc).__name__}: {exc}")
-            except Exception:
-                pass
-            print(f"M17_FAIL delivery callback {key}: {type(exc).__name__}: {exc}", flush=True)
+            self._delivery_failed(key, exc)
+
+    def _provisional_delivery_done(self, future, key: str, boundary: datetime, queued_monotonic: float) -> None:
+        try:
+            ok, detail = future.result()
+            finished = self.clock()
+            delivery_s = monotonic_time.monotonic() - queued_monotonic
+            attempted_at = self.book.send_attempted_at(key, provisional=True)
+            self.book.mark_delivery(
+                key,
+                sent=bool(ok),
+                detail=str(detail),
+                finished_at=finished.isoformat(),
+                delivery_latency_s=delivery_s,
+                provisional=True,
+                send_attempted_at=attempted_at,
+            )
+            self._audit(
+                "telegram_delivery",
+                key=key,
+                alert_kind="provisional",
+                sent=bool(ok),
+                detail=str(detail),
+                send_attempted_at=attempted_at,
+                queue_to_complete_s=delivery_s,
+                total_after_close_s=(finished - boundary).total_seconds(),
+            )
+        except Exception as exc:
+            self._delivery_failed(key, exc, provisional=True)
+
+    def _dispatch_provisional(self, trigger) -> bool:
+        """Send a separate notice without claiming an entry or daily slot."""
+
+        signal = trigger.signal
+        key = intrabar_trigger_key(signal.symbol, signal.timeframe, trigger.setup_timestamp)
+        record = self.book.claim_provisional(
+            key,
+            signal.symbol,
+            signal,
+            setup_timestamp=trigger.setup_timestamp,
+            forming_timestamp=trigger.forming_timestamp,
+            observed_at=trigger.observed_at.isoformat(),
+        )
+        if record is None:
+            self._audit("provisional_suppressed", key=key, symbol=signal.symbol, reason="duplicate setup")
+            return False
+        with self._provisional_counter_lock:
+            self.session_provisional_alerts += 1
+        self._audit(
+            "provisional_claimed",
+            key=key,
+            symbol=signal.symbol,
+            setup_timestamp=trigger.setup_timestamp.isoformat(),
+            forming_timestamp=trigger.forming_timestamp.isoformat(),
+            observed_at=trigger.observed_at.isoformat(),
+            observed_high=trigger.observed_high,
+            setup_high=trigger.setup_high,
+            indicative_entry_price=signal.entry_price,
+            indicative_stop_price=signal.stop_price,
+            entry_daily_count=self.book.daily_count(),
+            consumes_entry_cap=False,
+        )
+        text = format_provisional_alert(trigger)
+        print("\n" + text + "\n", flush=True)
+        if self.dry_run:
+            self.book.mark_delivery(
+                key,
+                sent=None,
+                detail="dry-run; no Telegram message sent",
+                finished_at=self.clock().isoformat(),
+                delivery_latency_s=0.0,
+                provisional=True,
+                send_attempted_at=None,
+            )
+            self._audit("provisional_queued", key=key, dry_run=True, send_attempted_at=None)
+            return True
+        queued = monotonic_time.monotonic()
+        self.notifier.send_async(
+            text,
+            callback=lambda future: self._provisional_delivery_done(future, key, trigger.forming_timestamp, queued),
+            on_attempt=lambda attempted_at: self._send_attempt(key, attempted_at, provisional=True),
+        )
+        self._audit("provisional_queued", key=key, dry_run=False)
+        return True
+
+    def _dispatch_provisional_candidates(self, candidates: list) -> int:
+        # Provisional ordering is independent of entry-candidate/cap ordering.
+        claimed = 0
+        ordered = sorted(
+            candidates,
+            key=lambda trigger: (
+                trigger.forming_timestamp,
+                trigger.observed_at,
+                trigger.signal.symbol,
+                trigger.setup_timestamp,
+            ),
+        )
+        for trigger in ordered:
+            claimed += int(self._dispatch_provisional(trigger))
+        return claimed
 
     def _dispatch_event(self, event: EntryEvent, boundary: datetime) -> bool:
         signal = event.signal
@@ -705,12 +1045,14 @@ class M17Runner:
             self._audit("entry_suppressed", key=key, symbol=signal.symbol, daily_count=self.book.daily_count())
             return False
         rank = int(record["rank"])
+        provisional_key = intrabar_trigger_key(signal.symbol, signal.timeframe, event.setup_timestamp)
         text = format_m17_alert(
             signal,
             rank=rank,
             max_per_day=self.config.max_trades_per_day,
             dispatch_latency_s=latency,
             setup_timestamp=event.setup_timestamp,
+            provisional_followup=self.book.has_provisional(provisional_key),
         )
         self.session_alerts_claimed += 1
         self._audit(
@@ -722,8 +1064,14 @@ class M17Runner:
             setup_timestamp=event.setup_timestamp.isoformat(),
             entry_timestamp=signal.timestamp.isoformat(),
             entry_price=signal.entry_price,
+            structural_stop_price=getattr(signal, "structural_stop_price", None),
+            structural_risk_pct=getattr(signal, "structural_risk_pct", None),
             stop_price=signal.stop_price,
+            risk_pct=signal.risk_pct,
+            hybrid_sl_risk_pct=getattr(signal, "hybrid_sl_risk_pct", None),
+            sl_cap_applied=bool(getattr(signal, "sl_cap_applied", False)),
             tp1_price=signal.tp1_price,
+            provisional_followup=self.book.has_provisional(provisional_key),
             dispatch_latency_s=latency,
             daily_count=self.book.daily_count(),
         )
@@ -733,6 +1081,7 @@ class M17Runner:
                 "entry_queued",
                 key=key,
                 dry_run=True,
+                send_attempted_at=None,
                 queue_latency_s=(self.clock() - boundary).total_seconds(),
             )
             self.book.mark_delivery(
@@ -741,12 +1090,14 @@ class M17Runner:
                 detail="dry-run; no Telegram message sent",
                 finished_at=self.clock().isoformat(),
                 delivery_latency_s=0.0,
+                send_attempted_at=None,
             )
             return True
         queued = monotonic_time.monotonic()
         self.notifier.send_async(
             text,
             callback=lambda future: self._delivery_done(future, key, boundary, queued),
+            on_attempt=lambda attempted_at: self._send_attempt(key, attempted_at),
         )
         self._audit(
             "entry_queued",
@@ -771,6 +1122,8 @@ class M17Runner:
             pending = list(self.eligible_symbols)
             fired: list = []
             candidates: list[EntryEvent] = []
+            provisional_candidates: list = []
+            provisional_fired = 0
             processed_symbols: set[str] = set()
             for pass_index, offset in enumerate(offsets, start=1):
                 if self._stop.is_set() or not pending:
@@ -790,6 +1143,7 @@ class M17Runner:
                 next_pending: list[str] = []
                 attempted = len(pending)
                 candidates_before_pass = len(candidates)
+                provisional_before_pass = len(provisional_candidates)
                 pass_started = monotonic_time.monotonic()
                 with ThreadPoolExecutor(
                     max_workers=min(self.workers, len(pending)), thread_name_prefix="m17-poll"
@@ -822,6 +1176,7 @@ class M17Runner:
                         # Hold claims until every bounded retry has finished so
                         # feed completion order cannot consume the daily cap.
                         candidates.extend(result.events)
+                        provisional_candidates.extend(result.provisional or [])
                         self._audit(
                             "symbol_processed",
                             symbol=symbol,
@@ -847,6 +1202,8 @@ class M17Runner:
                     pending=len(pending),
                     candidates_this_pass=len(candidates) - candidates_before_pass,
                     candidates_total=len(candidates),
+                    provisional_this_pass=len(provisional_candidates) - provisional_before_pass,
+                    provisional_total=len(provisional_candidates),
                     claimed_this_pass=0,
                     claimed_total=len(fired),
                     dispatch_deferred=True,
@@ -854,9 +1211,14 @@ class M17Runner:
                 )
                 print(
                     f"M17 {expected.strftime('%H:%M')} pass {pass_index} (+{offset:g}s): "
-                    f"pending={len(pending)} candidates={len(candidates)}",
+                    f"pending={len(pending)} candidates={len(candidates)} "
+                    f"provisional={len(provisional_candidates) - provisional_before_pass}",
                     flush=True,
                 )
+                provisional_fired += self._dispatch_provisional_candidates(
+                    provisional_candidates[provisional_before_pass:]
+                )
+                self._raise_fatal()
             self._raise_fatal()
             if candidates and not self._stop.is_set():
                 ordered_candidates = sorted(
@@ -910,6 +1272,8 @@ class M17Runner:
                 missing=len(pending),
                 candidates=len(candidates),
                 claims=len(fired),
+                provisional_candidates=len(provisional_candidates),
+                provisional_claims=provisional_fired,
                 cycle_wall_s=monotonic_time.monotonic() - cycle_started,
                 cycle_lag_s=cycle_lag_s,
                 max_lag_s=self.max_lag_seconds,
@@ -944,34 +1308,61 @@ class M17Runner:
         stats = self.prepare_session(now.date())
         startup = (
             f"🟢 M17 F19 research scanner online | universe={stats['universe']} NSE EQ | "
-            f"ready={stats['ready']} | feed=M6 Yahoo→Dhan fallback | close+1s best effort | "
-            "early close + next-bar core confirm | alerts only, no orders"
+            f"ready={stats['ready']} | feed=M6 Yahoo→Dhan fallback | close+{self.wake_offset:g}s best effort | "
+            f"early close + next-bar core confirm | hybrid SL={self.config.hybrid_sl_risk_pct} | "
+            f"provisional Core alerts={'on' if self.provisional_alerts else 'off'} | alerts only, no orders"
         )
         print(startup, flush=True)
         self._audit("session_started", **stats)
         if self.notifier and not self.dry_run:
             self.notifier.send_async(startup)
 
-        for close in session_closes(now.date()):
-            if stop_after_ist and close.strftime("%H:%M") > stop_after_ist:
-                break
-            if max_runtime_minutes and (monotonic_time.monotonic() - started) / 60 >= max_runtime_minutes:
-                break
-            wake = close + timedelta(seconds=self.wake_offset)
-            current = self.clock()
-            if current > wake + timedelta(seconds=self.max_lag_seconds):
-                self._audit("cycle_skipped_stale", boundary=close.isoformat(), now=current.isoformat())
-                continue
-            self._sleep_until(wake)
-            if self._stop.is_set():
-                self._raise_fatal()
-                break
-            offsets = (self.wake_offset,) + tuple(x for x in self.retry_offsets if x > self.wake_offset)
-            self.run_boundary_cycle(close, retry_offsets=offsets)
+        monitor = None
+        monitors = []
+        try:
+            for close in session_closes(now.date()):
+                if stop_after_ist and close.strftime("%H:%M") > stop_after_ist:
+                    break
+                if max_runtime_minutes and (monotonic_time.monotonic() - started) / 60 >= max_runtime_minutes:
+                    break
+                wake = close + timedelta(seconds=self.wake_offset)
+                current = self.clock()
+                if current > wake + timedelta(seconds=self.max_lag_seconds):
+                    if monitor is not None:
+                        monitor.stop()
+                        monitor = None
+                    self._audit("cycle_skipped_stale", boundary=close.isoformat(), now=current.isoformat())
+                    continue
+                # The previous monitor runs during this wait, then is stopped
+                # before any completed-bar analysis for the new boundary.
+                self._sleep_until(wake)
+                if monitor is not None:
+                    monitor.stop()
+                    monitor = None
+                if self._stop.is_set():
+                    self._raise_fatal()
+                    break
+                offsets = (self.wake_offset,) + tuple(x for x in self.retry_offsets if x > self.wake_offset)
+                self.run_boundary_cycle(close, retry_offsets=offsets)
+                if self.provisional_alerts and not self._stop.is_set():
+                    monitor = ProvisionalMonitor(self, close)
+                    monitors.append(monitor)
+                    monitor.start()
+        finally:
+            if monitor is not None:
+                monitor.stop()
+            for item in monitors:
+                item.stop()
+            # Feed calls use their existing bounded HTTP timeouts. Joining here
+            # prevents a late monitor send after TelegramDelivery.close().
+            for item in monitors:
+                item.join()
+        self._raise_fatal()
         self._audit(
             "session_complete",
             cycles=self.session_cycles_run,
             claims=self.session_alerts_claimed,
+            provisional_alerts=self.session_provisional_alerts,
             daily_count=self.book.daily_count(),
         )
 
@@ -1000,6 +1391,12 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--test-alert", action="store_true", help="Send one dedicated-M17 Telegram self-test")
     mode.add_argument("--check-universe", action="store_true", help="Fetch/validate official NSE EQ universe only")
     parser.add_argument("--dry-run", action="store_true", help="Print entries; never send Telegram or write live state")
+    parser.add_argument(
+        "--core-provisional-alerts",
+        action="store_true",
+        default=None,
+        help="Opt in to non-authoritative Core forming-candle notices (default: off)",
+    )
     parser.add_argument("--stop-after-ist", default=None, help="Session cutoff HH:MM; the equal close is included")
     parser.add_argument("--max-runtime-min", type=int, default=None)
     parser.add_argument("--workers", type=int, default=None)
@@ -1066,6 +1463,7 @@ def main(argv=None) -> int:
                     report_dir=args.report_dir or None,
                     workers=args.workers,
                     min_coverage=args.min_coverage,
+                    provisional_alerts=args.core_provisional_alerts,
                 )
                 if args.prepare_only:
                     print(json.dumps(runner.prepare_session(), indent=2, default=str), flush=True)
@@ -1085,12 +1483,17 @@ def main(argv=None) -> int:
     if runner is not None:
         try:
             runner._raise_fatal()
+            snapshot = runner.book.snapshot()
             incomplete = [
-                key for key, record in runner.book.snapshot()["entries"].items()
+                key for key, record in snapshot["entries"].items()
                 if record.get("status") in {"claimed", "failed"}
             ]
+            incomplete += [
+                "PROVISIONAL|" + key for key, record in snapshot.get("provisional", {}).items()
+                if record.get("status") in {"provisional_claimed", "failed"}
+            ]
             if incomplete:
-                raise StateError(f"{len(incomplete)} M17 entries have incomplete/failed delivery")
+                raise StateError(f"{len(incomplete)} M17 alerts have incomplete/failed delivery")
         except StateError as exc:
             print(f"M17_FAIL {exc}", flush=True)
             status = 1

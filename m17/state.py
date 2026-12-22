@@ -42,7 +42,7 @@ class EntryBook:
         self.path = Path(path) if path else None
         self.day = str(day)
         self._lock = threading.RLock()
-        self._data = {"date": self.day, "entries": {}, "setups": {}}
+        self._data = {"date": self.day, "entries": {}, "setups": {}, "provisional": {}}
         if self.path and self.path.exists():
             try:
                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
@@ -50,14 +50,21 @@ class EntryBook:
                 raise StateError(f"cannot read {self.path}: {exc}; refusing to alert") from exc
             if not isinstance(loaded, dict) or not isinstance(loaded.get("entries"), dict) or not isinstance(loaded.get("setups"), dict):
                 raise StateError(f"invalid {self.path} structure; refusing to alert")
+            if "provisional" in loaded and not isinstance(loaded["provisional"], dict):
+                raise StateError(f"invalid {self.path} provisional structure; refusing to alert")
             if loaded.get("date") == self.day:
                 self._data = loaded
+                self._data.setdefault("provisional", {})
             # A prior-day file is replaced on the first new-day save.  The
             # append-only report artifact retains the prior day's audit trail.
         # Validate all persisted signals before any feed work or alert dispatch.
         for record in self._data["entries"].values():
             if not isinstance(record, dict) or "signal" not in record:
                 raise StateError("invalid persisted M17 entry record")
+            signal_from_dict(record["signal"])
+        for record in self._data["provisional"].values():
+            if not isinstance(record, dict) or "signal" not in record:
+                raise StateError("invalid persisted M17 provisional record")
             signal_from_dict(record["signal"])
         self.load_setups()
 
@@ -86,6 +93,64 @@ class EntryBook:
     def daily_count(self) -> int:
         with self._lock:
             return len(self._data["entries"])
+
+    def claim_provisional(
+        self,
+        key: str,
+        symbol: str,
+        signal: Signal,
+        *,
+        setup_timestamp: datetime,
+        forming_timestamp: datetime,
+        observed_at: str,
+    ) -> dict | None:
+        """Deduplicate a notice without touching entry caps or entry keys."""
+
+        with self._lock:
+            records = self._data["provisional"]
+            if key in records:
+                return None
+            record = {
+                "key": key,
+                "symbol": symbol.upper(),
+                "setup_timestamp": setup_timestamp.isoformat(),
+                "forming_timestamp": forming_timestamp.isoformat(),
+                "observed_at": observed_at,
+                "signal": signal_to_dict(signal),
+                "status": "provisional_claimed",
+                "delivery": {"attempts": 0, "send_attempted_at": None},
+            }
+            records[key] = record
+            try:
+                self._save_locked()
+            except Exception:
+                records.pop(key, None)
+                raise
+            return deepcopy(record)
+
+    def has_provisional(self, key: str) -> bool:
+        with self._lock:
+            return key in self._data["provisional"]
+
+    def send_attempted_at(self, key: str, *, provisional: bool = False) -> str | None:
+        with self._lock:
+            collection = self._data["provisional" if provisional else "entries"]
+            record = collection.get(key)
+            if record is None:
+                raise StateError(f"send timestamp requested for unknown M17 alert {key}")
+            return record.get("delivery", {}).get("send_attempted_at")
+
+    def mark_send_attempt(self, key: str, attempted_at: str, *, provisional: bool = False) -> None:
+        """Persist the transport attempt timestamp, not its earlier queue time."""
+
+        with self._lock:
+            collection = self._data["provisional" if provisional else "entries"]
+            record = collection.get(key)
+            if record is None:
+                raise StateError(f"send attempt for unknown M17 alert {key}")
+            delivery = record.setdefault("delivery", {})
+            delivery["send_attempted_at"] = attempted_at
+            self._save_locked()
 
     def claim(
         self,
@@ -134,11 +199,15 @@ class EntryBook:
         detail: str,
         finished_at: str,
         delivery_latency_s: float,
+        provisional: bool = False,
+        send_attempted_at: str | None = None,
     ) -> None:
         with self._lock:
-            record = self._data["entries"].get(key)
+            collection = self._data["provisional" if provisional else "entries"]
+            record = collection.get(key)
             if record is None:
-                raise StateError(f"delivery callback for unknown M17 entry {key}")
+                kind = "provisional alert" if provisional else "entry"
+                raise StateError(f"delivery callback for unknown M17 {kind} {key}")
             delivery = record.setdefault("delivery", {})
             delivery["attempts"] = int(delivery.get("attempts", 0)) + 1
             delivery.update(
@@ -146,6 +215,10 @@ class EntryBook:
                 finished_at=finished_at,
                 delivery_latency_s=round(float(delivery_latency_s), 6),
             )
+            if send_attempted_at is not None:
+                delivery["send_attempted_at"] = send_attempted_at
+            else:
+                delivery.setdefault("send_attempted_at", None)
             record["status"] = "sent" if sent is True else ("failed" if sent is False else "dry_run")
             self._save_locked()
 

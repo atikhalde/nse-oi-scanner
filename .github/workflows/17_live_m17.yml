@@ -8,6 +8,10 @@ on:
         type: choice
         default: session
         options: [session, once, dry-run, test-alert, check-universe]
+      provisional_alerts:
+        description: "Opt in to non-authoritative Core forming-candle notices (off by default)"
+        type: boolean
+        default: false
   # 08:45 IST. The 360-minute job and 14:40 runner cutoff include the last
   # 14:30 setup's next-bar core confirmation at 14:40. Actions scheduling and
   # public-feed publication are best effort, never a zero-latency guarantee.
@@ -33,9 +37,11 @@ jobs:
       M17_CHAT_ID: ${{ secrets.M17_CHAT_ID }}
       # Optional M6-feed fallback only. It never supplies the scan universe.
       DHAN_TOKEN: ${{ secrets.DHAN_TOKEN }}
-      M17_WAKE_OFFSET_SECONDS: "1.0"
+      M17_WAKE_OFFSET_SECONDS: "0.3"
       M17_MAX_ALERT_LAG_SECONDS: "120"
-      M17_RETRY_OFFSETS: "1,5,12,22"
+      M17_RETRY_OFFSETS: "0.3,2.5,6,12"
+      M17_CORE_PROVISIONAL_ALERTS: ${{ github.event.inputs.provisional_alerts || 'false' }}
+      M17_PROVISIONAL_POLL_SECONDS: "1.0"
       M17_FETCH_WORKERS: "16"
       # 12.5 request starts/second across ALL M17 workers, based on the
       # documented hosted load replay. A 429 opens one process-wide cooldown;
@@ -69,6 +75,7 @@ jobs:
           python -u test_m17_transport.py
           python -u test_m17_entry_rules.py
           python -u test_m17_runner.py
+          python -u test_m17_hybrid_sl.py
 
       - name: Run selected M17 mode
         run: |

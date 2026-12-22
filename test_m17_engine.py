@@ -12,7 +12,7 @@ from unittest import mock
 
 import pandas as pd
 
-from m17 import ENGINE_COMMIT, pdf_f19_config
+from m17 import ENGINE_COMMIT, live_f19_config, pdf_f19_config
 from m17.backtest import BREAKEVEN_EPS, TRADE_COLUMNS, compute_metrics, run_backtest
 from m17.execution import ConfirmationError, confirm_core_signal
 from m17.indicators import add_features
@@ -125,15 +125,27 @@ class ProvenanceTests(unittest.TestCase):
         provenance = json.loads((ROOT / "m17" / "provenance.json").read_text())
         self.assertEqual(provenance["engine_commit"], ENGINE_COMMIT)
         self.assertIn("7 early + 7 core", provenance["research_warning"])
-        for name in ("config.py", "models.py", "scanner.py"):
-            digest = hashlib.sha256((ROOT / "m17" / name).read_bytes()).hexdigest()
-            self.assertEqual(digest, provenance["original_aff64e0_file_sha256"][name], name)
         # Original hashes remain recorded, while each intentional engine
         # adaptation is separately pinned to its reviewed worktree hash.
-        for name in ("indicators.py", "backtest.py"):
+        for name in ("indicators.py", "backtest.py", "config.py", "models.py", "scanner.py"):
             digest = hashlib.sha256((ROOT / "m17" / name).read_bytes()).hexdigest()
             self.assertNotEqual(digest, provenance["original_aff64e0_file_sha256"][name], name)
             self.assertEqual(digest, provenance["validated_adaptation_sha256"][name], name)
+        experiment = provenance["experimental_hybrid_sl"]
+        self.assertEqual(experiment["status"], "live_active_core_and_early")
+        self.assertIsNone(pdf_f19_config().hybrid_sl_risk_pct)
+        self.assertEqual(live_f19_config().hybrid_sl_risk_pct, 0.025)
+        self.assertEqual(experiment["risk_cap_pct"], 0.025)
+        self.assertEqual(set(experiment["tracks"]), {"core_confirm_high", "early_2bar_close"})
+        self.assertTrue(experiment["existing_structural_actual_fill_rejection_preserved"])
+        self.assertTrue(experiment["historical_comparison"].startswith("Not run:"))
+        for name, expected in experiment["files_sha256"].items():
+            digest = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+            self.assertEqual(digest, expected, name)
+        for name, expected in experiment["live_files_sha256"].items():
+            digest = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+            self.assertEqual(digest, expected, name)
+        self.assertIn("live_f19_config", (ROOT / "m17_runner.py").read_text())
 
 
 class BreakevenTests(unittest.TestCase):
