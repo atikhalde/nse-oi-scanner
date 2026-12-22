@@ -1,0 +1,9466 @@
+{
+  "coverage": {
+    "candles_expected": 72,
+    "candles_scored": 72,
+    "first": "09:15",
+    "last": "15:10",
+    "oi_candles": 14634,
+    "symbols_scored": 350
+  },
+  "date": "2026-12-22",
+  "generated": "2026-12-22T15:43:39+05:30",
+  "kind": "edge",
+  "schema": "m16-edge-1",
+  "stocks": [
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 10.16,
+      "oi_pct_avg": 5.36,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 62.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 35.4,
+          "best": 67.7
+        },
+        "structure": {
+          "avg": 75.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 41.4,
+          "best": 86.8
+        }
+      },
+      "symbol": "360ONE"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -1.12,
+      "oi_pct_avg": 0.42,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 65.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.4,
+          "best": 6.3
+        },
+        "structure": {
+          "avg": 69.0,
+          "best": 98.5
+        },
+        "volume": {
+          "avg": 49.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "ABB"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.35,
+      "oi_pct_avg": 2.04,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 59.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 13.6,
+          "best": 29.0
+        },
+        "structure": {
+          "avg": 75.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.2,
+          "best": 93.2
+        }
+      },
+      "symbol": "ADANIPORTS"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.35,
+      "oi_pct_avg": 0.15,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 66.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.4,
+          "best": 2.3
+        },
+        "structure": {
+          "avg": 71.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.7,
+          "best": 98.4
+        }
+      },
+      "symbol": "AMBUJACEM"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.05,
+      "oi_pct_avg": 1.74,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 60.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.6,
+          "best": 13.7
+        },
+        "structure": {
+          "avg": 72.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 47.5,
+          "best": 88.1
+        }
+      },
+      "symbol": "ANANDRATHI"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.57,
+      "oi_pct_avg": 0.81,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 61.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.3,
+          "best": 17.1
+        },
+        "structure": {
+          "avg": 68.4,
+          "best": 96.9
+        },
+        "volume": {
+          "avg": 38.4,
+          "best": 94.8
+        }
+      },
+      "symbol": "APOLLOHOSP"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.78,
+      "oi_pct_avg": 3.23,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 63.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 21.4,
+          "best": 38.5
+        },
+        "structure": {
+          "avg": 72.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.8,
+          "best": 84.9
+        }
+      },
+      "symbol": "ASIANPAINT"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.0,
+      "oi_pct_avg": 2.58,
+      "sector": "BUILDMAT",
+      "signals": {
+        "flow": {
+          "avg": 63.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.0,
+          "best": 33.3
+        },
+        "structure": {
+          "avg": 75.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 45.9,
+          "best": 80.2
+        }
+      },
+      "symbol": "ASTRAL"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.94,
+      "oi_pct_avg": 2.83,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.8,
+          "best": 39.6
+        },
+        "structure": {
+          "avg": 73.2,
+          "best": 99.7
+        },
+        "volume": {
+          "avg": 50.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "BHARTIARTL"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 10.56,
+      "oi_pct_avg": 5.02,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 66.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 33.5,
+          "best": 70.4
+        },
+        "structure": {
+          "avg": 69.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 44.1,
+          "best": 98.3
+        }
+      },
+      "symbol": "BHEL"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.57,
+      "oi_pct_avg": 1.28,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 60.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.6,
+          "best": 5.1
+        },
+        "structure": {
+          "avg": 70.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.2,
+          "best": 56.6
+        }
+      },
+      "symbol": "BSE"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.46,
+      "oi_pct_avg": 0.73,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 66.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.8,
+          "best": 9.7
+        },
+        "structure": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.1,
+          "best": 73.0
+        }
+      },
+      "symbol": "CAMS"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.43,
+      "oi_pct_avg": 2.26,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 59.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.5,
+          "best": 6.9
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.0,
+          "best": 62.5
+        }
+      },
+      "symbol": "CDSL"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.24,
+      "oi_pct_avg": 0.54,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 65.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 8.3
+        },
+        "structure": {
+          "avg": 70.5,
+          "best": 98.9
+        },
+        "volume": {
+          "avg": 46.1,
+          "best": 99.3
+        }
+      },
+      "symbol": "CGPOWER"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -7.96,
+      "oi_pct_avg": 5.75,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 52.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.5,
+          "best": 15.9
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.8,
+          "best": 90.8
+        }
+      },
+      "symbol": "CONCOR"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 9.09,
+      "oi_pct_avg": 1.86,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 66.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.8,
+          "best": 60.6
+        },
+        "structure": {
+          "avg": 70.6,
+          "best": 99.7
+        },
+        "volume": {
+          "avg": 47.1,
+          "best": 94.8
+        }
+      },
+      "symbol": "CUMMINSIND"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.16,
+      "oi_pct_avg": 2.09,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 61.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.2,
+          "best": 6.3
+        },
+        "structure": {
+          "avg": 70.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 41.1,
+          "best": 77.5
+        }
+      },
+      "symbol": "ENRIN"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.64,
+      "oi_pct_avg": 0.5,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 57.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.3,
+          "best": 3.3
+        },
+        "structure": {
+          "avg": 70.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 15.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "FORTIS"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 13.68,
+      "oi_pct_avg": 8.37,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 61.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 55.8,
+          "best": 91.2
+        },
+        "structure": {
+          "avg": 71.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 51.5,
+          "best": 97.1
+        }
+      },
+      "symbol": "GRASIM"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -4.63,
+      "oi_pct_avg": 2.02,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 65.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.5,
+          "best": 9.3
+        },
+        "structure": {
+          "avg": 71.1,
+          "best": 99.6
+        },
+        "volume": {
+          "avg": 44.5,
+          "best": 80.7
+        }
+      },
+      "symbol": "GVT&D"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.58,
+      "oi_pct_avg": 1.04,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 61.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.9,
+          "best": 10.5
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 97.4
+        },
+        "volume": {
+          "avg": 43.7,
+          "best": 89.5
+        }
+      },
+      "symbol": "HDFCLIFE"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 19.91,
+      "oi_pct_avg": 9.25,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 63.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 55.0,
+          "best": 100.0
+        },
+        "structure": {
+          "avg": 72.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.6,
+          "best": 69.4
+        }
+      },
+      "symbol": "IDEA"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 57.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.1,
+          "best": 80.8
+        }
+      },
+      "symbol": "IEX"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.5,
+      "oi_pct_avg": 2.55,
+      "sector": "TRAVEL",
+      "signals": {
+        "flow": {
+          "avg": 58.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.0,
+          "best": 23.3
+        },
+        "structure": {
+          "avg": 67.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.2,
+          "best": 76.1
+        }
+      },
+      "symbol": "INDHOTEL"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 8.39,
+      "oi_pct_avg": 3.08,
+      "sector": "TRAVEL",
+      "signals": {
+        "flow": {
+          "avg": 65.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 20.5,
+          "best": 55.9
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.3,
+          "best": 82.6
+        }
+      },
+      "symbol": "INDIGO"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.61,
+      "oi_pct_avg": 3.42,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 22.8,
+          "best": 44.1
+        },
+        "structure": {
+          "avg": 75.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.3,
+          "best": 86.8
+        }
+      },
+      "symbol": "INDUSTOWER"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.87,
+      "oi_pct_avg": 0.46,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.9,
+          "best": 1.7
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.7,
+          "best": 67.8
+        }
+      },
+      "symbol": "IRFC"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.68,
+      "oi_pct_avg": 1.2,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 59.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.7,
+          "best": 17.9
+        },
+        "structure": {
+          "avg": 71.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.9,
+          "best": 68.5
+        }
+      },
+      "symbol": "KEI"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.04,
+      "oi_pct_avg": 1.11,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.2,
+          "best": 4.1
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 46.3,
+          "best": 76.3
+        }
+      },
+      "symbol": "LICI"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.67,
+      "oi_pct_avg": 0.15,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 58.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.4,
+          "best": 1.7
+        },
+        "structure": {
+          "avg": 69.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.6,
+          "best": 71.9
+        }
+      },
+      "symbol": "MAXHEALTH"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.37,
+      "oi_pct_avg": 2.55,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 60.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.0,
+          "best": 29.1
+        },
+        "structure": {
+          "avg": 73.0,
+          "best": 99.9
+        },
+        "volume": {
+          "avg": 38.4,
+          "best": 81.4
+        }
+      },
+      "symbol": "MCX"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.88,
+      "oi_pct_avg": 0.5,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.0,
+          "best": 1.8
+        },
+        "structure": {
+          "avg": 76.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.3,
+          "best": 81.2
+        }
+      },
+      "symbol": "MOTILALOFS"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.92,
+      "oi_pct_avg": 0.51,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 59.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.1,
+          "best": 3.1
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 54.2,
+          "best": 79.5
+        }
+      },
+      "symbol": "NAM-INDIA"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.08,
+      "oi_pct_avg": 0.4,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 55.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.4,
+          "best": 5.7
+        },
+        "structure": {
+          "avg": 75.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.6,
+          "best": 100.0
+        }
+      },
+      "symbol": "NAVINFLUOR"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.44,
+      "oi_pct_avg": 1.21,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 65.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.0,
+          "best": 16.3
+        },
+        "structure": {
+          "avg": 72.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 60.2,
+          "best": 96.8
+        }
+      },
+      "symbol": "NYKAA"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.98,
+      "oi_pct_avg": 2.23,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 63.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.8,
+          "best": 39.9
+        },
+        "structure": {
+          "avg": 72.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "PIDILITIND"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.45,
+      "oi_pct_avg": 0.43,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 61.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 9.7
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 99.4
+        },
+        "volume": {
+          "avg": 47.1,
+          "best": 87.0
+        }
+      },
+      "symbol": "PIIND"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.82,
+      "oi_pct_avg": 2.67,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 56.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.7,
+          "best": 25.5
+        },
+        "structure": {
+          "avg": 75.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.6,
+          "best": 80.4
+        }
+      },
+      "symbol": "POWERINDIA"
+    },
+    {
+      "candles": 72,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.68,
+      "oi_pct_avg": 0.67,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 63.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.4,
+          "best": 3.4
+        },
+        "structure": {
+          "avg": 73.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 41.1,
+          "best": 72.4
+        }
+      },
+      "symbol": "SIEMENS"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 60.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 56.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "AARTIIND"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 13.43,
+      "oi_pct_avg": 7.04,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 46.8,
+          "best": 89.5
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 99.2
+        },
+        "volume": {
+          "avg": 43.9,
+          "best": 91.5
+        }
+      },
+      "symbol": "ADANIGREEN"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 65.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.4,
+          "best": 100.0
+        }
+      },
+      "symbol": "AIAENG"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 63.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 45.9,
+          "best": 100.0
+        }
+      },
+      "symbol": "ALKYLAMINE"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.77,
+      "oi_pct_avg": 0.49,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 54.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.2,
+          "best": 5.1
+        },
+        "structure": {
+          "avg": 71.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.1,
+          "best": 66.3
+        }
+      },
+      "symbol": "APLAPOLLO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.28,
+      "oi_pct_avg": 4.02,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 56.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 26.8,
+          "best": 41.9
+        },
+        "structure": {
+          "avg": 77.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.5,
+          "best": 62.7
+        }
+      },
+      "symbol": "AUROPHARMA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.4,
+      "oi_pct_avg": 0.82,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 63.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.5,
+          "best": 9.3
+        },
+        "structure": {
+          "avg": 72.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.8,
+          "best": 67.4
+        }
+      },
+      "symbol": "BAJAJ-AUTO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 12.15,
+      "oi_pct_avg": 4.79,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 64.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 31.9,
+          "best": 81.0
+        },
+        "structure": {
+          "avg": 71.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 46.8,
+          "best": 84.2
+        }
+      },
+      "symbol": "BAJFINANCE"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.95,
+      "oi_pct_avg": 3.41,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 61.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 22.7,
+          "best": 46.3
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 49.2,
+          "best": 93.8
+        }
+      },
+      "symbol": "BANKBARODA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.62,
+      "oi_pct_avg": 1.48,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 63.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 9.9,
+          "best": 17.5
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.5,
+          "best": 94.3
+        }
+      },
+      "symbol": "BEL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.97,
+      "oi_pct_avg": 0.47,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 61.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.5,
+          "best": 13.1
+        },
+        "structure": {
+          "avg": 69.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.1,
+          "best": 86.3
+        }
+      },
+      "symbol": "BIOCON"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.89,
+      "oi_pct_avg": 1.58,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 64.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 10.6,
+          "best": 19.3
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.2,
+          "best": 60.1
+        }
+      },
+      "symbol": "BOSCHLTD"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.58,
+      "oi_pct_avg": 5.25,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 60.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 35.0,
+          "best": 43.9
+        },
+        "structure": {
+          "avg": 75.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.6,
+          "best": 100.0
+        }
+      },
+      "symbol": "BRITANNIA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 60.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.7,
+          "best": 73.6
+        }
+      },
+      "symbol": "CAPLIPOINT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 12.45,
+      "oi_pct_avg": 6.23,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 63.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 41.6,
+          "best": 83.0
+        },
+        "structure": {
+          "avg": 72.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.9,
+          "best": 81.0
+        }
+      },
+      "symbol": "CHOLAFIN"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.77,
+      "oi_pct_avg": 2.83,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 58.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.6,
+          "best": 38.5
+        },
+        "structure": {
+          "avg": 73.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.0,
+          "best": 84.4
+        }
+      },
+      "symbol": "COALINDIA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 11.91,
+      "oi_pct_avg": 5.25,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 61.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 34.4,
+          "best": 79.4
+        },
+        "structure": {
+          "avg": 76.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 48.0,
+          "best": 100.0
+        }
+      },
+      "symbol": "COLPAL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.54,
+      "oi_pct_avg": 0.74,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 60.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.8,
+          "best": 10.3
+        },
+        "structure": {
+          "avg": 70.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.8,
+          "best": 73.1
+        }
+      },
+      "symbol": "COROMANDEL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 59.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 78.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.2,
+          "best": 90.3
+        }
+      },
+      "symbol": "CYIENT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.57,
+      "oi_pct_avg": 0.56,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 58.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.7,
+          "best": 10.5
+        },
+        "structure": {
+          "avg": 73.4,
+          "best": 97.4
+        },
+        "volume": {
+          "avg": 38.3,
+          "best": 89.5
+        }
+      },
+      "symbol": "DELHIVERY"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 63.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.3,
+          "best": 82.3
+        }
+      },
+      "symbol": "DEVYANI"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.23,
+      "oi_pct_avg": 1.76,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 55.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.7,
+          "best": 28.2
+        },
+        "structure": {
+          "avg": 74.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.6,
+          "best": 71.7
+        }
+      },
+      "symbol": "DLF"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.1,
+          "best": 86.4
+        }
+      },
+      "symbol": "ELECON"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.33,
+      "oi_pct_avg": 1.99,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 62.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 13.2,
+          "best": 28.9
+        },
+        "structure": {
+          "avg": 74.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 44.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "FEDERALBNK"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.91,
+      "oi_pct_avg": 3.09,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 20.6,
+          "best": 32.7
+        },
+        "structure": {
+          "avg": 71.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.6,
+          "best": 100.0
+        }
+      },
+      "symbol": "GMRAIRPORT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 7.04,
+      "oi_pct_avg": 4.72,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 62.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 31.4,
+          "best": 46.9
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.7,
+          "best": 100.0
+        }
+      },
+      "symbol": "GODREJCP"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 52.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.7,
+          "best": 100.0
+        }
+      },
+      "symbol": "GRANULES"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 61.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.5,
+          "best": 100.0
+        }
+      },
+      "symbol": "GRSE"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 59.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.9,
+          "best": 67.9
+        }
+      },
+      "symbol": "HAPPSTMNDS"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.23,
+      "oi_pct_avg": 2.92,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 64.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 19.5,
+          "best": 41.5
+        },
+        "structure": {
+          "avg": 73.0,
+          "best": 99.1
+        },
+        "volume": {
+          "avg": 34.8,
+          "best": 96.3
+        }
+      },
+      "symbol": "HDFCAMC"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.54,
+      "oi_pct_avg": 0.82,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 58.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.9,
+          "best": 4.6
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.3,
+          "best": 79.7
+        }
+      },
+      "symbol": "HEROMOTOCO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 58.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.4,
+          "best": 65.6
+        }
+      },
+      "symbol": "HINDCOPPER"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.6,
+      "oi_pct_avg": 1.29,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 60.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.6,
+          "best": 5.2
+        },
+        "structure": {
+          "avg": 80.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.8,
+          "best": 93.6
+        }
+      },
+      "symbol": "HINDZINC"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PSE",
+      "signals": {
+        "flow": {
+          "avg": 63.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 45.6,
+          "best": 86.6
+        }
+      },
+      "symbol": "HUDCO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 11.47,
+      "oi_pct_avg": 5.66,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 61.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 37.7,
+          "best": 76.5
+        },
+        "structure": {
+          "avg": 74.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 49.0,
+          "best": 91.5
+        }
+      },
+      "symbol": "IDFCFIRSTB"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 61.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.7,
+          "best": 93.0
+        }
+      },
+      "symbol": "INTELLECT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 7.16,
+      "oi_pct_avg": 1.43,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 61.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 9.5,
+          "best": 47.7
+        },
+        "structure": {
+          "avg": 73.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.6,
+          "best": 84.2
+        }
+      },
+      "symbol": "ITC"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 62.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.2,
+          "best": 90.5
+        }
+      },
+      "symbol": "JBMA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.67,
+      "oi_pct_avg": 3.72,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 54.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 24.8,
+          "best": 44.5
+        },
+        "structure": {
+          "avg": 76.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.7,
+          "best": 63.7
+        }
+      },
+      "symbol": "JIOFIN"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 53.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.0,
+          "best": 91.3
+        }
+      },
+      "symbol": "JSL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.45,
+      "oi_pct_avg": 2.0,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 57.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 13.3,
+          "best": 36.3
+        },
+        "structure": {
+          "avg": 75.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.9,
+          "best": 77.9
+        }
+      },
+      "symbol": "JSWSTEEL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -6.46,
+      "oi_pct_avg": 3.28,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 56.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.6,
+          "best": 12.9
+        },
+        "structure": {
+          "avg": 70.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 22.9,
+          "best": 55.8
+        }
+      },
+      "symbol": "KALYANKJIL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.36,
+      "oi_pct_avg": 0.92,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 60.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.0,
+          "best": 15.7
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.1,
+          "best": 83.8
+        }
+      },
+      "symbol": "KFINTECH"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.68,
+      "oi_pct_avg": 2.11,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 56.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 13.8,
+          "best": 31.2
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 50.1,
+          "best": 81.4
+        }
+      },
+      "symbol": "KOTAKBANK"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TEXTILE",
+      "signals": {
+        "flow": {
+          "avg": 56.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.7,
+          "best": 64.8
+        }
+      },
+      "symbol": "KPRMILL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TRAVEL",
+      "signals": {
+        "flow": {
+          "avg": 56.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.8,
+          "best": 78.1
+        }
+      },
+      "symbol": "LEMONTREE"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 54.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.5,
+          "best": 71.5
+        }
+      },
+      "symbol": "LLOYDSME"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.55,
+      "oi_pct_avg": 0.87,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 60.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.8,
+          "best": 10.3
+        },
+        "structure": {
+          "avg": 74.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.0,
+          "best": 74.7
+        }
+      },
+      "symbol": "LTF"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.97,
+      "oi_pct_avg": 0.69,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 56.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.6,
+          "best": 6.5
+        },
+        "structure": {
+          "avg": 73.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.3,
+          "best": 100.0
+        }
+      },
+      "symbol": "MARICO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.54,
+      "oi_pct_avg": 0.96,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 61.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.2,
+          "best": 23.6
+        },
+        "structure": {
+          "avg": 70.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "MAZDOCK"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.43,
+      "oi_pct_avg": 0.97,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.9,
+          "best": 36.2
+        },
+        "structure": {
+          "avg": 73.5,
+          "best": 98.5
+        },
+        "volume": {
+          "avg": 32.8,
+          "best": 77.0
+        }
+      },
+      "symbol": "MFSL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PSE",
+      "signals": {
+        "flow": {
+          "avg": 60.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.2,
+          "best": 76.0
+        }
+      },
+      "symbol": "MSTCLTD"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 61.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 15.7,
+          "best": 53.1
+        }
+      },
+      "symbol": "NCC"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.42,
+      "oi_pct_avg": 1.22,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 55.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.1,
+          "best": 16.1
+        },
+        "structure": {
+          "avg": 75.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.6,
+          "best": 77.9
+        }
+      },
+      "symbol": "NMDC"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.95,
+      "oi_pct_avg": 1.78,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 58.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.8,
+          "best": 19.7
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.5,
+          "best": 100.0
+        }
+      },
+      "symbol": "OIL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 56.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.2,
+          "best": 70.8
+        }
+      },
+      "symbol": "PARAS"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.37,
+      "oi_pct_avg": 1.77,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 62.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.7,
+          "best": 22.5
+        },
+        "structure": {
+          "avg": 73.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.9,
+          "best": 68.3
+        }
+      },
+      "symbol": "PAYTM"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.54,
+      "oi_pct_avg": 0.66,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 51.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.9,
+          "best": 5.3
+        },
+        "structure": {
+          "avg": 74.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.0,
+          "best": 77.9
+        }
+      },
+      "symbol": "PERSISTENT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.42,
+      "oi_pct_avg": 4.41,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 57.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 29.4,
+          "best": 42.8
+        },
+        "structure": {
+          "avg": 73.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 15.3,
+          "best": 60.5
+        }
+      },
+      "symbol": "PGEL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 45.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.7,
+          "best": 86.1
+        }
+      },
+      "symbol": "PNCINFRA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.95,
+      "oi_pct_avg": 1.38,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 61.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 9.2,
+          "best": 19.7
+        },
+        "structure": {
+          "avg": 71.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.4,
+          "best": 80.3
+        }
+      },
+      "symbol": "POLICYBZR"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.23,
+      "oi_pct_avg": 2.81,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 56.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.7,
+          "best": 28.2
+        },
+        "structure": {
+          "avg": 72.0,
+          "best": 99.3
+        },
+        "volume": {
+          "avg": 40.9,
+          "best": 72.7
+        }
+      },
+      "symbol": "POLYCAB"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 61.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.6,
+          "best": 100.0
+        }
+      },
+      "symbol": "POONAWALLA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.68,
+      "oi_pct_avg": 2.15,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 52.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.3,
+          "best": 5.4
+        },
+        "structure": {
+          "avg": 69.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "RADICO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.66,
+      "oi_pct_avg": 3.87,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 62.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 25.8,
+          "best": 31.1
+        },
+        "structure": {
+          "avg": 70.1,
+          "best": 98.7
+        },
+        "volume": {
+          "avg": 32.7,
+          "best": 65.5
+        }
+      },
+      "symbol": "RVNL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.12,
+      "oi_pct_avg": 0.74,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 62.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.5,
+          "best": 2.2
+        },
+        "structure": {
+          "avg": 66.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.6,
+          "best": 80.0
+        }
+      },
+      "symbol": "SAGILITY"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 9.39,
+      "oi_pct_avg": 2.92,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 55.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 19.1,
+          "best": 62.6
+        },
+        "structure": {
+          "avg": 78.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.3,
+          "best": 95.6
+        }
+      },
+      "symbol": "SBICARD"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 21.88,
+      "oi_pct_avg": 14.18,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 61.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 83.0,
+          "best": 100.0
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.3,
+          "best": 58.9
+        }
+      },
+      "symbol": "SBILIFE"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "SHIPPING",
+      "signals": {
+        "flow": {
+          "avg": 49.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.2,
+          "best": 72.8
+        }
+      },
+      "symbol": "SCI"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.75,
+      "oi_pct_avg": 0.91,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 61.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.0,
+          "best": 3.5
+        },
+        "structure": {
+          "avg": 73.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "SHREECEM"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -2.39,
+      "oi_pct_avg": 1.44,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 62.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.2,
+          "best": 11.0
+        },
+        "structure": {
+          "avg": 78.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.2,
+          "best": 77.3
+        }
+      },
+      "symbol": "SHRIRAMFIN"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 59.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 84.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.1,
+          "best": 84.8
+        }
+      },
+      "symbol": "SOBHA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 58.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.7,
+          "best": 69.4
+        }
+      },
+      "symbol": "SONATSOFTW"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 18.23,
+      "oi_pct_avg": 13.35,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 65.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 85.1,
+          "best": 100.0
+        },
+        "structure": {
+          "avg": 73.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.3,
+          "best": 100.0
+        }
+      },
+      "symbol": "SRF"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 63.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.9,
+          "best": 81.2
+        }
+      },
+      "symbol": "STLTECH"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.16,
+      "oi_pct_avg": 0.82,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 62.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.8,
+          "best": 4.3
+        },
+        "structure": {
+          "avg": 74.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 50.2,
+          "best": 99.8
+        }
+      },
+      "symbol": "SUNPHARMA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.82,
+      "oi_pct_avg": 0.36,
+      "sector": "BUILDMAT",
+      "signals": {
+        "flow": {
+          "avg": 62.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.3,
+          "best": 2.9
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.3,
+          "best": 93.4
+        }
+      },
+      "symbol": "SUPREMEIND"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.42,
+      "oi_pct_avg": 2.23,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 62.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.9,
+          "best": 29.5
+        },
+        "structure": {
+          "avg": 73.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.1,
+          "best": 73.7
+        }
+      },
+      "symbol": "SUZLON"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.48,
+      "oi_pct_avg": 1.18,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 51.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 7.8,
+          "best": 16.5
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 98.2
+        },
+        "volume": {
+          "avg": 35.1,
+          "best": 59.2
+        }
+      },
+      "symbol": "SWIGGY"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.14,
+      "oi_pct_avg": 2.06,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 60.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 13.7,
+          "best": 20.9
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "TATACONSUM"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -1.1,
+      "oi_pct_avg": 0.67,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 58.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.4,
+          "best": 2.2
+        },
+        "structure": {
+          "avg": 75.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.4,
+          "best": 55.5
+        }
+      },
+      "symbol": "TATASTEEL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.55,
+      "oi_pct_avg": 1.31,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 64.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.6,
+          "best": 5.1
+        },
+        "structure": {
+          "avg": 73.3,
+          "best": 98.3
+        },
+        "volume": {
+          "avg": 39.5,
+          "best": 87.0
+        }
+      },
+      "symbol": "TECHM"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.56,
+      "oi_pct_avg": 1.62,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 60.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 9.7,
+          "best": 23.7
+        },
+        "structure": {
+          "avg": 73.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.6,
+          "best": 73.0
+        }
+      },
+      "symbol": "TMPV"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": 1.31,
+      "oi_pct_avg": 0.53,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 60.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.2,
+          "best": 8.7
+        },
+        "structure": {
+          "avg": 71.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.9,
+          "best": 60.3
+        }
+      },
+      "symbol": "TRENT"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 47.4,
+          "best": 94.8
+        }
+      },
+      "symbol": "TTKPRESTIG"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.79,
+      "oi_pct_avg": 2.25,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 56.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 15.0,
+          "best": 25.3
+        },
+        "structure": {
+          "avg": 71.1,
+          "best": 99.0
+        },
+        "volume": {
+          "avg": 40.4,
+          "best": 97.5
+        }
+      },
+      "symbol": "ULTRACEMCO"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.02,
+      "oi_pct_avg": 1.88,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 56.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.8,
+          "best": 6.0
+        },
+        "structure": {
+          "avg": 81.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.4,
+          "best": 58.5
+        }
+      },
+      "symbol": "UNOMINDA"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.15,
+      "oi_pct_avg": 3.67,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 63.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 24.5,
+          "best": 34.3
+        },
+        "structure": {
+          "avg": 75.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.0,
+          "best": 87.6
+        }
+      },
+      "symbol": "UPL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.83,
+      "oi_pct_avg": 3.36,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 57.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 22.4,
+          "best": 38.9
+        },
+        "structure": {
+          "avg": 75.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.8,
+          "best": 87.5
+        }
+      },
+      "symbol": "VBL"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.21,
+      "oi_pct_avg": 0.75,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 49.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.0,
+          "best": 8.1
+        },
+        "structure": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.1,
+          "best": 71.6
+        }
+      },
+      "symbol": "VMM"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.77,
+      "oi_pct_avg": 4.16,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 63.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 27.7,
+          "best": 45.1
+        },
+        "structure": {
+          "avg": 71.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.4,
+          "best": 70.3
+        }
+      },
+      "symbol": "WAAREEENER"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 62.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.0,
+          "best": 81.7
+        }
+      },
+      "symbol": "YATHARTH"
+    },
+    {
+      "candles": 71,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 59.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.6,
+          "best": 92.5
+        }
+      },
+      "symbol": "ZENTEC"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.21,
+      "oi_pct_avg": 0.67,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 59.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.4,
+          "best": 2.4
+        },
+        "structure": {
+          "avg": 75.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.0,
+          "best": 70.2
+        }
+      },
+      "symbol": "ADANIENT"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.58,
+      "oi_pct_avg": 1.02,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 53.3,
+          "best": 92.9
+        },
+        "oi": {
+          "avg": 2.8,
+          "best": 6.0
+        },
+        "structure": {
+          "avg": 72.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.1,
+          "best": 67.1
+        }
+      },
+      "symbol": "AMBER"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 59.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "ANANTRAJ"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 61.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 25.2,
+          "best": 90.0
+        }
+      },
+      "symbol": "APLLTD"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TEXTILE",
+      "signals": {
+        "flow": {
+          "avg": 53.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 25.2,
+          "best": 88.1
+        }
+      },
+      "symbol": "ARVIND"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.77,
+      "oi_pct_avg": 2.29,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 61.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 15.2,
+          "best": 31.8
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.8,
+          "best": 99.7
+        }
+      },
+      "symbol": "ASHOKLEY"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": 1.6,
+      "oi_pct_avg": 0.56,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 54.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.2,
+          "best": 10.7
+        },
+        "structure": {
+          "avg": 75.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.9,
+          "best": 80.5
+        }
+      },
+      "symbol": "ATHERENERG"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 7.08,
+      "oi_pct_avg": 2.82,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.8,
+          "best": 47.2
+        },
+        "structure": {
+          "avg": 74.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.4,
+          "best": 100.0
+        }
+      },
+      "symbol": "AUBANK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 56.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 15.2,
+          "best": 44.7
+        }
+      },
+      "symbol": "AZAD"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 11.71,
+      "oi_pct_avg": 3.28,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 57.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 21.7,
+          "best": 78.1
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.8,
+          "best": 66.8
+        }
+      },
+      "symbol": "BAJAJFINSV"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.7,
+      "oi_pct_avg": 2.41,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 62.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 15.8,
+          "best": 24.7
+        },
+        "structure": {
+          "avg": 74.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.4,
+          "best": 99.3
+        }
+      },
+      "symbol": "BANDHANBNK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.73,
+      "oi_pct_avg": 0.69,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 56.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.8,
+          "best": 5.0
+        },
+        "structure": {
+          "avg": 76.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.5,
+          "best": 76.5
+        }
+      },
+      "symbol": "BDL"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.79,
+      "oi_pct_avg": 1.8,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 62.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 12.0,
+          "best": 25.3
+        },
+        "structure": {
+          "avg": 71.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 46.6,
+          "best": 87.9
+        }
+      },
+      "symbol": "BLUESTARCO"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.76,
+      "oi_pct_avg": 2.62,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 58.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.5,
+          "best": 38.4
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "CANBK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 56.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.3,
+          "best": 90.1
+        }
+      },
+      "symbol": "CARBORUNIV"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 56.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.6,
+          "best": 93.1
+        }
+      },
+      "symbol": "CHAMBLFERT"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 55.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.5,
+          "best": 65.2
+        }
+      },
+      "symbol": "CHENNPETRO"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 60.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.7,
+          "best": 81.4
+        }
+      },
+      "symbol": "CLEAN"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.25,
+      "oi_pct_avg": 1.65,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 63.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.0,
+          "best": 28.3
+        },
+        "structure": {
+          "avg": 76.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.6,
+          "best": 72.0
+        }
+      },
+      "symbol": "COCHINSHIP"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.83,
+      "oi_pct_avg": 0.4,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 69.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 5.5
+        },
+        "structure": {
+          "avg": 72.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.3,
+          "best": 63.9
+        }
+      },
+      "symbol": "CROMPTON"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.38,
+      "oi_pct_avg": 1.23,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 53.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.2,
+          "best": 15.9
+        },
+        "structure": {
+          "avg": 73.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.7,
+          "best": 97.6
+        }
+      },
+      "symbol": "DABUR"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 52.5,
+          "best": 98.3
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.2,
+          "best": 70.3
+        }
+      },
+      "symbol": "DEEPAKNTR"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 59.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.1,
+          "best": 82.3
+        }
+      },
+      "symbol": "GLAND"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 64.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.2,
+          "best": 86.7
+        }
+      },
+      "symbol": "GNFC"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.42,
+      "oi_pct_avg": 1.18,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 61.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 7.9,
+          "best": 16.1
+        },
+        "structure": {
+          "avg": 76.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.7,
+          "best": 82.7
+        }
+      },
+      "symbol": "GODREJPROP"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 57.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 22.1,
+          "best": 62.1
+        }
+      },
+      "symbol": "GRAPHITE"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.59,
+      "oi_pct_avg": 0.53,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 57.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.4,
+          "best": 10.6
+        },
+        "structure": {
+          "avg": 73.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.6,
+          "best": 79.3
+        }
+      },
+      "symbol": "HAVELLS"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.82,
+      "oi_pct_avg": 0.84,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 59.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.6,
+          "best": 18.8
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.0,
+          "best": 68.1
+        }
+      },
+      "symbol": "HDFCBANK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.53,
+      "oi_pct_avg": 0.29,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 62.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.6,
+          "best": 3.5
+        },
+        "structure": {
+          "avg": 69.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.5,
+          "best": 100.0
+        }
+      },
+      "symbol": "HINDPETRO"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -2.37,
+      "oi_pct_avg": 1.58,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 51.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.2,
+          "best": 4.7
+        },
+        "structure": {
+          "avg": 75.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 48.6,
+          "best": 98.5
+        }
+      },
+      "symbol": "HYUNDAI"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 62.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "JINDALSAW"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.1,
+      "oi_pct_avg": 0.51,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 61.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.3,
+          "best": 7.3
+        },
+        "structure": {
+          "avg": 66.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.4,
+          "best": 73.3
+        }
+      },
+      "symbol": "JSWENERGY"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.05,
+      "oi_pct_avg": 0.83,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 43.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.5,
+          "best": 13.7
+        },
+        "structure": {
+          "avg": 80.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.9,
+          "best": 96.8
+        }
+      },
+      "symbol": "JUBLFOOD"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.18,
+      "oi_pct_avg": 1.15,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 60.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 7.4,
+          "best": 14.5
+        },
+        "structure": {
+          "avg": 75.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 49.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "KARURVYSYA"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 60.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.8,
+          "best": 98.0
+        }
+      },
+      "symbol": "KSB"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.89,
+      "oi_pct_avg": 3.4,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 54.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 22.6,
+          "best": 45.9
+        },
+        "structure": {
+          "avg": 79.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 19.7,
+          "best": 86.5
+        }
+      },
+      "symbol": "LICHSGFIN"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.33,
+      "oi_pct_avg": 2.7,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 56.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.0,
+          "best": 28.9
+        },
+        "structure": {
+          "avg": 77.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.7,
+          "best": 64.8
+        }
+      },
+      "symbol": "LODHA"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.45,
+      "oi_pct_avg": 0.25,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 59.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.5,
+          "best": 0.9
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.8,
+          "best": 67.8
+        }
+      },
+      "symbol": "MANAPPURAM"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 62.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.9,
+          "best": 99.2
+        },
+        "volume": {
+          "avg": 27.7,
+          "best": 97.3
+        }
+      },
+      "symbol": "MOIL"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 8.27,
+      "oi_pct_avg": 5.47,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 56.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 36.5,
+          "best": 55.1
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.6,
+          "best": 86.7
+        }
+      },
+      "symbol": "MPHASIS"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.54,
+      "oi_pct_avg": 0.3,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 55.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.5,
+          "best": 3.6
+        },
+        "structure": {
+          "avg": 81.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.7,
+          "best": 64.8
+        }
+      },
+      "symbol": "NATIONALUM"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.47,
+      "oi_pct_avg": 0.73,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 56.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.5,
+          "best": 9.8
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.7,
+          "best": 79.3
+        }
+      },
+      "symbol": "NESTLEIND"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 63.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.1,
+          "best": 66.8
+        }
+      },
+      "symbol": "NIACL"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.69,
+      "oi_pct_avg": 0.25,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 61.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.6,
+          "best": 4.6
+        },
+        "structure": {
+          "avg": 76.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 44.0,
+          "best": 83.8
+        }
+      },
+      "symbol": "NTPC"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -5.21,
+      "oi_pct_avg": 1.98,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 61.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.4,
+          "best": 10.4
+        },
+        "structure": {
+          "avg": 79.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.7,
+          "best": 75.0
+        }
+      },
+      "symbol": "OBEROIRLTY"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.07,
+      "oi_pct_avg": 1.11,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 57.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.2,
+          "best": 4.1
+        },
+        "structure": {
+          "avg": 75.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.6,
+          "best": 92.2
+        }
+      },
+      "symbol": "PATANJALI"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.52,
+      "oi_pct_avg": 2.14,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 58.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.3,
+          "best": 23.5
+        },
+        "structure": {
+          "avg": 74.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "PHOENIXLTD"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.61,
+      "oi_pct_avg": 2.34,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 62.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 15.5,
+          "best": 30.7
+        },
+        "structure": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.0,
+          "best": 73.8
+        }
+      },
+      "symbol": "PNB"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.75,
+      "oi_pct_avg": 0.29,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 56.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.0,
+          "best": 2.5
+        },
+        "structure": {
+          "avg": 74.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.9,
+          "best": 92.8
+        }
+      },
+      "symbol": "POWERGRID"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.22,
+      "oi_pct_avg": 0.55,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 59.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.2,
+          "best": 8.1
+        },
+        "structure": {
+          "avg": 72.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 43.0,
+          "best": 86.0
+        }
+      },
+      "symbol": "PRESTIGE"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 57.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.2,
+          "best": 86.2
+        }
+      },
+      "symbol": "RAILTEL"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 9.18,
+      "oi_pct_avg": 4.17,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 66.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 27.7,
+          "best": 61.2
+        },
+        "structure": {
+          "avg": 77.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 51.0,
+          "best": 96.7
+        }
+      },
+      "symbol": "RBLBANK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.97,
+      "oi_pct_avg": 0.34,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 63.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.0,
+          "best": 6.5
+        },
+        "structure": {
+          "avg": 70.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.3,
+          "best": 76.8
+        }
+      },
+      "symbol": "RELIANCE"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.8,
+          "best": 83.3
+        }
+      },
+      "symbol": "SENCO"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.78,
+      "oi_pct_avg": 0.3,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 60.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.1,
+          "best": 3.7
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.4,
+          "best": 88.5
+        }
+      },
+      "symbol": "SOLARINDS"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MEDIA",
+      "signals": {
+        "flow": {
+          "avg": 57.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.0,
+          "best": 89.9
+        }
+      },
+      "symbol": "SUNTV"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 50.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 78.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 22.7,
+          "best": 57.7
+        }
+      },
+      "symbol": "TATACHEM"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 57.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.7,
+          "best": 96.8
+        }
+      },
+      "symbol": "TATATECH"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 59.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.3,
+          "best": 64.9
+        }
+      },
+      "symbol": "TEJASNET"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TRAVEL",
+      "signals": {
+        "flow": {
+          "avg": 71.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "THOMASCOOK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.93,
+      "oi_pct_avg": 1.31,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 53.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.7,
+          "best": 19.5
+        },
+        "structure": {
+          "avg": 67.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.0,
+          "best": 93.6
+        }
+      },
+      "symbol": "TORNTPHARM"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 60.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.8,
+          "best": 81.8
+        }
+      },
+      "symbol": "TRITURBINE"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.65,
+      "oi_pct_avg": 0.7,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 58.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.6,
+          "best": 11.0
+        },
+        "structure": {
+          "avg": 72.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.2,
+          "best": 95.4
+        }
+      },
+      "symbol": "TVSMOTOR"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.2,
+      "oi_pct_avg": 2.41,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 52.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 16.1,
+          "best": 28.0
+        },
+        "structure": {
+          "avg": 76.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 25.8,
+          "best": 61.1
+        }
+      },
+      "symbol": "UNIONBANK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 57.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.9,
+          "best": 100.0
+        }
+      },
+      "symbol": "WELCORP"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.1,
+      "oi_pct_avg": 4.23,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 54.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 28.2,
+          "best": 40.7
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.5,
+          "best": 82.4
+        }
+      },
+      "symbol": "YESBANK"
+    },
+    {
+      "candles": 70,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.22,
+      "oi_pct_avg": 1.85,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 60.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.7,
+          "best": 6.4
+        },
+        "structure": {
+          "avg": 69.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.4,
+          "best": 97.1
+        }
+      },
+      "symbol": "ZYDUSLIFE"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": 1.65,
+      "oi_pct_avg": 0.43,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 55.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.5,
+          "best": 11.0
+        },
+        "structure": {
+          "avg": 67.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 41.8,
+          "best": 68.5
+        }
+      },
+      "symbol": "ALKEM"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 56.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 78.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.4,
+          "best": 98.8
+        }
+      },
+      "symbol": "BAJAJHLDNG"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.75,
+      "oi_pct_avg": 1.08,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 60.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.4,
+          "best": 18.3
+        },
+        "structure": {
+          "avg": 72.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.8,
+          "best": 99.2
+        }
+      },
+      "symbol": "BHARATFORG"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 69.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.0,
+          "best": 81.3
+        }
+      },
+      "symbol": "BORORENEW"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "REALTY",
+      "signals": {
+        "flow": {
+          "avg": 56.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.0,
+          "best": 93.0
+        }
+      },
+      "symbol": "BRIGADE"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 58.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.8,
+          "best": 80.2
+        }
+      },
+      "symbol": "BSOFT"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.2,
+      "oi_pct_avg": 1.5,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 54.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 9.9,
+          "best": 21.3
+        },
+        "structure": {
+          "avg": 75.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 19.3,
+          "best": 71.6
+        }
+      },
+      "symbol": "DATAPATTNS"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.43,
+      "oi_pct_avg": 1.91,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 53.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 12.8,
+          "best": 29.5
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.8,
+          "best": 68.3
+        }
+      },
+      "symbol": "DIXON"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 59.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 53.1,
+          "best": 80.1
+        }
+      },
+      "symbol": "ENDURANCE"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 11.5,
+      "oi_pct_avg": 2.82,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 47.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 18.8,
+          "best": 76.7
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.1,
+          "best": 71.1
+        }
+      },
+      "symbol": "GLENMARK"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 26.7,
+          "best": 72.5
+        }
+      },
+      "symbol": "GPPL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.26,
+      "oi_pct_avg": 3.66,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 59.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 24.4,
+          "best": 28.4
+        },
+        "structure": {
+          "avg": 73.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 21.2,
+          "best": 72.8
+        }
+      },
+      "symbol": "HAL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.7,
+      "oi_pct_avg": 2.18,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 61.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.5,
+          "best": 24.7
+        },
+        "structure": {
+          "avg": 71.6,
+          "best": 97.9
+        },
+        "volume": {
+          "avg": 24.8,
+          "best": 73.7
+        }
+      },
+      "symbol": "HCLTECH"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 9.37,
+      "oi_pct_avg": 5.73,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 55.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 38.0,
+          "best": 62.5
+        },
+        "structure": {
+          "avg": 80.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.9,
+          "best": 64.7
+        }
+      },
+      "symbol": "HINDALCO"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.53,
+      "oi_pct_avg": 1.31,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 58.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 8.7,
+          "best": 16.9
+        },
+        "structure": {
+          "avg": 74.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.0,
+          "best": 100.0
+        }
+      },
+      "symbol": "HINDUNILVR"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 54.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.8,
+          "best": 100.0
+        }
+      },
+      "symbol": "HONASA"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.48,
+      "oi_pct_avg": 2.18,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 53.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.5,
+          "best": 36.5
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 98.5
+        },
+        "volume": {
+          "avg": 43.4,
+          "best": 100.0
+        }
+      },
+      "symbol": "ICICIBANK"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 55.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.5,
+          "best": 83.2
+        }
+      },
+      "symbol": "IDEAFORGE"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 50.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.2,
+          "best": 87.0
+        }
+      },
+      "symbol": "IGL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 60.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 32.5,
+          "best": 81.1
+        }
+      },
+      "symbol": "INDIACEM"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.06,
+      "oi_pct_avg": 3.51,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 23.4,
+          "best": 40.4
+        },
+        "structure": {
+          "avg": 78.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 41.8,
+          "best": 89.4
+        }
+      },
+      "symbol": "INDUSINDBK"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 60.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.2,
+          "best": 94.4
+        }
+      },
+      "symbol": "IPCALAB"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.63,
+      "oi_pct_avg": 3.21,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 57.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 21.4,
+          "best": 37.5
+        },
+        "structure": {
+          "avg": 74.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 46.4,
+          "best": 82.3
+        }
+      },
+      "symbol": "JINDALSTEL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 55.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "JMFINANCIL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.5,
+      "oi_pct_avg": 1.76,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 59.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.6,
+          "best": 16.7
+        },
+        "structure": {
+          "avg": 76.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 17.0,
+          "best": 53.1
+        }
+      },
+      "symbol": "KPITTECH"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 53.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 81.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 24.9,
+          "best": 66.5
+        }
+      },
+      "symbol": "LUMAXTECH"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.72,
+      "oi_pct_avg": 2.7,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 51.6,
+          "best": 88.5
+        },
+        "oi": {
+          "avg": 15.8,
+          "best": 44.8
+        },
+        "structure": {
+          "avg": 75.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.5,
+          "best": 54.1
+        }
+      },
+      "symbol": "MAHABANK"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.76,
+      "oi_pct_avg": 3.19,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 61.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.6,
+          "best": 7.5
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.6,
+          "best": 95.5
+        }
+      },
+      "symbol": "MANKIND"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -1.15,
+      "oi_pct_avg": 0.63,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 48.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 7.4
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 45.2,
+          "best": 90.0
+        }
+      },
+      "symbol": "MOTHERSON"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 61.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 65.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 22.8,
+          "best": 75.2
+        }
+      },
+      "symbol": "MRPL"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.18,
+      "oi_pct_avg": 3.23,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 55.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 21.5,
+          "best": 41.2
+        },
+        "structure": {
+          "avg": 74.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.2,
+          "best": 99.4
+        }
+      },
+      "symbol": "MUTHOOTFIN"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.89,
+      "oi_pct_avg": 0.44,
+      "sector": "PSE",
+      "signals": {
+        "flow": {
+          "avg": 64.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.1,
+          "best": 5.9
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.4,
+          "best": 73.6
+        }
+      },
+      "symbol": "NBCC"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 59.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.4,
+          "best": 68.4
+        }
+      },
+      "symbol": "NEWGEN"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 55.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.7,
+          "best": 91.4
+        }
+      },
+      "symbol": "NLCINDIA"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 52.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.1,
+          "best": 100.0
+        }
+      },
+      "symbol": "NUVOCO"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.26,
+      "oi_pct_avg": 1.25,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 57.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 6.5
+        },
+        "structure": {
+          "avg": 76.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 19.4,
+          "best": 73.2
+        }
+      },
+      "symbol": "OFSS"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.65,
+      "oi_pct_avg": 2.83,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 61.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.7,
+          "best": 7.3
+        },
+        "structure": {
+          "avg": 77.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 30.8,
+          "best": 72.0
+        }
+      },
+      "symbol": "PAGEIND"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.23,
+      "oi_pct_avg": 2.11,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 50.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.0,
+          "best": 34.9
+        },
+        "structure": {
+          "avg": 78.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 25.8,
+          "best": 66.2
+        }
+      },
+      "symbol": "PFC"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 10.49,
+      "oi_pct_avg": 5.63,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 52.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 37.5,
+          "best": 69.9
+        },
+        "structure": {
+          "avg": 77.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 50.9,
+          "best": 95.1
+        }
+      },
+      "symbol": "PNBHOUSING"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 56.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 19.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "RAINBOW"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 63.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.1,
+          "best": 79.8
+        }
+      },
+      "symbol": "RCF"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.21,
+      "oi_pct_avg": 0.76,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 62.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.0,
+          "best": 8.1
+        },
+        "structure": {
+          "avg": 76.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.8,
+          "best": 60.2
+        }
+      },
+      "symbol": "SBIN"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.65,
+      "oi_pct_avg": 4.02,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 53.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 26.8,
+          "best": 44.3
+        },
+        "structure": {
+          "avg": 75.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.4,
+          "best": 77.2
+        }
+      },
+      "symbol": "SONACOMS"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 53.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.9,
+          "best": 87.1
+        }
+      },
+      "symbol": "STARHEALTH"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 60.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.0,
+          "best": 100.0
+        }
+      },
+      "symbol": "SUNDARMFIN"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 58.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.0,
+          "best": 83.4
+        }
+      },
+      "symbol": "TATACOMM"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": 0.78,
+      "oi_pct_avg": 0.38,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 53.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.9,
+          "best": 5.2
+        },
+        "structure": {
+          "avg": 69.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.3,
+          "best": 80.7
+        }
+      },
+      "symbol": "TATAPOWER"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.7,
+      "oi_pct_avg": 0.35,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 53.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.7,
+          "best": 1.4
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 27.0,
+          "best": 69.1
+        }
+      },
+      "symbol": "TCS"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.86,
+      "oi_pct_avg": 1.77,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 63.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.8,
+          "best": 19.1
+        },
+        "structure": {
+          "avg": 76.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 39.8,
+          "best": 90.2
+        }
+      },
+      "symbol": "TIINDIA"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.55,
+      "oi_pct_avg": 4.86,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 58.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 32.4,
+          "best": 43.7
+        },
+        "structure": {
+          "avg": 71.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.0,
+          "best": 63.4
+        }
+      },
+      "symbol": "TITAN"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "SUGAR",
+      "signals": {
+        "flow": {
+          "avg": 62.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.0,
+          "best": 70.1
+        }
+      },
+      "symbol": "TRIVENI"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.93,
+      "oi_pct_avg": 1.77,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 53.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.8,
+          "best": 19.5
+        },
+        "structure": {
+          "avg": 72.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 40.7,
+          "best": 92.0
+        }
+      },
+      "symbol": "UJJIVANSFB"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.86,
+      "oi_pct_avg": 1.15,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 59.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 7.6,
+          "best": 32.4
+        },
+        "structure": {
+          "avg": 69.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.4,
+          "best": 86.4
+        }
+      },
+      "symbol": "UNITDSPR"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 58.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.5,
+          "best": 76.3
+        }
+      },
+      "symbol": "URBANCO"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 61.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 37.1,
+          "best": 88.3
+        }
+      },
+      "symbol": "VGUARD"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 54.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 23.8,
+          "best": 71.9
+        }
+      },
+      "symbol": "VRLLOG"
+    },
+    {
+      "candles": 69,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TEXTILE",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 75.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 28.1,
+          "best": 68.6
+        }
+      },
+      "symbol": "WELSPUNLIV"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.66,
+      "oi_pct_avg": 1.66,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 67.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.3,
+          "best": 5.3
+        },
+        "structure": {
+          "avg": 76.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.8,
+          "best": 92.2
+        }
+      },
+      "symbol": "ANGELONE"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.84,
+      "oi_pct_avg": 0.36,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 37.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.9,
+          "best": 5.6
+        },
+        "structure": {
+          "avg": 67.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 25.3,
+          "best": 56.0
+        }
+      },
+      "symbol": "ETERNAL"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.33,
+      "oi_pct_avg": 2.88,
+      "sector": "INSURANCE",
+      "signals": {
+        "flow": {
+          "avg": 60.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 19.2,
+          "best": 35.5
+        },
+        "structure": {
+          "avg": 80.2,
+          "best": 96.0
+        },
+        "volume": {
+          "avg": 37.2,
+          "best": 100.0
+        }
+      },
+      "symbol": "ICICIGI"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.43,
+      "oi_pct_avg": 0.9,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 75.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.2,
+          "best": 16.2
+        },
+        "structure": {
+          "avg": 61.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 38.9,
+          "best": 59.9
+        }
+      },
+      "symbol": "INOXWIND"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.6,
+      "oi_pct_avg": 0.32,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 45.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.6,
+          "best": 1.2
+        },
+        "structure": {
+          "avg": 81.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.8,
+          "best": 59.7
+        }
+      },
+      "symbol": "KAYNES"
+    },
+    {
+      "candles": 62,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": 0.47,
+      "oi_pct_avg": 0.15,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 77.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.0,
+          "best": 3.1
+        },
+        "structure": {
+          "avg": 80.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 34.6,
+          "best": 100.0
+        }
+      },
+      "symbol": "NAUKRI"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 50.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 76.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 14.0,
+          "best": 53.2
+        }
+      },
+      "symbol": "ABBOTINDIA"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 18.32,
+      "oi_pct_avg": 9.4,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 40.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 58.9,
+          "best": 100.0
+        },
+        "structure": {
+          "avg": 67.4,
+          "best": 84.2
+        },
+        "volume": {
+          "avg": 4.9,
+          "best": 37.2
+        }
+      },
+      "symbol": "ADANIENSOL"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 53.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 95.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 17.9,
+          "best": 26.0
+        }
+      },
+      "symbol": "APTUS"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 37.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 96.0
+        },
+        "volume": {
+          "avg": 12.6,
+          "best": 24.5
+        }
+      },
+      "symbol": "ASTRAMICRO"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 72.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 70.0,
+          "best": 97.7
+        },
+        "volume": {
+          "avg": 37.0,
+          "best": 61.8
+        }
+      },
+      "symbol": "CERA"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TRAVEL",
+      "signals": {
+        "flow": {
+          "avg": 41.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.8,
+          "best": 73.8
+        }
+      },
+      "symbol": "CHALET"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 47.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 64.7,
+          "best": 97.9
+        },
+        "volume": {
+          "avg": 20.5,
+          "best": 46.4
+        }
+      },
+      "symbol": "CREDITACC"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 79.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 86.5,
+          "best": 96.2
+        },
+        "volume": {
+          "avg": 48.8,
+          "best": 54.7
+        }
+      },
+      "symbol": "DCXINDIA"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.95,
+      "oi_pct_avg": 1.07,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 89.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 2.1,
+          "best": 3.9
+        },
+        "structure": {
+          "avg": 79.7,
+          "best": 88.4
+        },
+        "volume": {
+          "avg": 55.0,
+          "best": 61.4
+        }
+      },
+      "symbol": "DRREDDY"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CHEMICALS",
+      "signals": {
+        "flow": {
+          "avg": 69.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 84.4,
+          "best": 96.4
+        },
+        "volume": {
+          "avg": 19.8,
+          "best": 52.5
+        }
+      },
+      "symbol": "FLUOROCHEM"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.93,
+      "oi_pct_avg": 0.98,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 80.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 6.4,
+          "best": 12.9
+        },
+        "structure": {
+          "avg": 67.5,
+          "best": 94.7
+        },
+        "volume": {
+          "avg": 23.7,
+          "best": 35.5
+        }
+      },
+      "symbol": "GAIL"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 46.4,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 85.8,
+          "best": 97.8
+        },
+        "volume": {
+          "avg": 7.7,
+          "best": 54.3
+        }
+      },
+      "symbol": "IIFL"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 7.61,
+      "oi_pct_avg": 3.2,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 49.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 21.1,
+          "best": 50.7
+        },
+        "structure": {
+          "avg": 67.8,
+          "best": 91.3
+        },
+        "volume": {
+          "avg": 22.8,
+          "best": 25.9
+        }
+      },
+      "symbol": "INDIANB"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 83.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.5,
+          "best": 96.2
+        },
+        "volume": {
+          "avg": 15.2,
+          "best": 61.0
+        }
+      },
+      "symbol": "IRCON"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 11.04,
+      "oi_pct_avg": 10.3,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 58.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 68.6,
+          "best": 73.6
+        },
+        "structure": {
+          "avg": 86.3,
+          "best": 94.8
+        },
+        "volume": {
+          "avg": 6.1,
+          "best": 22.0
+        }
+      },
+      "symbol": "LUPIN"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 42.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 95.9,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 53.2,
+          "best": 76.2
+        }
+      },
+      "symbol": "MAHLOG"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 89.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 85.8,
+          "best": 94.5
+        },
+        "volume": {
+          "avg": 12.9,
+          "best": 100.0
+        }
+      },
+      "symbol": "MGL"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.87,
+      "oi_pct_avg": 0.39,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 80.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.9,
+          "best": 2.1
+        },
+        "structure": {
+          "avg": 70.4,
+          "best": 92.2
+        },
+        "volume": {
+          "avg": 47.8,
+          "best": 55.4
+        }
+      },
+      "symbol": "NHPC"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.55,
+      "oi_pct_avg": 1.77,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 64.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.5,
+          "best": 5.1
+        },
+        "structure": {
+          "avg": 75.1,
+          "best": 97.2
+        },
+        "volume": {
+          "avg": 22.3,
+          "best": 70.4
+        }
+      },
+      "symbol": "PREMIERENE"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 69.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 34.9,
+          "best": 93.9
+        },
+        "volume": {
+          "avg": 60.7,
+          "best": 88.3
+        }
+      },
+      "symbol": "RAMCOCEM"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.41,
+      "oi_pct_avg": 0.73,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 65.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 4.8,
+          "best": 9.4
+        },
+        "structure": {
+          "avg": 76.8,
+          "best": 92.1
+        },
+        "volume": {
+          "avg": 38.9,
+          "best": 47.1
+        }
+      },
+      "symbol": "RECLTD"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 35.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 73.9,
+          "best": 97.1
+        },
+        "volume": {
+          "avg": 58.6,
+          "best": 89.8
+        }
+      },
+      "symbol": "SYNGENE"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 46.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 64.2,
+          "best": 86.9
+        },
+        "volume": {
+          "avg": 30.0,
+          "best": 62.5
+        }
+      },
+      "symbol": "THERMAX"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPGOODS",
+      "signals": {
+        "flow": {
+          "avg": 66.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 40.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 47.9,
+          "best": 55.6
+        }
+      },
+      "symbol": "TIMKEN"
+    },
+    {
+      "candles": 61,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 61.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 82.4,
+          "best": 91.7
+        },
+        "volume": {
+          "avg": 5.3,
+          "best": 79.0
+        }
+      },
+      "symbol": "WHIRLPOOL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 61.9,
+          "best": 96.6
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 13.9,
+          "best": 67.4
+        }
+      },
+      "symbol": "AAVAS"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.68,
+      "oi_pct_avg": 0.4,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 75.1,
+          "best": 82.3
+        },
+        "oi": {
+          "avg": 1.8,
+          "best": 4.5
+        },
+        "structure": {
+          "avg": 83.6,
+          "best": 88.9
+        },
+        "volume": {
+          "avg": 44.1,
+          "best": 66.8
+        }
+      },
+      "symbol": "ABCAPITAL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 0.93,
+      "oi_pct_avg": 0.59,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 51.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 3.2,
+          "best": 6.2
+        },
+        "structure": {
+          "avg": 71.9,
+          "best": 89.3
+        },
+        "volume": {
+          "avg": 45.9,
+          "best": 54.9
+        }
+      },
+      "symbol": "ADANIPOWER"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 82.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 7.2,
+          "best": 38.7
+        }
+      },
+      "symbol": "AEGISLOG"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 60.2,
+          "best": 63.9
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 60.6,
+          "best": 84.7
+        },
+        "volume": {
+          "avg": 46.5,
+          "best": 56.1
+        }
+      },
+      "symbol": "AJANTPHARM"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 56.0,
+          "best": 97.2
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 98.1
+        },
+        "volume": {
+          "avg": 46.7,
+          "best": 100.0
+        }
+      },
+      "symbol": "ASTERDM"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.18,
+      "oi_pct_avg": 2.12,
+      "sector": "BANK",
+      "signals": {
+        "flow": {
+          "avg": 54.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.1,
+          "best": 21.2
+        },
+        "structure": {
+          "avg": 60.8,
+          "best": 97.3
+        },
+        "volume": {
+          "avg": 43.7,
+          "best": 56.8
+        }
+      },
+      "symbol": "AXISBANK"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "SUGAR",
+      "signals": {
+        "flow": {
+          "avg": 71.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 86.6,
+          "best": 95.8
+        },
+        "volume": {
+          "avg": 30.7,
+          "best": 56.9
+        }
+      },
+      "symbol": "BALRAMCHIN"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 2.6,
+      "oi_pct_avg": 1.63,
+      "sector": "PSUBK",
+      "signals": {
+        "flow": {
+          "avg": 76.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 10.8,
+          "best": 17.3
+        },
+        "structure": {
+          "avg": 86.8,
+          "best": 97.6
+        },
+        "volume": {
+          "avg": 23.4,
+          "best": 52.1
+        }
+      },
+      "symbol": "BANKINDIA"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 54.5,
+          "best": 77.8
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 86.8,
+          "best": 91.8
+        },
+        "volume": {
+          "avg": 5.2,
+          "best": 56.1
+        }
+      },
+      "symbol": "BEML"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -2.82,
+      "oi_pct_avg": 1.33,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 81.2,
+          "best": 90.3
+        },
+        "oi": {
+          "avg": 2.7,
+          "best": 5.6
+        },
+        "structure": {
+          "avg": 52.3,
+          "best": 73.6
+        },
+        "volume": {
+          "avg": 53.4,
+          "best": 62.5
+        }
+      },
+      "symbol": "BPCL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 43.9,
+          "best": 75.8
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 55.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 35.0,
+          "best": 87.4
+        }
+      },
+      "symbol": "CESC"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.27,
+      "oi_pct_avg": 1.66,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 45.6,
+          "best": 83.7
+        },
+        "oi": {
+          "avg": 11.1,
+          "best": 21.8
+        },
+        "structure": {
+          "avg": 66.3,
+          "best": 88.1
+        },
+        "volume": {
+          "avg": 41.5,
+          "best": 52.2
+        }
+      },
+      "symbol": "CIPLA"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 7.89,
+      "oi_pct_avg": 2.96,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 43.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 19.8,
+          "best": 52.6
+        },
+        "structure": {
+          "avg": 62.5,
+          "best": 82.4
+        },
+        "volume": {
+          "avg": 41.8,
+          "best": 77.7
+        }
+      },
+      "symbol": "DIVISLAB"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.55,
+      "oi_pct_avg": 2.69,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 68.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.9,
+          "best": 37.0
+        },
+        "structure": {
+          "avg": 55.9,
+          "best": 88.2
+        },
+        "volume": {
+          "avg": 43.7,
+          "best": 77.6
+        }
+      },
+      "symbol": "DMART"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CAPMKTS",
+      "signals": {
+        "flow": {
+          "avg": 67.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 85.1,
+          "best": 92.6
+        },
+        "volume": {
+          "avg": 30.8,
+          "best": 41.7
+        }
+      },
+      "symbol": "EDELWEISS"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 50.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 66.7,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 42.3,
+          "best": 62.9
+        }
+      },
+      "symbol": "EMAMILTD"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 45.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 72.3,
+          "best": 97.4
+        },
+        "volume": {
+          "avg": 34.5,
+          "best": 68.2
+        }
+      },
+      "symbol": "ESCORTS"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 33.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 82.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 80.4,
+          "best": 100.0
+        }
+      },
+      "symbol": "FIRSTCRY"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.12,
+      "oi_pct_avg": 0.87,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 60.9,
+          "best": 70.2
+        },
+        "oi": {
+          "avg": 5.8,
+          "best": 20.8
+        },
+        "structure": {
+          "avg": 87.7,
+          "best": 93.6
+        },
+        "volume": {
+          "avg": 20.4,
+          "best": 65.6
+        }
+      },
+      "symbol": "FORCEMOT"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 58.6,
+          "best": 71.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.3,
+          "best": 89.3
+        },
+        "volume": {
+          "avg": 35.8,
+          "best": 52.8
+        }
+      },
+      "symbol": "HFCL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 66.1,
+          "best": 78.7
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 85.2,
+          "best": 98.6
+        },
+        "volume": {
+          "avg": 56.5,
+          "best": 100.0
+        }
+      },
+      "symbol": "HOMEFIRST"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.86,
+      "oi_pct_avg": 0.85,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 61.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 5.0,
+          "best": 12.4
+        },
+        "structure": {
+          "avg": 73.6,
+          "best": 91.0
+        },
+        "volume": {
+          "avg": 19.0,
+          "best": 67.2
+        }
+      },
+      "symbol": "INFY"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.36,
+      "oi_pct_avg": 0.17,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 73.1,
+          "best": 78.9
+        },
+        "oi": {
+          "avg": 0.4,
+          "best": 1.5
+        },
+        "structure": {
+          "avg": 68.2,
+          "best": 95.5
+        },
+        "volume": {
+          "avg": 44.1,
+          "best": 51.9
+        }
+      },
+      "symbol": "IOC"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 66.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 62.9,
+          "best": 87.0
+        },
+        "volume": {
+          "avg": 14.7,
+          "best": 66.0
+        }
+      },
+      "symbol": "IREDA"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "TELECOM",
+      "signals": {
+        "flow": {
+          "avg": 53.7,
+          "best": 89.2
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 66.8,
+          "best": 96.7
+        },
+        "volume": {
+          "avg": 12.2,
+          "best": 21.7
+        }
+      },
+      "symbol": "ITI"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CEMENT",
+      "signals": {
+        "flow": {
+          "avg": 61.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 55.3,
+          "best": 87.0
+        },
+        "volume": {
+          "avg": 29.3,
+          "best": 68.3
+        }
+      },
+      "symbol": "JKCEMENT"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 70.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 45.9,
+          "best": 85.5
+        },
+        "volume": {
+          "avg": 10.6,
+          "best": 42.8
+        }
+      },
+      "symbol": "KPIGREEN"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.8,
+      "oi_pct_avg": 2.25,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 43.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 14.8,
+          "best": 25.3
+        },
+        "structure": {
+          "avg": 74.3,
+          "best": 88.3
+        },
+        "volume": {
+          "avg": 13.4,
+          "best": 42.0
+        }
+      },
+      "symbol": "LTM"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.88,
+      "oi_pct_avg": 2.83,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 43.0,
+          "best": 71.5
+        },
+        "oi": {
+          "avg": 18.9,
+          "best": 39.2
+        },
+        "structure": {
+          "avg": 65.1,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 31.6,
+          "best": 36.9
+        }
+      },
+      "symbol": "M&M"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.47,
+      "oi_pct_avg": 0.95,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 71.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.9,
+          "best": 2.9
+        },
+        "structure": {
+          "avg": 77.8,
+          "best": 98.2
+        },
+        "volume": {
+          "avg": 37.2,
+          "best": 55.8
+        }
+      },
+      "symbol": "MARUTI"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "DEF",
+      "signals": {
+        "flow": {
+          "avg": 77.8,
+          "best": 86.1
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 56.3,
+          "best": 92.6
+        },
+        "volume": {
+          "avg": 65.5,
+          "best": 82.2
+        }
+      },
+      "symbol": "MTARTECH"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MEDIA",
+      "signals": {
+        "flow": {
+          "avg": 60.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 83.0,
+          "best": 90.5
+        },
+        "volume": {
+          "avg": 4.4,
+          "best": 32.6
+        }
+      },
+      "symbol": "NAZARA"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 1.11,
+      "oi_pct_avg": 0.69,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 65.0,
+          "best": 68.8
+        },
+        "oi": {
+          "avg": 4.6,
+          "best": 7.4
+        },
+        "structure": {
+          "avg": 61.4,
+          "best": 93.5
+        },
+        "volume": {
+          "avg": 59.5,
+          "best": 68.0
+        }
+      },
+      "symbol": "ONGC"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 6.44,
+      "oi_pct_avg": 2.69,
+      "sector": "OIL",
+      "signals": {
+        "flow": {
+          "avg": 63.0,
+          "best": 92.9
+        },
+        "oi": {
+          "avg": 17.9,
+          "best": 42.9
+        },
+        "structure": {
+          "avg": 69.5,
+          "best": 98.5
+        },
+        "volume": {
+          "avg": 66.8,
+          "best": 77.2
+        }
+      },
+      "symbol": "PETRONET"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 3.01,
+      "oi_pct_avg": 1.72,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 85.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 11.2,
+          "best": 20.1
+        },
+        "structure": {
+          "avg": 78.0,
+          "best": 94.0
+        },
+        "volume": {
+          "avg": 68.3,
+          "best": 80.9
+        }
+      },
+      "symbol": "SAIL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 67.9,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 39.6,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 61.6,
+          "best": 73.3
+        }
+      },
+      "symbol": "SHYAMMETL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 25.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 45.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 51.7,
+          "best": 92.6
+        }
+      },
+      "symbol": "SUBROS"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.83,
+      "oi_pct_avg": 0.37,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 68.7,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.8,
+          "best": 1.8
+        },
+        "structure": {
+          "avg": 73.5,
+          "best": 91.7
+        },
+        "volume": {
+          "avg": 17.4,
+          "best": 43.4
+        }
+      },
+      "symbol": "TATAELXSI"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 40.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 63.5,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 6.5,
+          "best": 38.2
+        }
+      },
+      "symbol": "TITAGARH"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.57,
+      "oi_pct_avg": 1.19,
+      "sector": "MET",
+      "signals": {
+        "flow": {
+          "avg": 60.7,
+          "best": 68.9
+        },
+        "oi": {
+          "avg": 2.4,
+          "best": 3.1
+        },
+        "structure": {
+          "avg": 84.8,
+          "best": 93.2
+        },
+        "volume": {
+          "avg": 24.1,
+          "best": 52.0
+        }
+      },
+      "symbol": "VEDL"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 12.18,
+      "oi_pct_avg": 9.13,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 36.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 60.9,
+          "best": 81.2
+        },
+        "structure": {
+          "avg": 85.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 29.2,
+          "best": 56.7
+        }
+      },
+      "symbol": "VOLTAS"
+    },
+    {
+      "candles": 60,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 5.68,
+      "oi_pct_avg": 2.69,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 54.1,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 17.8,
+          "best": 37.9
+        },
+        "structure": {
+          "avg": 68.7,
+          "best": 88.5
+        },
+        "volume": {
+          "avg": 18.5,
+          "best": 33.2
+        }
+      },
+      "symbol": "WIPRO"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 19.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 95.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 60.5,
+          "best": 75.2
+        }
+      },
+      "symbol": "BIKAJI"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 65.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 52.0,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 20.3,
+          "best": 46.6
+        }
+      },
+      "symbol": "CANFINHOME"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": -0.8,
+      "oi_pct_avg": 0.37,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 57.3,
+          "best": 66.1
+        },
+        "oi": {
+          "avg": 1.3,
+          "best": 4.1
+        },
+        "structure": {
+          "avg": 65.6,
+          "best": 86.7
+        },
+        "volume": {
+          "avg": 20.8,
+          "best": 31.7
+        }
+      },
+      "symbol": "COFORGE"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CONSUMPTION",
+      "signals": {
+        "flow": {
+          "avg": 87.9,
+          "best": 98.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 83.3,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 36.8,
+          "best": 87.2
+        }
+      },
+      "symbol": "DOMS"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -1.82,
+      "oi_pct_avg": 0.82,
+      "sector": "AUTO",
+      "signals": {
+        "flow": {
+          "avg": 41.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 1.6,
+          "best": 3.6
+        },
+        "structure": {
+          "avg": 78.3,
+          "best": 83.9
+        },
+        "volume": {
+          "avg": 52.2,
+          "best": 62.6
+        }
+      },
+      "symbol": "EICHERMOT"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "FIN",
+      "signals": {
+        "flow": {
+          "avg": 82.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.2,
+          "best": 94.4
+        },
+        "volume": {
+          "avg": 12.0,
+          "best": 92.2
+        }
+      },
+      "symbol": "FIVESTAR"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -3.09,
+      "oi_pct_avg": 1.39,
+      "sector": "FMCG",
+      "signals": {
+        "flow": {
+          "avg": 52.8,
+          "best": 79.4
+        },
+        "oi": {
+          "avg": 2.8,
+          "best": 6.2
+        },
+        "structure": {
+          "avg": 67.7,
+          "best": 94.8
+        },
+        "volume": {
+          "avg": 10.4,
+          "best": 38.0
+        }
+      },
+      "symbol": "GODFRYPHLP"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "NEWAGE",
+      "signals": {
+        "flow": {
+          "avg": 53.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 80.5,
+          "best": 95.8
+        },
+        "volume": {
+          "avg": 43.8,
+          "best": 52.0
+        }
+      },
+      "symbol": "IXIGO"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "LOGISTICS",
+      "signals": {
+        "flow": {
+          "avg": 35.5,
+          "best": 71.6
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 71.4,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 61.5,
+          "best": 74.3
+        }
+      },
+      "symbol": "JSWINFRA"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "CDUR",
+      "signals": {
+        "flow": {
+          "avg": 30.0,
+          "best": 83.9
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.4,
+          "best": 83.3
+        },
+        "volume": {
+          "avg": 11.0,
+          "best": 100.0
+        }
+      },
+      "symbol": "KAJARIACER"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "HOSPITALS",
+      "signals": {
+        "flow": {
+          "avg": 40.2,
+          "best": 81.3
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 79.2,
+          "best": 91.7
+        },
+        "volume": {
+          "avg": 38.1,
+          "best": 79.6
+        }
+      },
+      "symbol": "KIMS"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": "rise",
+      "oi_pct": 4.56,
+      "oi_pct_avg": 2.19,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 30.1,
+          "best": 78.6
+        },
+        "oi": {
+          "avg": 14.5,
+          "best": 30.4
+        },
+        "structure": {
+          "avg": 54.5,
+          "best": 73.5
+        },
+        "volume": {
+          "avg": 6.3,
+          "best": 44.4
+        }
+      },
+      "symbol": "LAURUSLABS"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": "fall",
+      "oi_pct": -0.68,
+      "oi_pct_avg": 0.21,
+      "sector": "INFRA",
+      "signals": {
+        "flow": {
+          "avg": 51.3,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": 0.5,
+          "best": 1.4
+        },
+        "structure": {
+          "avg": 70.6,
+          "best": 89.5
+        },
+        "volume": {
+          "avg": 37.7,
+          "best": 78.5
+        }
+      },
+      "symbol": "LT"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MEDIA",
+      "signals": {
+        "flow": {
+          "avg": 50.2,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 68.1,
+          "best": 84.3
+        },
+        "volume": {
+          "avg": 26.0,
+          "best": 100.0
+        }
+      },
+      "symbol": "PVRINOX"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "MEDIA",
+      "signals": {
+        "flow": {
+          "avg": 85.5,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 83.2,
+          "best": 100.0
+        },
+        "volume": {
+          "avg": 33.1,
+          "best": 59.5
+        }
+      },
+      "symbol": "SAREGAMA"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "GREEN",
+      "signals": {
+        "flow": {
+          "avg": 61.6,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 90.6,
+          "best": 94.7
+        },
+        "volume": {
+          "avg": 5.0,
+          "best": 37.3
+        }
+      },
+      "symbol": "SWSOLAR"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "RAILWAYS",
+      "signals": {
+        "flow": {
+          "avg": 59.8,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 87.6,
+          "best": 92.4
+        },
+        "volume": {
+          "avg": 21.6,
+          "best": 72.4
+        }
+      },
+      "symbol": "TEXRAIL"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "ENE",
+      "signals": {
+        "flow": {
+          "avg": 69.6,
+          "best": 95.7
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 47.3,
+          "best": 94.1
+        },
+        "volume": {
+          "avg": 37.0,
+          "best": 84.4
+        }
+      },
+      "symbol": "TORNTPOWER"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "PHA",
+      "signals": {
+        "flow": {
+          "avg": 61.5,
+          "best": 85.1
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 90.4,
+          "best": 95.3
+        },
+        "volume": {
+          "avg": 16.4,
+          "best": 66.8
+        }
+      },
+      "symbol": "WOCKPHARMA"
+    },
+    {
+      "candles": 59,
+      "group": null,
+      "oi_direction": null,
+      "oi_pct": null,
+      "oi_pct_avg": null,
+      "sector": "IT",
+      "signals": {
+        "flow": {
+          "avg": 87.0,
+          "best": 100.0
+        },
+        "oi": {
+          "avg": null,
+          "best": null
+        },
+        "structure": {
+          "avg": 74.4,
+          "best": 80.8
+        },
+        "volume": {
+          "avg": 5.4,
+          "best": 40.5
+        }
+      },
+      "symbol": "ZENSARTECH"
+    }
+  ]
+}
