@@ -161,7 +161,12 @@ def compute_daily_context_from_intraday_bars(
     return compute_daily_context_from_daily_bars(daily, today, config)
 
 
-def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> bool:
+def is_daily_eligible(
+    ctx: dict[str, Any] | None,
+    config: StrategyConfig,
+    *,
+    exact_turnover: bool = False,
+) -> bool:
     """Return a conservative work-filter result, not a final entry decision.
 
     A prior close cannot safely exclude a stock: an overnight gap can move it
@@ -169,6 +174,13 @@ def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> boo
     turnover sum, so that approximate value is not used to discard Early
     candidates.  Final qualification still runs on every intraday bar with
     the exact context when history is available.
+
+    Once intraday history has rebuilt the context, ``exact_turnover=True`` may
+    also apply the Early ADT cap.  This is safe only for an ``intraday-sum``
+    context with the same history depth that activates the engine's ADT gate;
+    approximate or shallow contexts remain fail-open.  Core eligibility is
+    always evaluated independently, so an Early-only rejection never removes a
+    symbol that can still produce a Core setup.
     """
 
     if ctx is None:
@@ -204,9 +216,21 @@ def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> boo
             eff = min(d5, d3) if d5 is not None and d3 is not None else (d5 if d5 is not None else d3)
             if eff is None or eff > early_cfg.max_prior_vol_ratio:
                 early_ok = False
-        # ADT is deliberately not a pre-filter rejection here.  A daily
-        # close*volume approximation can be on either side of the Early cap;
-        # the exact intraday-sum context is checked by qualify_signals later.
+        # ADT is deliberately not a pre-filter rejection for an approximate
+        # daily close*volume value: it can be on either side of the Early cap.
+        # After exact intraday aggregation, however, the same completed-session
+        # value used by qualify_signals can safely reduce live work.  Keep the
+        # history check explicit: the engine activates this gate at six sessions.
+        if early_ok and exact_turnover and early_cfg.max_avg_daily_turnover_cr is not None:
+            exact_source = ctx.get("avg_daily_turnover_source") == "intraday-sum"
+            try:
+                history_days = int(ctx.get("history_days") or 0)
+            except (TypeError, ValueError):
+                history_days = 0
+            if exact_source and history_days >= 6:
+                adt = ctx.get("avg_daily_turnover_cr")
+                if adt is None or adt > early_cfg.max_avg_daily_turnover_cr:
+                    early_ok = False
     return core_ok or early_ok
 
 

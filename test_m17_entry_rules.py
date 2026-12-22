@@ -288,6 +288,37 @@ class DailyContextTests(unittest.TestCase):
         # evaluation rather than being discarded using daily-close turnover.
         self.assertTrue(is_daily_eligible(early_only, config))
 
+    def test_exact_turnover_filter_is_lossless_for_core_and_fail_open_for_fallbacks(self):
+        config = pdf_f19_config()
+        early_only = {
+            "history_days": 6,
+            "prev_day_range_pct": 0.03,
+            "prior_vol_dry_ratio": 0.90,
+            "prior_vol_dry_ratio_3d": 0.40,
+            "prior_10d_return_pct": -0.10,
+            "avg_daily_turnover_cr": 100.0,
+            "avg_daily_turnover_source": "intraday-sum",
+        }
+        # Core is rejected by dryness/return, so exact Early ADT can remove it.
+        self.assertTrue(is_daily_eligible(early_only, config))
+        self.assertFalse(is_daily_eligible(early_only, config, exact_turnover=True))
+        # The same approximate value must not discard a possible Early signal.
+        approximate = dict(early_only, avg_daily_turnover_source="daily-close-approximation")
+        self.assertTrue(is_daily_eligible(approximate, config, exact_turnover=True))
+        # Shallow exact context has not activated the engine's six-session gate.
+        shallow = dict(early_only, history_days=5)
+        self.assertTrue(is_daily_eligible(shallow, config, exact_turnover=True))
+        # A high-ADT symbol remains live when Core independently qualifies.
+        core = dict(
+            early_only,
+            prior_vol_dry_ratio=0.50,
+            prior_10d_return_pct=0.01,
+        )
+        self.assertTrue(is_daily_eligible(core, config, exact_turnover=True))
+        # Lower exact ADT retains an Early-only candidate.
+        low_adt = dict(early_only, avg_daily_turnover_cr=25.0)
+        self.assertTrue(is_daily_eligible(low_adt, config, exact_turnover=True))
+
     def test_non_finite_context_fails_closed(self):
         frame, prior, today = intraday_fixture()
         broken = prior.copy()

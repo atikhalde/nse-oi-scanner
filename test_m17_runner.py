@@ -311,6 +311,27 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(set(feed.daily_calls), set(symbols))
         self.assertEqual(set(feed.warmup_calls), set(symbols[:8]))
 
+    def test_exact_context_filter_reduces_live_work_without_reducing_feed_coverage(self):
+        symbols = [f"S{index}" for index in range(10)]
+        feed = self.Feed(symbols)
+        runner = make_runner(feed=feed, universe_provider=lambda: self.universe(symbols))
+        # Ten initial daily-prefilter decisions, then one post-warmup rejection.
+        decisions = [True] * 10 + [False] + [True] * 9
+        with mock.patch.object(runner_module, "ABSOLUTE_MINIMUM_EQ", 10), mock.patch.object(
+            runner_module, "is_daily_eligible", side_effect=decisions
+        ):
+            stats = runner.prepare_session(DAY)
+        self.assertEqual(stats["warmup_usable"], 10)
+        self.assertEqual(stats["ready"], 9)
+        self.assertEqual(stats["exact_context_filtered"], 1)
+        self.assertEqual(stats["warmup_coverage"], 1.0)
+        self.assertEqual(len(runner.eligible_symbols), 9)
+        self.assertEqual(len(runner.buffers), 9)
+        coverage = next(r for r in runner.audit.records if r.get("event") == "warmup_coverage")
+        self.assertEqual((coverage["usable"], coverage["coverage"]), (10, 1.0))
+        filtered = next(r for r in runner.audit.records if r.get("event") == "exact_context_work_filter")
+        self.assertEqual((filtered["usable_before"], filtered["ready_after"]), (10, 9))
+
     def test_preparation_rejects_live_pacing_that_cannot_fit_freshness(self):
         symbols = [f"S{index}" for index in range(10)]
         for interval, budget, fits in ((0.20, 1.0, False), (0.20, 2.0, False), (0.10, 2.0, True)):

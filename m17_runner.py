@@ -540,19 +540,49 @@ class M17Runner:
         if not warm_frames:
             raise PreparationError("zero symbols with usable intraday history; refusing to start blind")
 
-        live_paced_seconds = self._validate_live_throughput(len(warm_frames))
+        # Feed coverage and live work are different quantities.  Once exact
+        # intraday context is available, remove only symbols that cannot produce
+        # either track; approximate/shallow contexts remain fail-open.  This
+        # reduces request count without changing any entry rule or hiding a
+        # feed-coverage failure.
+        eligible_symbols = sorted(
+            symbol for symbol in warm_frames
+            if is_daily_eligible(contexts.get(symbol), self.config, exact_turnover=True)
+        )
+        eligible_set = set(eligible_symbols)
+        filtered_symbols = sorted(set(warm_frames) - eligible_set)
+        self._audit(
+            "exact_context_work_filter",
+            usable_before=len(warm_frames),
+            ready_after=len(eligible_symbols),
+            filtered_count=len(filtered_symbols),
+            filtered_sample=filtered_symbols[:100],
+            rule="Early exact intraday-sum ADT cap; Core evaluated independently; fallbacks fail open",
+        )
+        print(
+            f"M17 exact-context work filter: {len(warm_frames)} usable -> "
+            f"{len(eligible_symbols)} live-ready ({len(filtered_symbols)} ineligible for both tracks)",
+            flush=True,
+        )
+        if not eligible_symbols:
+            raise PreparationError("zero symbols eligible for either track after exact-context filtering")
+
+        live_paced_seconds = self._validate_live_throughput(len(eligible_symbols))
         self.daily_contexts = contexts
         self.buffers = {
             symbol: frame.tail(500).reset_index(drop=True)
             for symbol, frame in warm_frames.items()
+            if symbol in eligible_set
         }
-        self.eligible_symbols = sorted(warm_frames)
+        self.eligible_symbols = eligible_symbols
         self.prepared_date = today
         result = {
             "date": today.isoformat(),
             "universe": len(self.universe),
             "daily_contexts": len(contexts),
             "daily_eligible": len(candidates),
+            "warmup_usable": len(warm_frames),
+            "exact_context_filtered": len(filtered_symbols),
             "ready": len(self.eligible_symbols),
             "daily_coverage": coverage,
             "warmup_coverage": warm_coverage,
