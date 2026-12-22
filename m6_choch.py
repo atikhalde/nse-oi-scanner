@@ -39,6 +39,10 @@ and run 5-min contiguous; a session that stops mid-day (recorded-feed coverage h
 corrupts the pivots registered right after it.  frame_complete() enforces this for the
 seed session and the session before it — older holes re-sync within the first session
 of complete bars that follows (leg state and pivots re-converge on the next flip).
+A single trailing synthetic 15:30 bar (Yahoo mirrors the official close into the 5-min
+history feed; present in every stored history session since 2026-12-21) is tolerated
+by `_session_times_ok` and nothing else is: it silenced the whole CHoCH path on
+2026-12-22 ("previous session 2026-12-21 incomplete (15:30 of 15:25)").
 
 Entry filters (the user's rule, independent of the port):
   BUY  : close > EMA9, EMA15 (basis = yesterday's + today's 5-min bars),
@@ -245,6 +249,18 @@ def _expected_times(start: str, end: str) -> list:
 
 
 def _session_times_ok(have: list, want: list) -> bool:
+    # Yahoo mirrors the official 15:30 close into the 5-min history feed, so a
+    # stored history session ends with a synthetic 15:30 bar on top of the real
+    # 09:15..15:25 day (the scanner's own `sanitize_index_5m` comment records
+    # the same behaviour). Since 2026-12-21 every prior session in
+    # `data/history/{sym}.csv` carries it, and the old exact-equality check
+    # rejected EVERY frame as incomplete ("previous session 2026-12-21
+    # incomplete (15:30 of 15:25)"), silencing CHoCH for the whole of 22/12
+    # (101 eval / 0 pass). Drop that single trailing synthetic bar — and
+    # nothing else: a real hole or a short session is still incomplete.
+    have = list(have)
+    if have and have[-1] == "15:30" and "15:30" not in want:
+        have = have[:-1]
     if have == want:
         return True
     # Yahoo drops the 15:20 bar on nearly every symbol (the runner re-synthesizes

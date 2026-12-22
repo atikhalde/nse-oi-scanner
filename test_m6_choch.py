@@ -162,6 +162,23 @@ def test_gap_guard():
        C.frame_complete(no_sq, DAY, "09:40") == (True, ""),
        str(C.frame_complete(no_sq, DAY, "09:40")))
 
+    # 2026-12-22: the stored history session ends with Yahoo's synthetic 15:30
+    # close bar. Every prior session in data/history/*.csv gained it, and the
+    # exact 09:15..15:25 check rejected every frame ("previous session
+    # 2026-12-21 incomplete (15:30 of 15:25)") -> 101 evaluated, 0 passed, no
+    # CHoCH alert all day. A trailing 15:30 is complete; a real hole is not.
+    tail = f["dt"].iloc[-1].normalize() + pd.Timedelta(hours=15, minutes=30)
+    yh = pd.concat([f, pd.DataFrame([{**f.iloc[-1].to_dict(), "dt": tail}])],
+                   ignore_index=True)
+    ok("Yahoo's trailing synthetic 15:30 bar is NOT an incomplete session",
+       C.frame_complete(yh, DAY, "09:40") == (True, ""),
+       str(C.frame_complete(yh, DAY, "09:40")))
+    yh_hole = yh[~((yh["dt"].dt.strftime("%Y-%m-%d") == "2026-12-17")
+                   & (yh["dt"].dt.strftime("%H:%M") == "14:00"))].reset_index(drop=True)
+    ok("a real hole in the prior session is still a gap (with or without 15:30)",
+       C.frame_complete(yh_hole, DAY, "09:40")[0] is False,
+       str(C.frame_complete(yh_hole, DAY, "09:40")))
+
 
 # --------------------------------------------------------------- runner hook
 def _res(code=110, name="BUY-EX11", etime="09:40"):

@@ -338,6 +338,56 @@ class StructureBosGateTests(unittest.TestCase):
     def test_unannotated_bar_stays_open(self):
         self.assertTrue(M.structure_bos_ok(self._bar(None), 1))
 
+    def test_annotated_bar_with_none_value_blocks(self):
+        """2026-12-22: `smc_bos=None` is "no BOS printed", NOT "unannotated".
+
+        The runner writes the key on every closed bar; `None` means the
+        structure engine printed no BOS on that candle. Treating it as open
+        made the whole gate inert — 21 of 29 delivered entries on 22/12 fired
+        on a `smc_bos=None` candle (SWIGGY 09:45, 360ONE 10:05, CROMPTON,
+        BOSCHLTD, CAMS, YESBANK, MANAPPURAM, JUBLFOOD …).
+        """
+        b = self._bar(())
+        b["smc_bos"] = None
+        self.assertFalse(M.structure_bos_ok(b, 1))
+        self.assertFalse(M.structure_bos_ok(b, -1))
+
+    def test_running_break_blocked_when_annotation_is_none(self):
+        st = M.fresh_state("2026-12-21")
+        setup = dict(id="A:1", symbol="A", side="SELL", signal="SELL-EX3",
+                     signal_bar="2026-12-21T09:30:00+05:30", bias=-1,
+                     anchor=105.0, peak=100.0, bos=100.0,
+                     pullback_bar="2026-12-21T09:50:00+05:30",
+                     phase="armed", rally_trail=[])
+        st["setups"]["A:1"] = setup
+        bar = dict(dt="2026-12-21T09:55:00+05:30", open=100.0, high=100.2, low=98.5,
+                   close=99.0, volume=100.0, ema9=101.0, ema10=101.5, smc_bos=None)
+        with patch.object(M, "before", return_value=True):
+            M.running_bar(st, "A", bar, M.stamp("2026-12-21T09:56:00+05:30"))
+            self.assertEqual(st["events"], [])
+            self.assertEqual(setup["phase"], "armed")
+            bar["smc_bos"] = (-1,)
+            M.running_bar(st, "A", bar, M.stamp("2026-12-21T09:56:00+05:30"))
+            self.assertEqual([e["kind"] for e in st["events"]], ["RUNNING_BREAK"])
+
+    def test_short_frame_leaves_bars_unannotated(self):
+        # A frame too short for the structure engine (<= INTERNAL_SIZE+1 bars)
+        # makes smc_bos_index return None: the runner must OMIT the key so the
+        # gate stays open, not write smc_bos=None and block every entry.
+        import m6_choch as C
+        import pandas as pd
+        import m16_runner as R
+        short = pd.DataFrame({
+            "dt": pd.date_range("2026-12-22 09:15", periods=C.INTERNAL_SIZE + 1,
+                                freq="5min", tz="Asia/Kolkata"),
+            "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+        self.assertIsNone(R.smc_bos_index(short))
+        long = pd.DataFrame({
+            "dt": pd.date_range("2026-12-22 09:15", periods=C.INTERNAL_SIZE + 12,
+                                freq="5min", tz="Asia/Kolkata"),
+            "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+        self.assertIsInstance(R.smc_bos_index(long), dict)
+
     def test_running_break_requires_structure_bos(self):
         st = M.fresh_state("2026-12-21")
         setup = dict(id="A:1", symbol="A", side="BUY", signal="BUY-EX1",
