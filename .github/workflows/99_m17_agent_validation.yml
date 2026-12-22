@@ -20,7 +20,7 @@ jobs:
       M17_MAX_ALERT_LAG_SECONDS: "120"
       M17_RETRY_OFFSETS: "1,5,12,22"
       M17_FETCH_WORKERS: "16"
-      M17_YAHOO_REQUEST_INTERVAL: "0.20"
+      M17_YAHOO_REQUEST_INTERVAL: "0.10"
       M17_PREPARE_RATE_LIMIT_RETRIES: "1"
       M17_PREPARE_RETRY_MAX_WAIT: "90"
       M17_MIN_UNIVERSE: "2000"
@@ -44,8 +44,8 @@ jobs:
             echo "=== $test"
             python -u "$test" || exit 1
           done
-      - name: Real full-universe preparation dry-run
-        run: python -u m17_runner.py --prepare-only --dry-run
+      - name: After-hours full-universe preparation and boundary load replay
+        run: python -u m17_agent_cycle_probe.py
       - name: Upload validation audit
         if: always()
         uses: actions/upload-artifact@v4
