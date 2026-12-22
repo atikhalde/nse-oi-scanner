@@ -21,7 +21,10 @@
   },
   "validated_adaptation_sha256": {
     "indicators.py": "f4b1a34e46fb4167f94e88c5fb26fc5ebb3818612812d0528fd5ddd7e127b044",
-    "backtest.py": "d5ba3c9021dea437a82e54c681578a7c3e157306f582ea2bbad335c975be37c6"
+    "backtest.py": "b5df80b4f9152128ae73a4e041081a8eb5619c7521a5e04eda05a3bf9aeb27a1",
+    "config.py": "64b4b5eae0b8895f25e0e39aaddc7e70c9d4ff8dc4826fba19dbf476ca1a83d2",
+    "models.py": "a6418bccab65cb285dd9fa5b99395e45300f2460956a727c40190476bf3ad9a2",
+    "scanner.py": "67d567f769df46f042b177afbb04314e037ae0d87fba1382ba44e452afba0336"
   },
   "intentional_adaptations": [
     "Package-relative imports and M17 entry dispatch/live feed adapters are separate from the pinned engine.",
@@ -36,7 +39,8 @@
     "Live preparation uses configurable 1mo intraday history, enforces the F19 warmup floor, rebuilds session turnover as the sum of intraday close*volume, and suppresses Early entries when that exact context is unavailable.",
     "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
     "Closed-market sessions skip before credentials/feed work; M17-only Yahoo pacing, a shared 429 cooldown, and bounded missing-symbol preparation retries preserve the full-universe and coverage guards.",
-    "Live/feed parity is best-effort across provider retention and missing histories; no bit-for-bit reproduction of the unavailable full-NSE backtest dataset is claimed."
+    "Live/feed parity is best-effort across provider retention and missing histories; no bit-for-bit reproduction of the unavailable full-NSE backtest dataset is claimed.",
+    "The approved 0.025 hybrid SL is active for live Core and Early through live_f19_config(); pdf_f19_config() remains the uncapped paired-research baseline. Structural actual-fill rejection precedes max(structural stop, actual_entry*(1-cap)); final risk recalculates TP1, breakeven, trail-arm, and momentum-target levels. Optional Core forming-candle notices are disabled by default, use a bounded latest-setup-only monitor between boundaries, are separately deduplicated and cap-independent, and are followed by authoritative completed-bar alerts with exact send-attempt timestamps."
   ],
   "entry_rule_audit": {
     "date": "2026-12-21",
@@ -65,8 +69,146 @@
       "data_history_skips": 0,
       "artifact_id": "17541985002"
     },
-    "readiness": "Offline and after-hours transport evidence only; real market-session bounded-cycle and dedicated-Telegram end-to-end gates remain pending. See docs/m17-readiness-2026-12-22.md.",
-    "original_report_replay": "Not run: the original full OHLCV dataset and provenance remain unavailable, so no revised 19-signal/14-trade performance claim is made."
+    "readiness": "Offline full-live suite and static checks passed (30/30 files, 836 raw cases, 96/96 M17). Real paired performance, real market-session bounded-cycle/latency, real forming-row and dedicated-Telegram end-to-end evidence remain PENDING; no real Telegram send or orders performed.",
+    "original_report_replay": "Not run: the original full OHLCV dataset and provenance remain unavailable, so no revised 19-signal/14-trade performance claim is made.",
+    "full_live": {
+      "status": "PASS offline; external live-readiness gates pending",
+      "result": "30/30 files passed; 22 unittest modules plus 8 standalone scripts",
+      "unittest_cases_raw_per_module": 836,
+      "m17_tests": "96/96 passed",
+      "m17_by_file": {
+        "test_m17_engine.py": 11,
+        "test_m17_universe.py": 6,
+        "test_m17_feed.py": 6,
+        "test_m17_transport.py": 8,
+        "test_m17_entry_rules.py": 13,
+        "test_m17_runner.py": 33,
+        "test_m17_hybrid_sl.py": 19
+      },
+      "local_data_history_skips": 5,
+      "skip_scope": "Three M16 and two M15 local data/history skips; no M17 skips and zero failing files",
+      "method": "Fresh git archive HEAD overlaid with every tracked/non-ignored worktree file; python -m unittest -v per module and direct execution for eight scripts; raw per-module count, no baseline delta inferred",
+      "tree": "/tmp/m17-full-live-final-tree",
+      "logs": "/tmp/m17-full-live-final-logs",
+      "static_checks": {
+        "compileall": "PASS",
+        "json_and_workflow_yaml": "PASS",
+        "pinned_hashes": "PASS (20 files)",
+        "runner_and_paired_cli_help": "PASS",
+        "git_diff_check": "PASS",
+        "paired_cli_smoke": "PASS; /tmp/m17-full-live-cli-final; six rows, one symbol, zero signals/trades; not performance evidence"
+      }
+    }
+  },
+  "experimental_hybrid_sl": {
+    "status": "live_active_core_and_early",
+    "risk_cap_pct": 0.025,
+    "tracks": [
+      "core_confirm_high",
+      "early_2bar_close"
+    ],
+    "formula": "final_stop = max(signal_low*(1-sl_buffer_pct), actual_entry*(1-0.025))",
+    "existing_structural_actual_fill_rejection_preserved": true,
+    "focused_tests": "19/19 hybrid tests and 33/33 runner tests passed; 96/96 across all seven M17 files",
+    "cli_smoke": "PASS on the six-row one-symbol zero-signal fixture; both ledgers and comparison.json generated; no performance inference",
+    "historical_comparison": "Not run: the original full F19 OHLCV dataset and provenance remain unavailable; live activation was explicitly selected, but real paired performance and real-session/Telegram readiness remain pending",
+    "files_sha256": {
+      "m17/backtest.py": "b5df80b4f9152128ae73a4e041081a8eb5619c7521a5e04eda05a3bf9aeb27a1",
+      "m17/hybrid_sl.py": "0abc1b015621756386556cde697caa9100af6bbf2ddca56fc673813f8e40236b",
+      "m17_hybrid_sl_backtest.py": "802772d078d40e84e1b39d248891695c113294206cffc7f85edce97a38d0937d",
+      "test_m17_hybrid_sl.py": "afc9c7ba5b783d6d28824da88a43f153a6fe0e6b421a4e4e9eef32038619e8c8"
+    },
+    "live_preset": "m17.live_f19_config() sets hybrid_sl_risk_pct=0.025; m17_runner.py uses it",
+    "research_baseline": "m17.pdf_f19_config() retains hybrid_sl_risk_pct=None for paired research",
+    "backtest_only_full_suite": {
+      "result": "30/30 files passed; 22 unittest modules plus 8 standalone scripts",
+      "unittest_cases_raw_per_module": 826,
+      "m17_tests": "86/86 passed",
+      "local_data_history_skips": 5,
+      "method": "Isolated exact working tree; python -m unittest -v per module and direct execution for eight non-unittest scripts; no baseline delta inferred from older aggregate counts"
+    },
+    "live_files_sha256": {
+      "m17/__init__.py": "450065a2c53366aeadea3390d1852b48bccb8393c249dd808d0951dc7302bb2f",
+      "m17/config.py": "64b4b5eae0b8895f25e0e39aaddc7e70c9d4ff8dc4826fba19dbf476ca1a83d2",
+      "m17/models.py": "a6418bccab65cb285dd9fa5b99395e45300f2460956a727c40190476bf3ad9a2",
+      "m17/scanner.py": "67d567f769df46f042b177afbb04314e037ae0d87fba1382ba44e452afba0336",
+      "m17/execution.py": "a9e69a5f8de77cca9783a9506f7e2e9fc8aef88480ef2f57cf5d894b193756ec",
+      "m17/state.py": "4404d4503face848f80c6d6cfef07ecbec84e83acecb88cb6c98546a9098df69",
+      "m17/telegram.py": "25db8b6f5157e9f5ae75ce445de601d343d9939db8c9da65703280d2113c2fdd",
+      "m17_runner.py": "d23fa345c4d85d08c282a04d119b8c2554416c68947db713479e323098086ab6",
+      "test_m17_runner.py": "3a084cb0e92b493642d761af9331d1efe84e07079315a9864f3fc62fa8cd6e68",
+      ".github/workflows/17_live_m17.yml": "8962d94bee9fc5ad47df8a975ce818bb71079910feb2da17af87759e1e0daa82",
+      ".github/workflows/17_m17_checks.yml": "60c94bde3ab123d4d4fb91eb309bdca551e2fca658d884e9c774631c89dea0b4"
+    },
+    "full_live_full_suite": {
+      "status": "PASS offline; external live-readiness gates pending",
+      "result": "30/30 files passed; 22 unittest modules plus 8 standalone scripts",
+      "unittest_cases_raw_per_module": 836,
+      "m17_tests": "96/96 passed",
+      "m17_by_file": {
+        "test_m17_engine.py": 11,
+        "test_m17_universe.py": 6,
+        "test_m17_feed.py": 6,
+        "test_m17_transport.py": 8,
+        "test_m17_entry_rules.py": 13,
+        "test_m17_runner.py": 33,
+        "test_m17_hybrid_sl.py": 19
+      },
+      "local_data_history_skips": 5,
+      "skip_scope": "Three M16 and two M15 local data/history skips; no M17 skips and zero failing files",
+      "method": "Fresh git archive HEAD overlaid with every tracked/non-ignored worktree file; python -m unittest -v per module and direct execution for eight scripts; raw per-module count, no baseline delta inferred",
+      "tree": "/tmp/m17-full-live-final-tree",
+      "logs": "/tmp/m17-full-live-final-logs",
+      "static_checks": {
+        "compileall": "PASS",
+        "json_and_workflow_yaml": "PASS",
+        "pinned_hashes": "PASS (20 files)",
+        "runner_and_paired_cli_help": "PASS",
+        "git_diff_check": "PASS",
+        "paired_cli_smoke": "PASS; /tmp/m17-full-live-cli-final; six rows, one symbol, zero signals/trades; not performance evidence"
+      }
+    },
+    "live_timing": {
+      "wake_offset_seconds": 0.3,
+      "retry_offsets_seconds": [
+        0.3,
+        2.5,
+        6,
+        12
+      ],
+      "max_alert_lag_seconds": 120,
+      "yahoo_request_interval_seconds": 0.08,
+      "real_session_latency_measurement": "PENDING"
+    },
+    "provisional_alerts": {
+      "enabled_by_default": false,
+      "core_only": true,
+      "poll_seconds": 1.0,
+      "monitor_scope": "latest Core setup generation between boundaries; shared feed pacing/headroom",
+      "state_collection": "provisional",
+      "key_prefix": "PROVISIONAL|",
+      "consumes_entry_cap": false,
+      "authoritative_completed_bar_followup": true,
+      "send_attempt_timestamp": "microsecond naive-IST wall clock captured immediately before Telegram transport; queue/latency fields separate",
+      "real_forming_feed_and_dedicated_telegram_evidence": "PENDING"
+    },
+    "numeric_rule_parity": {
+      "status": "PASS for the synthetic F19 Core and Early fixtures",
+      "comparison": "Live Signal fields compared directly with paired run_backtest rows",
+      "fields": [
+        "entry_price",
+        "structural_stop_price",
+        "structural_risk_pct",
+        "stop_price",
+        "risk_pct",
+        "tp1_price",
+        "be_price",
+        "trail_arm_price",
+        "momentum_target_price"
+      ],
+      "cap_flag_compared": true,
+      "scope_limit": "Synthetic numeric-rule parity only; unavailable full-history and real-market performance parity remain unclaimed"
+    }
   },
   "research_warning": "The attached 14-trade F19 sample (7 early + 7 core) is a same-data pipeline/setup sanity check and ablation, not independent or out-of-sample validation."
 }

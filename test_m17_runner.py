@@ -17,6 +17,7 @@ import pandas as pd
 
 import m17_runner as runner_module
 from m17.daily import BAR_COLUMNS, completed_bars, require_expected_bar
+from m17.execution import confirm_core_signal, observe_core_trigger
 from m17.feed import normalize_bars
 from m17.models import Signal
 from m17.state import EntryBook, StateError
@@ -27,6 +28,7 @@ from m17_runner import (
     EntryEvent,
     M17Runner,
     PreparationError,
+    ProvisionalMonitor,
     SymbolResult,
     next_wake_time,
     session_closes,
@@ -680,6 +682,220 @@ class BoundaryDispatchTests(unittest.TestCase):
         self.assertTrue(runner._dispatch_event(result.events[0], BOUNDARY))
         self.assertEqual(runner.book.daily_count(), 1)
         self.assertTrue(any(r.get("event") == "entry_queued" for r in runner.audit.records))
+
+
+class FullLiveTimingAndProvisionalTests(unittest.TestCase):
+    def test_faster_defaults_and_provisional_opt_in_are_explicit(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            runner = make_runner(wake_offset=None, retry_offsets=None)
+            self.assertEqual(runner.wake_offset, 0.3)
+            self.assertEqual(runner.retry_offsets, (0.3, 2.5, 6.0, 12.0))
+            self.assertFalse(runner.provisional_alerts)
+            self.assertEqual(runner.provisional_poll_seconds, 1.0)
+        wake, close = next_wake_time(datetime(2026, 12, 21, 9, 19, 59))
+        self.assertEqual(close, datetime(2026, 12, 21, 9, 20))
+        self.assertEqual(wake, datetime(2026, 12, 21, 9, 20, 0, 300000))
+        with mock.patch.dict(os.environ, {"M17_CORE_PROVISIONAL_ALERTS": "not-a-boolean"}):
+            with self.assertRaises(ValueError):
+                make_runner()
+        with mock.patch.dict(os.environ, {"M17_PROVISIONAL_POLL_SECONDS": "0"}):
+            with self.assertRaises(ValueError):
+                make_runner()
+
+    def _setup_and_forming(self):
+        setup = replace(
+            signal("TEST", "core_confirm_high", EXPECTED),
+            high=102.0,
+            low=99.0,
+            entry_price=102.0,
+            stop_price=99.0,
+        )
+        setup_row = engine_frame(
+            "TEST", [EXPECTED], open=100.0, high=102.0, low=99.0, close=100.0
+        )
+        forming = engine_frame(
+            "TEST", [BOUNDARY], open=101.0, high=103.0, low=100.0, close=102.5
+        )
+        return setup, setup_row, forming
+
+    def test_provisional_notice_is_opt_in_deduplicated_and_cap_independent(self):
+        setup, setup_row, forming = self._setup_and_forming()
+        frame = pd.concat([setup_row, forming], ignore_index=True)
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return frame, "fake"
+
+        clock = Clock(BOUNDARY + timedelta(seconds=0.3))
+        runner = make_runner(clock=clock, feed=Feed(), provisional_alerts=True)
+        runner.config = replace(runner.config, max_trades_per_day=1)
+        with mock.patch.object(runner_module, "scan_bars", return_value=[setup]):
+            result = runner._analyze_symbol("TEST", EXPECTED, clock.value)
+        self.assertEqual(result.events, [])
+        self.assertEqual(len(result.provisional), 1)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertEqual(runner._dispatch_provisional_candidates(result.provisional), 1)
+        self.assertEqual(runner._dispatch_provisional_candidates(result.provisional), 0)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertEqual(len(runner.book.snapshot()["provisional"]), 1)
+
+        # The exact same forming row is now supplied as a completed bar at the
+        # next boundary. It produces a separate authoritative entry claim.
+        confirmed = confirm_core_signal(setup, forming.iloc[0], runner.config)
+        clock.value = BOUNDARY + timedelta(minutes=5, seconds=0.3)
+        event = EntryEvent(confirmed, setup.timestamp)
+        self.assertTrue(runner._dispatch_event(event, BOUNDARY + timedelta(minutes=5)))
+        self.assertEqual(runner.book.daily_count(), 1)
+        claimed = next(r for r in runner.audit.records if r.get("event") == "entry_claimed")
+        self.assertTrue(claimed["provisional_followup"])
+        self.assertEqual(claimed["rank"], 1)
+        self.assertAlmostEqual(claimed["stop_price"], 99.45)
+
+        disabled = make_runner(
+            clock=Clock(BOUNDARY + timedelta(seconds=0.3)),
+            feed=Feed(),
+            provisional_alerts=False,
+        )
+        with mock.patch.object(runner_module, "scan_bars", return_value=[setup]):
+            disabled_result = disabled._analyze_symbol("TEST", EXPECTED, disabled.clock())
+        self.assertEqual(disabled_result.provisional, [])
+        self.assertEqual(disabled.book.snapshot()["provisional"], {})
+
+    def test_session_stops_and_joins_each_provisional_monitor(self):
+        events = []
+        instances = []
+
+        class FakeMonitor:
+            def __init__(self, runner, boundary):
+                self.boundary = boundary
+                self.stopped = False
+                self.joined = False
+                instances.append(self)
+                events.append(("init", boundary))
+
+            def start(self):
+                events.append(("start", self.boundary))
+
+            def stop(self):
+                self.stopped = True
+                events.append(("stop", self.boundary))
+
+            def join(self):
+                self.joined = True
+                events.append(("join", self.boundary))
+
+        runner = make_runner(clock=Clock(BOUNDARY + timedelta(seconds=1)), provisional_alerts=True)
+        runner.prepare_session = mock.Mock(return_value={"universe": 1, "ready": 1})
+        runner._sleep_until = mock.Mock()
+        runner.run_boundary_cycle = mock.Mock(
+            side_effect=lambda boundary, retry_offsets=None: events.append(("cycle", boundary)) or []
+        )
+        closes = [BOUNDARY, BOUNDARY + timedelta(minutes=5), BOUNDARY + timedelta(minutes=10)]
+        with mock.patch.object(runner_module, "ProvisionalMonitor", FakeMonitor), mock.patch.object(
+            runner_module, "session_closes", return_value=closes
+        ):
+            runner.run_session(stop_after_ist="10:05")
+        self.assertEqual(len(instances), 2)
+        self.assertTrue(all(item.stopped and item.joined for item in instances))
+        first_stop = events.index(("stop", BOUNDARY))
+        second_cycle = events.index(("cycle", BOUNDARY + timedelta(minutes=5)))
+        self.assertLess(first_stop, second_cycle)
+
+    def test_monitor_observes_a_later_forming_break_without_entry_claim(self):
+        setup, _, _ = self._setup_and_forming()
+        clock = Clock(BOUNDARY + timedelta(seconds=1))
+        frames = [
+            engine_frame("TEST", [BOUNDARY], open=101.0, high=101.0, low=100.0, close=100.5),
+            engine_frame("TEST", [BOUNDARY], open=101.0, high=103.0, low=100.0, close=102.5),
+        ]
+
+        class Feed:
+            def __init__(self):
+                self.calls = 0
+
+            def intraday(self, symbol, now):
+                frame = frames[min(self.calls, len(frames) - 1)]
+                self.calls += 1
+                return frame, "fake"
+
+        feed = Feed()
+        runner = make_runner(clock=clock, feed=feed, provisional_alerts=True)
+        runner.book.replace_setup("TEST", setup)
+        runner.book.replace_setup("OLD", replace(setup, symbol="OLD", timestamp=EXPECTED - timedelta(minutes=5)))
+        monitor = ProvisionalMonitor(runner, BOUNDARY, poll_seconds=0.01)
+        self.assertEqual(set(monitor.setups), {"TEST"})
+        self.assertEqual(monitor._poll_once(), 0)
+        self.assertEqual(monitor._poll_once(), 1)
+        self.assertEqual(monitor._poll_once(), 0)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertEqual(len(runner.book.snapshot()["provisional"]), 1)
+        monitor.stop()
+        self.assertEqual(monitor._poll_once(), 0)
+
+    def test_fake_telegram_records_exact_attempt_time_for_both_alert_kinds(self):
+        setup, _, forming = self._setup_and_forming()
+        clock = Clock(BOUNDARY + timedelta(seconds=1))
+        book = EntryBook(None, DAY.isoformat())
+        telegram_now = [datetime(2026, 12, 21, 10, 0, 1, 123456)]
+        sent = []
+
+        def sender(token, chat, text):
+            sent.append((token, chat, text, telegram_now[0]))
+            return True
+
+        delivery = TelegramDelivery(
+            "token", "chat", workers=1, sender=sender, clock=lambda: telegram_now[0]
+        )
+        runner = make_runner(
+            clock=clock,
+            dry_run=False,
+            book=book,
+            notifier=delivery,
+            provisional_alerts=True,
+        )
+        trigger = observe_core_trigger(
+            setup,
+            forming.iloc[0],
+            runner.config,
+            observed_at=clock.value,
+        )
+        try:
+            self.assertTrue(runner._dispatch_provisional(trigger))
+            confirmed = confirm_core_signal(setup, forming.iloc[0], runner.config)
+            clock.value = BOUNDARY + timedelta(minutes=5, seconds=1)
+            telegram_now[0] = datetime(2026, 12, 21, 10, 5, 1, 654321)
+            self.assertTrue(
+                runner._dispatch_event(
+                    EntryEvent(confirmed, setup.timestamp),
+                    BOUNDARY + timedelta(minutes=5),
+                )
+            )
+        finally:
+            delivery.close()
+
+        self.assertEqual(len(sent), 2)
+        snapshot = book.snapshot()
+        provisional_record = next(iter(snapshot["provisional"].values()))
+        entry_record = next(iter(snapshot["entries"].values()))
+        self.assertEqual(
+            provisional_record["delivery"]["send_attempted_at"],
+            "2026-12-21T10:00:01.123456",
+        )
+        self.assertEqual(
+            entry_record["delivery"]["send_attempted_at"],
+            "2026-12-21T10:05:01.654321",
+        )
+        attempts = [r for r in runner.audit.records if r.get("event") == "telegram_send_attempt"]
+        self.assertEqual(
+            {r["alert_kind"]: r["send_attempted_at"] for r in attempts},
+            {
+                "provisional": "2026-12-21T10:00:01.123456",
+                "entry": "2026-12-21T10:05:01.654321",
+            },
+        )
+        self.assertEqual(provisional_record["status"], "sent")
+        self.assertEqual(entry_record["status"], "sent")
+        self.assertEqual(delivery.failed_count, 0)
 
 
 if __name__ == "__main__":

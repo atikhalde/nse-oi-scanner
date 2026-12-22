@@ -6,6 +6,7 @@ on:
     paths:
       - "m17/**"
       - "m17_runner.py"
+      - "m17_hybrid_sl_backtest.py"
       - "test_m17_*.py"
       - ".github/workflows/17_live_m17.yml"
       - ".github/workflows/17_m17_checks.yml"
@@ -36,7 +37,8 @@ jobs:
       - name: Run every M17 offline test file
         run: |
           for test in test_m17_engine.py test_m17_universe.py test_m17_feed.py \
-                      test_m17_transport.py test_m17_entry_rules.py test_m17_runner.py; do
+                      test_m17_transport.py test_m17_entry_rules.py test_m17_runner.py \
+                      test_m17_hybrid_sl.py; do
             echo "=== $test"
             python -u "$test" || exit 1
           done

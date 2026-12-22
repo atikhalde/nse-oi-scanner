@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import os
 import threading
 import time
+from zoneinfo import ZoneInfo
 
 import telegram_bot as transport
 
 from .scanner import format_alert
+
+IST = ZoneInfo("Asia/Kolkata")
 
 
 def credentials(env=None) -> tuple[str, str]:
@@ -32,6 +36,7 @@ def format_m17_alert(
     max_per_day: int | None,
     dispatch_latency_s: float,
     setup_timestamp,
+    provisional_followup: bool = False,
 ) -> str:
     """Label the research model and distinguish setup from confirming candle."""
 
@@ -49,6 +54,23 @@ def format_m17_alert(
             f"\nCore setup candle: {setup_timestamp.strftime('%Y-%m-%d %H:%M')} IST; "
             "simulated fill requires the next completed 5m bar (no tick-level guarantee)."
         )
+    hybrid_cap = getattr(signal, "hybrid_sl_risk_pct", None)
+    if hybrid_cap is not None:
+        structural_stop = getattr(signal, "structural_stop_price", None)
+        structural_text = (
+            f"₹{structural_stop:.2f}" if structural_stop is not None else "unavailable"
+        )
+        text += (
+            f"\nHybrid SL cap: {hybrid_cap * 100:.2f}% of actual entry; "
+            f"structural stop {structural_text}, "
+            f"final stop ₹{signal.stop_price:.2f}, "
+            f"cap applied={bool(getattr(signal, 'sl_cap_applied', False))}."
+        )
+    if provisional_followup and signal.track == "core_confirm_high":
+        text += (
+            "\nAUTHORITATIVE COMPLETED-BAR FOLLOW-UP: this confirmed paper entry supersedes "
+            "any earlier provisional forming-candle notice for the same setup."
+        )
     text += (
         "\nM17 pdf_f19 paper-research variant; small same-data sample, not validated performance. "
         "Exit plan is backtest context only; M17 sends no exit alerts or orders."
@@ -56,40 +78,73 @@ def format_m17_alert(
     return text
 
 
+def format_provisional_alert(trigger) -> str:
+    """Format a clearly non-authoritative forming-candle Core observation."""
+
+    signal = trigger.signal
+    return "\n".join(
+        [
+            "🟡 M17 CORE PROVISIONAL — FORMING CANDLE, NOT CONFIRMED",
+            f"Symbol: {signal.symbol} ({signal.timeframe})",
+            f"Setup candle: {trigger.setup_timestamp.strftime('%Y-%m-%d %H:%M')} IST",
+            f"Forming candle: {trigger.forming_timestamp.strftime('%Y-%m-%d %H:%M')} IST",
+            f"Observed at: {trigger.observed_at.isoformat(timespec='microseconds')} IST",
+            f"Observed high ₹{trigger.observed_high:.2f} broke setup high ₹{trigger.setup_high:.2f}",
+            f"Indicative paper fill ₹{signal.entry_price:.2f} | SL ₹{signal.stop_price:.2f} | TP1 ₹{signal.tp1_price:.2f}",
+            "This is not an entry claim, order, or completed-bar confirmation; price and risk can change.",
+            "The normal completed-bar alert is authoritative and will be sent separately if confirmation still qualifies.",
+            "Chart: https://www.tradingview.com/chart/?symbol=NSE:" + signal.symbol,
+        ]
+    )
+
+
 class TelegramDelivery:
     """Small async outbox using the repository's failure-visible Telegram transport."""
 
-    def __init__(self, token: str, chat_id: str, *, workers: int = 4, sender=None):
+    def __init__(self, token: str, chat_id: str, *, workers: int = 4, sender=None, clock=None):
         if not token or not chat_id:
             raise RuntimeError("dedicated M17 Telegram credentials are required")
         self.token = token
         self.chat_id = chat_id
         self.sender = sender or transport.send_message_to
+        self.clock = clock or (lambda: datetime.now(IST).replace(tzinfo=None))
         self._executor = ThreadPoolExecutor(max_workers=max(1, int(workers)), thread_name_prefix="m17-telegram")
         self._closed = False
         self._status_lock = threading.Lock()
         self.sent_count = 0
         self.failed_count = 0
 
-    def send(self, text: str) -> tuple[bool, str]:
+    def send(self, text: str, *, on_attempt=None) -> tuple[bool, str]:
+        """Send once and report the exact worker-side attempt wall clock.
+
+        ``on_attempt`` runs after the transport call (including failures), so
+        state persistence cannot move the captured timestamp away from the
+        actual send attempt.  A state/callback exception remains visible to the
+        future and is never swallowed as a successful delivery.
+        """
+
         started = time.monotonic()
+        attempted_at = self.clock().isoformat(timespec="microseconds")
         try:
             ok = bool(self.sender(self.token, self.chat_id, text))
             detail = "sent" if ok else (transport.last_fail(self.chat_id) or "Telegram returned False")
         except Exception as exc:
             ok = False
             detail = f"{type(exc).__name__}: {exc}"
+        delivery_s = time.monotonic() - started
+        if on_attempt is not None:
+            on_attempt(attempted_at)
         with self._status_lock:
             if ok:
                 self.sent_count += 1
             else:
                 self.failed_count += 1
-        return ok, f"{detail}; delivery_s={time.monotonic() - started:.3f}"
+        return ok, f"{detail}; send_attempted_at={attempted_at}; delivery_s={delivery_s:.3f}"
 
-    def send_async(self, text: str, callback=None):
+    def send_async(self, text: str, callback=None, *, on_attempt=None):
         if self._closed:
             raise RuntimeError("M17 Telegram delivery is closed")
-        future = self._executor.submit(self.send, text)
+        future = self._executor.submit(self.send, text, on_attempt=on_attempt)
         if callback is not None:
             future.add_done_callback(lambda done: callback(done))
         return future

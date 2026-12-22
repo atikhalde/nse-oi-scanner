@@ -21,7 +21,13 @@ class Signal:
     stop_price: float | None = None
     tp1_price: float | None = None
     be_price: float | None = None
+    trail_arm_price: float | None = None
+    momentum_target_price: float | None = None
     risk_pct: float | None = None
+    structural_stop_price: float | None = None
+    structural_risk_pct: float | None = None
+    hybrid_sl_risk_pct: float | None = None
+    sl_cap_applied: bool = False
     turnover_cr: float | None = None
     body_pct: float | None = None
     body_to_range: float | None = None
