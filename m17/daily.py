@@ -161,7 +161,12 @@ def compute_daily_context_from_intraday_bars(
     return compute_daily_context_from_daily_bars(daily, today, config)
 
 
-def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> bool:
+def is_daily_eligible(
+    ctx: dict[str, Any] | None,
+    config: StrategyConfig,
+    *,
+    exact_turnover: bool = False,
+) -> bool:
     """Return a conservative work-filter result, not a final entry decision.
 
     A prior close cannot safely exclude a stock: an overnight gap can move it
@@ -169,6 +174,13 @@ def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> boo
     turnover sum, so that approximate value is not used to discard Early
     candidates.  Final qualification still runs on every intraday bar with
     the exact context when history is available.
+
+    Once intraday history has rebuilt the context, ``exact_turnover=True`` may
+    also apply the Early ADT cap.  This is safe only for an ``intraday-sum``
+    context with the same history depth that activates the engine's ADT gate;
+    approximate or shallow contexts remain fail-open.  Core eligibility is
+    always evaluated independently, so an Early-only rejection never removes a
+    symbol that can still produce a Core setup.
     """
 
     if ctx is None:
@@ -176,17 +188,26 @@ def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> boo
     # Do not use last_close < min_close*0.80 here.  Gaps are unbounded, so
     # that target-era shortcut can discard a valid current-bar entry.
     early_cfg = build_early_escalation_config(config) if config.enable_early_escalation_track else None
+    try:
+        history_days = int(ctx.get("history_days") or 0)
+    except (TypeError, ValueError):
+        history_days = 0
+    # Match qualify_signals: PDR/dryness/ADT activate at six sessions, while
+    # Core's prior-10d return and daily-trend gates wait for twelve.  A shallow
+    # history must remain fail-open rather than acquiring a stricter live rule.
+    has_multiday_hist = history_days >= 6
+    has_12d_hist = history_days >= 12
 
     core_ok = True
-    if config.min_prev_day_range_pct is not None and config.min_prev_day_range_pct > 0:
+    if has_multiday_hist and config.min_prev_day_range_pct is not None and config.min_prev_day_range_pct > 0:
         pdr = ctx.get("prev_day_range_pct")
         if pdr is None or pdr < config.min_prev_day_range_pct:
             core_ok = False
-    if core_ok and config.max_prior_vol_ratio is not None and config.max_prior_vol_ratio > 0:
+    if has_multiday_hist and core_ok and config.max_prior_vol_ratio is not None and config.max_prior_vol_ratio > 0:
         d5 = ctx.get("prior_vol_dry_ratio")
         if d5 is None or d5 > config.max_prior_vol_ratio:
             core_ok = False
-    if core_ok and config.min_prior_10d_return_pct is not None:
+    if has_12d_hist and core_ok and config.min_prior_10d_return_pct is not None:
         r10 = ctx.get("prior_10d_return_pct")
         if r10 is not None and r10 < config.min_prior_10d_return_pct:
             core_ok = False
@@ -194,19 +215,31 @@ def is_daily_eligible(ctx: dict[str, Any] | None, config: StrategyConfig) -> boo
     early_ok = False
     if early_cfg is not None:
         early_ok = True
-        if early_cfg.min_prev_day_range_pct is not None and early_cfg.min_prev_day_range_pct > 0:
+        if has_multiday_hist and early_cfg.min_prev_day_range_pct is not None and early_cfg.min_prev_day_range_pct > 0:
             pdr = ctx.get("prev_day_range_pct")
             if pdr is None or pdr < early_cfg.min_prev_day_range_pct:
                 early_ok = False
-        if early_ok and early_cfg.max_prior_vol_ratio is not None and early_cfg.max_prior_vol_ratio > 0:
+        if has_multiday_hist and early_ok and early_cfg.max_prior_vol_ratio is not None and early_cfg.max_prior_vol_ratio > 0:
             d5 = ctx.get("prior_vol_dry_ratio")
             d3 = ctx.get("prior_vol_dry_ratio_3d")
             eff = min(d5, d3) if d5 is not None and d3 is not None else (d5 if d5 is not None else d3)
             if eff is None or eff > early_cfg.max_prior_vol_ratio:
                 early_ok = False
-        # ADT is deliberately not a pre-filter rejection here.  A daily
-        # close*volume approximation can be on either side of the Early cap;
-        # the exact intraday-sum context is checked by qualify_signals later.
+        # ADT is deliberately not a pre-filter rejection for an approximate
+        # daily close*volume value: it can be on either side of the Early cap.
+        # After exact intraday aggregation, however, the same completed-session
+        # value used by qualify_signals can safely reduce live work.
+        max_adt = early_cfg.max_avg_daily_turnover_cr
+        if early_ok and exact_turnover and has_multiday_hist and max_adt is not None and max_adt > 0:
+            exact_source = ctx.get("avg_daily_turnover_source") == "intraday-sum"
+            if exact_source:
+                adt = ctx.get("avg_daily_turnover_cr")
+                try:
+                    exact_adt_invalid = adt is None or not math.isfinite(float(adt)) or float(adt) > max_adt
+                except (TypeError, ValueError):
+                    exact_adt_invalid = True
+                if exact_adt_invalid:
+                    early_ok = False
     return core_ok or early_ok
 
 

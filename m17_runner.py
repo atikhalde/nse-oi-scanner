@@ -540,19 +540,49 @@ class M17Runner:
         if not warm_frames:
             raise PreparationError("zero symbols with usable intraday history; refusing to start blind")
 
-        live_paced_seconds = self._validate_live_throughput(len(warm_frames))
+        # Feed coverage and live work are different quantities.  Once exact
+        # intraday context is available, remove only symbols that cannot produce
+        # either track; approximate/shallow contexts remain fail-open.  This
+        # reduces request count without changing any entry rule or hiding a
+        # feed-coverage failure.
+        eligible_symbols = sorted(
+            symbol for symbol in warm_frames
+            if is_daily_eligible(contexts.get(symbol), self.config, exact_turnover=True)
+        )
+        eligible_set = set(eligible_symbols)
+        filtered_symbols = sorted(set(warm_frames) - eligible_set)
+        self._audit(
+            "exact_context_work_filter",
+            usable_before=len(warm_frames),
+            ready_after=len(eligible_symbols),
+            filtered_count=len(filtered_symbols),
+            filtered_sample=filtered_symbols[:100],
+            rule="Early exact intraday-sum ADT cap; Core evaluated independently; fallbacks fail open",
+        )
+        print(
+            f"M17 exact-context work filter: {len(warm_frames)} usable -> "
+            f"{len(eligible_symbols)} live-ready ({len(filtered_symbols)} ineligible for both tracks)",
+            flush=True,
+        )
+        if not eligible_symbols:
+            raise PreparationError("zero symbols eligible for either track after exact-context filtering")
+
+        live_paced_seconds = self._validate_live_throughput(len(eligible_symbols))
         self.daily_contexts = contexts
         self.buffers = {
             symbol: frame.tail(500).reset_index(drop=True)
             for symbol, frame in warm_frames.items()
+            if symbol in eligible_set
         }
-        self.eligible_symbols = sorted(warm_frames)
+        self.eligible_symbols = eligible_symbols
         self.prepared_date = today
         result = {
             "date": today.isoformat(),
             "universe": len(self.universe),
             "daily_contexts": len(contexts),
             "daily_eligible": len(candidates),
+            "warmup_usable": len(warm_frames),
+            "exact_context_filtered": len(filtered_symbols),
             "ready": len(self.eligible_symbols),
             "daily_coverage": coverage,
             "warmup_coverage": warm_coverage,
@@ -561,12 +591,14 @@ class M17Runner:
             "rate_limited": daily_rate_limited or warm_rate_limited,
             "live_paced_seconds": live_paced_seconds,
             "live_freshness_budget_s": self.max_lag_seconds,
+            "live_headroom_s": self.max_lag_seconds - live_paced_seconds,
             "elapsed_s": monotonic_time.monotonic() - started,
         }
         self._audit("session_prepared", **result)
         print(
             f"M17 live pacing estimate: {live_paced_seconds:.1f}s/"
-            f"{self.max_lag_seconds:.1f}s freshness budget (HTTP/retries extra)",
+            f"{self.max_lag_seconds:.1f}s freshness budget; "
+            f"headroom={self.max_lag_seconds - live_paced_seconds:.1f}s before HTTP/retries",
             flush=True,
         )
         return result
@@ -729,6 +761,7 @@ class M17Runner:
 
         if not self._cycle_lock.acquire(blocking=False):
             raise RuntimeError("overlapping M17 boundary cycle refused")
+        cycle_started = monotonic_time.monotonic()
         try:
             self._raise_fatal()
             expected = boundary - timedelta(minutes=CANDLE_MINUTES)
@@ -867,6 +900,7 @@ class M17Runner:
                     reason="runner stopped",
                 )
             self.session_cycles_run += 1
+            cycle_lag_s = (self.clock() - boundary).total_seconds()
             self._audit(
                 "cycle_complete",
                 boundary=boundary.isoformat(),
@@ -876,6 +910,10 @@ class M17Runner:
                 missing=len(pending),
                 candidates=len(candidates),
                 claims=len(fired),
+                cycle_wall_s=monotonic_time.monotonic() - cycle_started,
+                cycle_lag_s=cycle_lag_s,
+                max_lag_s=self.max_lag_seconds,
+                within_freshness_budget=-0.25 <= cycle_lag_s <= self.max_lag_seconds,
             )
             self._raise_fatal()
             return fired
