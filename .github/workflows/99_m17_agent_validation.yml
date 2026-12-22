@@ -1,0 +1,56 @@
+name: "Temporary M17 agent validation"
+
+on:
+  push:
+    branches: ["arena/d7098231-nse-oi-scanner"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-m17-agent-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      M17_WAKE_OFFSET_SECONDS: "1.0"
+      M17_MAX_ALERT_LAG_SECONDS: "120"
+      M17_RETRY_OFFSETS: "1,5,12,22"
+      M17_FETCH_WORKERS: "16"
+      M17_YAHOO_REQUEST_INTERVAL: "0.20"
+      M17_PREPARE_RATE_LIMIT_RETRIES: "1"
+      M17_PREPARE_RETRY_MAX_WAIT: "90"
+      M17_MIN_UNIVERSE: "2000"
+      M17_MIN_FEED_COVERAGE: "0.80"
+      M17_MIN_WARMUP_BARS: "50"
+      M17_WARMUP_RANGE: "1mo"
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run every M17 offline test file
+        run: |
+          for test in test_m17_engine.py test_m17_universe.py test_m17_feed.py \
+                      test_m17_transport.py test_m17_entry_rules.py test_m17_runner.py; do
+            echo "=== $test"
+            python -u "$test" || exit 1
+          done
+      - name: Real full-universe preparation dry-run
+        run: python -u m17_runner.py --prepare-only --dry-run
+      - name: Upload validation audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m17-agent-validation-${{ github.run_id }}
+          path: reports/M17/*.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
