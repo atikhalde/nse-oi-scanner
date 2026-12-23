@@ -193,7 +193,7 @@ def _res(code=110, name="BUY-EX11", etime="09:40", labels=None):
 
 def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
               gap_frame=False, board=None, choch_path=1, pre_trades=None,
-              etime="09:40", close_t="09:45", labels=None):
+              etime="09:40", close_t="09:45", labels=None, send_observer=None):
     """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
     f = _frame()
     bars = M._prep(_day(f))
@@ -222,8 +222,14 @@ def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
     M.ALLOW_NETWORK = False
     M.CHOCH_PATH = choch_path
     M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
-    M.send = lambda text, silent=False, dry_run=False: (
-        order.append("send"), sent.append(text), True)[-1]
+    def fake_send(text, silent=False, dry_run=False):
+        if send_observer is not None:
+            send_observer(M._CHOCH_SEND.get())
+        order.append("send")
+        sent.append(text)
+        return True
+
+    M.send = fake_send
     M.save_state = lambda s, dry_run=False: order.append("save")
     M.fetch_symbols = lambda symbols, now=None, workers=None: {}
     M.symbol_history = lambda s, d: cache if s == "SUNPHARMA" else {"ok": False}
@@ -298,6 +304,13 @@ def test_hook_entry_fires():
        str(st.get("choch_day")))
     ok("hook: engine ran exactly once for the symbol (shared results)",
        calls == [["SUNPHARMA"]], str(calls))
+
+
+def test_choch_entry_uses_scoped_delivery():
+    scopes = []
+    _run_scan(send_observer=scopes.append)
+    ok("hook: the real CHoCH entry send enters the additional-bot scope",
+       scopes == [True], str(scopes))
 
 
 def test_hook_kept_gates():
@@ -667,6 +680,7 @@ def main():
     test_sell_mirror()
     test_gap_guard()
     test_hook_entry_fires()
+    test_choch_entry_uses_scoped_delivery()
     test_hook_kept_gates()
     test_hook_seed_gate_and_preview()
     test_hook_min_time_gate()
