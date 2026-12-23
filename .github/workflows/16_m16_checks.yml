@@ -65,6 +65,8 @@ jobs:
       M16_CHAT_ID: ""
       M16_BOT_TOKEN_2: ""
       M16_CHAT_ID_2: ""
+      M16_PULLBACK_BOT_TOKEN: ""
+      M16_PULLBACK_CHAT_ID: ""
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

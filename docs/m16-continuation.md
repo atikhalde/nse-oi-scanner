@@ -641,7 +641,14 @@ Optional **second, independent M16 bot** (receives all running/close alerts, sel
 - `M16_BOT_TOKEN_2`
 - `M16_CHAT_ID_2`
 
-Set both mirror secrets, or leave both absent for single-bot mode. A half-configured mirror is ignored with a warning; an identical token/chat pair is deduplicated. The primary pair remains required. Delivery acknowledgements are recorded separately per destination using hashed identifiers (not credentials); a failed mirror retry does not resend to a primary that already accepted the alert, and vice versa. A crashed `sending` destination remains uncertain, while the other bot can still receive its copy. The self-test succeeds only when every configured destination confirms delivery.
+Set both mirror secrets, or leave both absent for single-bot mode. A half-configured mirror is ignored with a warning; an identical token/chat pair is deduplicated. The primary pair remains required. Delivery acknowledgements are recorded separately per destination using hashed identifiers (not credentials); a failed mirror retry does not resend to a primary that already accepted the alert, and vice versa. A crashed `sending` destination remains uncertain, while the other bot can still receive its copy. The self-test succeeds only when every configured primary/mirror destination confirms delivery.
+
+Optional **third bot, pullback re-entry alerts only**:
+
+- `M16_PULLBACK_BOT_TOKEN`
+- `M16_PULLBACK_CHAT_ID`
+
+This destination is considered only for `PULLBACK_EMA_RECLAIM` entry alerts. It does not receive BOS/risk alerts, reports, health notices, app-link probes or the normal self-test. The primary and mirror behaviour above is unchanged; a half-configured pullback bot is ignored with a warning.
 
 Do **not** paste credentials in chat or commit them. These names never fall back to M6/default credentials. `DHAN_TOKEN` remains the optional shared market-data fallback token, not a bot token.
 

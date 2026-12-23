@@ -376,8 +376,13 @@ def credentials():
     return token, chat
 
 
-def telegram_targets():
-    """Primary required; optional mirror never falls back to another model."""
+def telegram_targets(event_kind=None):
+    """Existing destinations, plus a pullback-only bot for reclaim entries.
+
+    The primary and optional mirror keep their original behaviour. The additional
+    bot is considered only for ``PULLBACK_EMA_RECLAIM``; reports, health notices,
+    self-tests and every other alert kind therefore never reach it.
+    """
     targets = [credentials()]
     token = os.getenv("M16_BOT_TOKEN_2", "").strip()
     chat = os.getenv("M16_CHAT_ID_2", "").strip()
@@ -385,6 +390,14 @@ def telegram_targets():
         print("M16 mirror incomplete: configure both M16_BOT_TOKEN_2 and M16_CHAT_ID_2; mirror ignored")
     elif token and (token, chat) not in targets:
         targets.append((token, chat))
+    if event_kind == model.PULLBACK_RECLAIM_KIND:
+        token = os.getenv("M16_PULLBACK_BOT_TOKEN", "").strip()
+        chat = os.getenv("M16_PULLBACK_CHAT_ID", "").strip()
+        if bool(token) != bool(chat):
+            print("M16 pullback bot incomplete: configure both M16_PULLBACK_BOT_TOKEN and "
+                  "M16_PULLBACK_CHAT_ID; pullback-only bot ignored")
+        elif token and (token, chat) not in targets:
+            targets.append((token, chat))
     return targets
 
 
@@ -394,7 +407,7 @@ def target_id(token, chat):
     return hashlib.sha256((token + "\0" + chat).encode()).hexdigest()[:24]
 
 
-def deliver_targets(st, ledger, sender, can_send=lambda: True, retry_pause=0):
+def deliver_targets(st, ledger, sender, can_send=lambda: True, retry_pause=0, event_kind=None):
     """Persist per-destination acknowledgements; retry failed targets only.
 
     `sending` after a crash is uncertain and is not blindly resent. This does
@@ -410,7 +423,10 @@ def deliver_targets(st, ledger, sender, can_send=lambda: True, retry_pause=0):
     destination its whole report for the day. The alert path keeps the default
     0 — its sends live inside the 30-second freshness window.
     """
-    targets = telegram_targets()
+    # Keep the original lookup untouched for reports, health and every other
+    # alert kind; only a reclaim entry opts into the additional bot.
+    targets = (telegram_targets(event_kind=event_kind) if event_kind is not None
+               else telegram_targets())
     for token, chat in targets:
         key = target_id(token, chat)
         if ledger.get(key) in {"sent", "sending"}:
@@ -1584,9 +1600,11 @@ def flush(st, now, dry_run=False):
                                         or "no definitive list pass")
                 return False
             return True
+        target_kwargs = ({"event_kind": e["kind"]}
+                         if e.get("kind") == model.PULLBACK_RECLAIM_KIND else {})
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
-                                    can_send=can_send)
+                                    can_send=can_send, **target_kwargs)
         if item["status"] != "movers_rejected":
             item["status"] = "sent" if delivered else "failed"
         if item["status"] == "movers_rejected":
