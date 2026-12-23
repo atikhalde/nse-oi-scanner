@@ -1882,7 +1882,7 @@ def _choch_alert_text(symbol, side, price, signal, seed_time, bar_time, observed
     grace_text = f" · one-bar seed grace ({seed_hm} → {bar_hm})" if grace else ""
     extension = f" · signal {signed:+.2f}% beyond level" if signed is not None else ""
     sid = M16_ALERTS.security_id(sym)
-    symbol_label = f"<b><a href=\"{tg.chart_link(sym, sid)}\">{sym}</a></b>" if tg.app_link_enabled() else f"<b>{sym}</b>"
+    symbol_label = tg.chart_link(sym, sid) if tg.app_link_enabled() else f"<b>{sym}</b>"
     lines = [
         f"{'🟢' if side == 'BUY' else '🔴'} M6 CHoCH {side} · {symbol_label} @ {float(price):.2f}{suffix}",
         f"<b>✅ CHoCH {direction} — STRUCTURE BREAK CONFIRMED</b>",
