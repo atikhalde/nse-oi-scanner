@@ -43,8 +43,9 @@ changed.
 The M6 workflow's `session window guard` now runs before the cold-history
 recovery and offline M6/CHoCH test steps. Previously those steps referenced
 `steps.win.outputs.run` before `win` had been created, so they could be skipped.
-A regression in `test_m6_choch.py` checks this ordering and verifies that both
-M6 test commands are present.
+A regression in `test_m16_runner.py::HistoryTransportTests` checks this ordering
+and verifies that both M6 test commands are present. It runs in the shared PR
+regression suite.
 
 ## Validation
 

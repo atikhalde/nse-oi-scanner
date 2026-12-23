@@ -3687,6 +3687,25 @@ class HistoryTransportTests(unittest.TestCase):
             self.assertIn("m16_history_cache.sh verify", text,
                           f"{name} would start blind instead of failing fast")
 
+    def test_m6_window_guard_precedes_steps_that_use_its_output(self):
+        """The M6 job must define `win` before any step reads its output."""
+        import yaml
+        path = self.root / ".github/workflows/6_live_m6.yml"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        steps = [st for job in doc["jobs"].values()
+                 for st in (job.get("steps") or [])]
+        guard = next(i for i, st in enumerate(steps) if st.get("id") == "win")
+        consumers = [i for i, st in enumerate(steps)
+                     if "steps.win.outputs.run" in str(st.get("if", ""))]
+        self.assertTrue(consumers, "the window guard has no gated steps")
+        for i in consumers:
+            self.assertLess(guard, i, f"step {steps[i].get('name')} uses win before it runs")
+
+        regression = next(st for st in steps
+                          if st.get("name") == "M6 regression suite (offline)")
+        self.assertIn("python -u test_m6_runner.py", regression["run"])
+        self.assertIn("python -u test_m6_choch.py", regression["run"])
+
     def test_history_stays_out_of_git_but_the_transport_is_documented(self):
         ignore = (self.root / ".gitignore").read_text()
         self.assertIn("data/history/*.csv", ignore)
