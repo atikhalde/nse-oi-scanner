@@ -80,26 +80,9 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - name: Seed history directly when the cache was cold
-        # The last line of defence. data/history is git-ignored, so a cache miss
-        # means this checkout genuinely has nothing - the 2026-12-10 condition.
-        # Instead of starting blind, fetch the F&O history directly (~9 min for
-        # 217 names). Bounded and idempotent: it does nothing when the cache was
-        # warm, and a failure falls through to the strict guard below, which is
-        # where a genuinely unavailable history must fail.
-        if: steps.win.outputs.run == '1'
-        continue-on-error: true
-        timeout-minutes: 15
-        run: |
-          ./m16_history_cache.sh seed-if-cold
-      - name: M6 regression suite (offline)
-        if: steps.win.outputs.run == '1'
-        run: |
-          python -u test_m6_runner.py
-          python -u test_m6_choch.py
-
       # Instant guard (no runner spin-up cost): automated runs outside the IST
-      # session window exit immediately instead of replaying stale bars.
+      # session window exit immediately instead of replaying stale bars. This
+      # must precede every step that reads steps.win.outputs.run.
       - name: session window guard
         id: win
         run: |
@@ -119,6 +102,24 @@ jobs:
           else
             echo "run=0" >> "$GITHUB_OUTPUT"     # outside the session → idle exit
           fi
+
+      - name: Seed history directly when the cache was cold
+        # The last line of defence. data/history is git-ignored, so a cache miss
+        # means this checkout genuinely has nothing - the 2026-12-10 condition.
+        # Instead of starting blind, fetch the F&O history directly (~9 min for
+        # 217 names). Bounded and idempotent: it does nothing when the cache was
+        # warm, and a failure falls through to the strict guard below, which is
+        # where a genuinely unavailable history must fail.
+        if: steps.win.outputs.run == '1'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          ./m16_history_cache.sh seed-if-cold
+      - name: M6 regression suite (offline)
+        if: steps.win.outputs.run == '1'
+        run: |
+          python -u test_m6_runner.py
+          python -u test_m6_choch.py
 
       - name: History must be present before the session can seed
         # Reached only after the cache restore AND the direct seed both failed.

@@ -1303,9 +1303,10 @@ def test_broker_bars_primary():
     ATHERENERG 09:55 BUY-REVERSAL1). The chart's scanner study runs on Dhan
     bars, but the deployment has no DHAN_TOKEN, so the broker path must stay
     DORMANT by default (`M6_BROKER_BARS=0`) and only run when explicitly
-    enabled; the chart-parity fix lives in the scanner-table seed gate
-    (`M6_CHOCH_TABLE_SEED`). When enabled, the broker is preferred over Yahoo
-    and any miss falls back to Yahoo so one broker miss never kills a cycle.
+    enabled. CHoCH seeds use the chart's painted `scan_labels` by default; the
+    old scanner-table gate is only an explicit legacy rollback. When the broker
+    path is enabled, it is preferred over Yahoo and any miss falls back to
+    Yahoo so one broker miss never kills a cycle.
     """
     import datetime as _dt
     now = pd.Timestamp(f"{DAY} 10:30", tz=M.IST).to_pydatetime()

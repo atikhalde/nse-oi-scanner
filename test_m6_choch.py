@@ -181,15 +181,19 @@ def test_gap_guard():
 
 
 # --------------------------------------------------------------- runner hook
-def _res(code=110, name="BUY-EX11", etime="09:40"):
-    return pd.DataFrame({"scan_code": [code], "scan_name": [name]},
+def _res(code=110, name="BUY-EX11", etime="09:40", labels=None):
+    painted = name if labels is None else labels
+    if code in (90, 290) and labels is None:
+        painted = ""                 # previews are measurement codes, not Pine labels
+    return pd.DataFrame({"scan_code": [code], "scan_name": [name],
+                         "scan_labels": [painted]},
                         index=pd.DatetimeIndex(
                             [pd.Timestamp(f"{DAY} {etime}", tz=M.IST)]))
 
 
 def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
               gap_frame=False, board=None, choch_path=1, pre_trades=None,
-              etime="09:40", close_t="09:45"):
+              etime="09:40", close_t="09:45", labels=None):
     """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
     f = _frame()
     bars = M._prep(_day(f))
@@ -199,7 +203,7 @@ def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
                       & (hist.index.strftime("%H:%M") > "10:50"))]
     cache = {"ok": True, "warmup": None, "prev_close": 2080.0,
              "eng_hist": hist, "yd": None, "prev2_close": None}
-    res = _res(code, name, etime) if code is not None else _res(110, name).head(0)
+    res = _res(code, name, etime, labels=labels) if code is not None else _res(110, name).head(0)
     sent, order, engine_calls = [], [], []
 
     def fake_engine(jobs, on_result=None):
@@ -619,6 +623,42 @@ def test_choch_table_seeds():
        t == {"09:20": (90, "L90")}, str(t))
 
 
+def test_choch_painted_seeds():
+    """Painted labels, not the single scanner-table cell, gate CHoCH seeds."""
+    times = ["09:30", "09:40", "09:50", "10:30", "10:35", "10:40"]
+    idx = pd.DatetimeIndex([pd.Timestamp(f"{DAY} {t}", tz=M.IST) for t in times])
+    # The first two rows reproduce the important MANAPPURAM distinction: a
+    # same-rank earlier exception used to hide the later painted 10:30 label.
+    res = pd.DataFrame({
+        "scan_code": [205, 90, 290, 106, 101, 101],
+        "scan_name": ["SELL-EX5", "ENTRY BUY", "ENTRY SELL",
+                      "BUY-REVERSAL3", "BUY-EX", "BUY-EX"],
+        "scan_labels": ["SELL-EX5", "", "", "BUY-REVERSAL3,BUY-EX12", "",
+                        "BUY-REVERSAL3,BUY-EX12"],
+    }, index=idx)
+    got = M._choch_painted_seeds(res, DAY)
+    legacy = M._choch_table_seeds(res, DAY)
+    ok("painted seed: the old table selector suppressed the later same-rank row",
+       "10:30" not in legacy and legacy.get("09:30") == (205, "SELL-EX5"), str(legacy))
+    ok("painted seed: MANAPPURAM 10:30 BUY-REVERSAL3 survives an earlier same-rank row",
+       got.get("10:30") == (106, "BUY-REVERSAL3"), str(got))
+    ok("painted seed: an unpainted primary label is rejected",
+       "10:35" not in got, str(got))
+    ok("painted seed: a conflicting primary falls back to a painted label",
+       got.get("10:40") == (106, "BUY-REVERSAL3"), str(got))
+    ok("painted seed: the pre-09:45 preview rule is unchanged",
+       got.get("09:40") == (90, "ENTRY BUY") and "09:50" not in got, str(got))
+
+    # Exercise the real hook with a simultaneous-label result, not just the
+    # selector.  The reference frame has a genuine CHoCH on this bar.
+    stats, sent, st, _order, _calls = _run_scan(
+        code=106, name="BUY-REVERSAL3", labels="BUY-REVERSAL3,BUY-EX12")
+    ok("painted seed: the simultaneous-label row reaches the CHoCH alert path",
+       stats["choch_eval"] == 1 and stats["choch_entries"] == 1 and sent
+       and "BUY-REVERSAL3" in sent[0] and st["trades"]["SUNPHARMA"]["signal"] == "BUY-REVERSAL3",
+       f"{stats} {sent}")
+
+
 # ------------------------------------------------------------------ main
 def main():
     print(f"M6 CHoCH path tests · fixture={FIXTURE.name}")
@@ -640,6 +680,7 @@ def main():
     test_hook_with_score_path()
     test_choch_alert_chart_markup()
     test_choch_table_seeds()
+    test_choch_painted_seeds()
     print("ALL M6 CHoCH TESTS PASSED")
 
 

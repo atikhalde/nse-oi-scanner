@@ -1,5 +1,10 @@
 # M6 ⚡CHoCH — phantom seeds and the wrong seed (2026-12-21)
 
+> Historical note (2026-12-23): the table-cell rule below was the earlier
+> experiment. The default is now painted `scan_labels`; see
+> `m6-2026-12-23-choch-painted-labels.md`. The table helper remains only as an
+> explicit legacy rollback.
+
 Follow-up to `m6-2026-12-21-choch-not-fired.md` (PR #172, the frame-build
 TypeError). After that fix the CHoCH path evaluated the engine seeds — and you
 flagged four of them on the 21/12 charts:
