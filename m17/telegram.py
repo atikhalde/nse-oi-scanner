@@ -37,6 +37,7 @@ def format_m17_alert(
     dispatch_latency_s: float,
     setup_timestamp,
     provisional_followup: bool = False,
+    accumulation_followup: bool = False,
 ) -> str:
     """Label the research model and distinguish setup from confirming candle."""
 
@@ -66,10 +67,20 @@ def format_m17_alert(
             f"final stop ₹{signal.stop_price:.2f}, "
             f"cap applied={bool(getattr(signal, 'sl_cap_applied', False))}."
         )
-    if provisional_followup and signal.track == "core_confirm_high":
+    if accumulation_followup and signal.track == "early_2bar_close":
+        text += (
+            "\nAUTHORITATIVE COMPLETED-BAR FOLLOW-UP: this confirmed paper entry follows the "
+            "earlier provisional accumulation warning; the forming projection was not an entry."
+        )
+    elif provisional_followup and signal.track == "core_confirm_high":
         text += (
             "\nAUTHORITATIVE COMPLETED-BAR FOLLOW-UP: this confirmed paper entry supersedes "
             "any earlier provisional forming-candle notice for the same setup."
+        )
+    elif provisional_followup:
+        text += (
+            "\nAUTHORITATIVE COMPLETED-BAR FOLLOW-UP: this confirmed paper entry follows an "
+            "earlier provisional forming-candle notice; that notice was not an entry."
         )
     text += (
         "\nM17 pdf_f19 paper-research variant; small same-data sample, not validated performance. "
@@ -93,6 +104,34 @@ def format_provisional_alert(trigger) -> str:
             f"Indicative paper fill ₹{signal.entry_price:.2f} | SL ₹{signal.stop_price:.2f} | TP1 ₹{signal.tp1_price:.2f}",
             "This is not an entry claim, order, or completed-bar confirmation; price and risk can change.",
             "The normal completed-bar alert is authoritative and will be sent separately if confirmation still qualifies.",
+            "Chart: https://www.tradingview.com/chart/?symbol=NSE:" + signal.symbol,
+        ]
+    )
+
+
+def format_accumulation_alert(trigger) -> str:
+    """Format an immediate, non-authoritative forming-base warning."""
+
+    signal = trigger.signal
+    watch = trigger.watch
+    return "\n".join(
+        [
+            "🟡 M17 ACCUMULATION WARNING — FORMING 5m, NOT CONFIRMED",
+            f"Symbol: {signal.symbol} (5m)",
+            f"Completed base anchor: {trigger.setup_timestamp.strftime('%Y-%m-%d %H:%M')} IST",
+            f"Forming candle: {trigger.forming_timestamp.strftime('%Y-%m-%d %H:%M')} IST",
+            f"Observed at: {trigger.observed_at.isoformat(timespec='microseconds')} IST "
+            f"(+{trigger.elapsed_seconds:.1f}s)",
+            f"Last ₹{trigger.observed_close:.2f} broke previous high ₹{watch.previous_high:.2f} "
+            f"and trigger line ₹{watch.trigger_line:.2f}",
+            f"Base range {watch.base_range_pct * 100:.2f}% | coil {watch.coil_spread_pct * 100:.3f}%",
+            f"Observed volume {trigger.observed_volume:,.0f}; elapsed-time projected full-bar volume "
+            f"{trigger.projected_volume:,.0f} (estimate, not final)",
+            f"Projected RVOL {trigger.projected_rvol:.1f}x | projected turnover ₹{trigger.projected_turnover_cr:.2f}Cr",
+            f"Indicative price ₹{signal.entry_price:.2f} | SL ₹{signal.stop_price:.2f} | TP1 ₹{signal.tp1_price:.2f}",
+            "This is an early warning only—not an entry claim, order, or completed-bar confirmation.",
+            "Price, volume, stop and targets can change; no daily entry-cap slot was consumed.",
+            "The normal completed-bar alert remains authoritative and follows separately if still qualified.",
             "Chart: https://www.tradingview.com/chart/?symbol=NSE:" + signal.symbol,
         ]
     )
