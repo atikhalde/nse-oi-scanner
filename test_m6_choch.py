@@ -561,6 +561,25 @@ def test_hook_with_score_path():
        len(sent) == 2 and sum("M6 CHoCH" in t for t in sent) == 1, str(sent))
 
 
+def test_choch_alert_chart_markup():
+    """The CHoCH symbol label must contain one anchor, not a nested anchor."""
+    import m16_runner as M16
+
+    old_app_link_enabled = M.tg.app_link_enabled
+    M.tg.app_link_enabled = lambda: True
+    try:
+        _stats, sent, _st, _order, _calls = _run_scan()
+    finally:
+        M.tg.app_link_enabled = old_app_link_enabled
+    first_line = sent[0].splitlines()[0] if sent else ""
+    expected = M.tg.chart_link("SUNPHARMA", M16.security_id("SUNPHARMA"))
+    ok("hook: CHoCH symbol label is exactly one chart anchor",
+       expected in first_line and first_line.count("<a ") == 1
+       and first_line.count("</a>") == 1, first_line)
+    ok("hook: CHoCH chart markup survives HTML healing unchanged",
+       M.tg._heal_html(first_line) == first_line, first_line)
+
+
 # ------------------------------------------------------- chart-table seed gate
 def test_choch_table_seeds():
     """The scanner TABLE label (first exception, rank-upgrade only) is the
@@ -619,6 +638,7 @@ def main():
     test_hook_error_is_counted()
     test_real_symbol_history_shape()
     test_hook_with_score_path()
+    test_choch_alert_chart_markup()
     test_choch_table_seeds()
     print("ALL M6 CHoCH TESTS PASSED")
 
