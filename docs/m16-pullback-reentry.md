@@ -288,3 +288,16 @@ any original *signal* enough?** Today the rule follows any original setup on the
 symbol — including one the movers gate blocked. That matches "same as you are
 using for bos", but if you want re-entries only for stocks you actually got an
 alert on, it is a one-line check against `st["outbox"]`.
+
+## 10. Additional pullback-only Telegram bot
+
+An optional third destination can be configured with the GitHub Actions secrets
+`M16_PULLBACK_BOT_TOKEN` and `M16_PULLBACK_CHAT_ID`. It is added only while
+delivering an event whose kind is exactly `PULLBACK_EMA_RECLAIM`.
+
+The existing primary and mirror destinations are unchanged. BOS entries, risk
+updates, reports, health notices, app-link probes and the normal self-test do
+not use the additional bot. If only one of its two credentials is present, it is
+ignored and the existing destinations continue as before. No credentials are
+stored in the repository; configure the two secrets in GitHub Actions before a
+live session.
