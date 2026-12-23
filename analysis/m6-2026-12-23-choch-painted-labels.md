@@ -38,12 +38,22 @@ for diagnosis. With neither variable set, painted labels are the default.
 No scanner engine, M16, ledger, entry-gate, or Telegram-delivery logic was
 changed.
 
+## Live-workflow follow-up
+
+The M6 workflow's `session window guard` now runs before the cold-history
+recovery and offline M6/CHoCH test steps. Previously those steps referenced
+`steps.win.outputs.run` before `win` had been created, so they could be skipped.
+A regression in `test_m6_choch.py` checks this ordering and verifies that both
+M6 test commands are present.
+
 ## Validation
 
 - `python -u test_m6_choch.py` — passed, including a simultaneous-label row
-  reaching the mocked CHoCH alert path.
+  reaching the mocked CHoCH alert path and the workflow-order regression.
 - `python -u test_m6_runner.py` — passed.
 - `python -u test_master_scanner.py` — passed, including Pine label parity.
+- `python -u test_m16_structure.py` and `python -u test_m16_runner.py` — passed
+  (271 M16 runner tests, three skipped).
 
 ## Remaining evidence boundary
 

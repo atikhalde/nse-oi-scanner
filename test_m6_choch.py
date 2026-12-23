@@ -623,6 +623,21 @@ def test_choch_table_seeds():
        t == {"09:20": (90, "L90")}, str(t))
 
 
+def test_live_workflow_guard_precedes_choch_tests():
+    """The live M6 job must define `win` before using its output."""
+    workflow = (Path(__file__).parent / ".github" / "workflows" /
+                "6_live_m6.yml").read_text(encoding="utf-8")
+    guard = workflow.index("id: win")
+    for step in ("Seed history directly when the cache was cold",
+                 "M6 regression suite (offline)"):
+        ok(f"live workflow: {step} runs after the window guard",
+           workflow.index(step) > guard)
+    regression = workflow[workflow.index("M6 regression suite (offline)"):]
+    ok("live workflow: both M6 runner and CHoCH suites are invoked",
+       "python -u test_m6_runner.py" in regression
+       and "python -u test_m6_choch.py" in regression)
+
+
 def test_choch_painted_seeds():
     """Painted labels, not the single scanner-table cell, gate CHoCH seeds."""
     times = ["09:30", "09:40", "09:50", "10:30", "10:35", "10:40"]
@@ -680,6 +695,7 @@ def main():
     test_hook_with_score_path()
     test_choch_alert_chart_markup()
     test_choch_table_seeds()
+    test_live_workflow_guard_precedes_choch_tests()
     test_choch_painted_seeds()
     print("ALL M6 CHoCH TESTS PASSED")
 
