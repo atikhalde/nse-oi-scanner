@@ -165,18 +165,20 @@ CHOCH_MIN_TIME = os.environ.get("M6_CHOCH_MIN_TIME", "09:40")
 # ...and no later than CHOCH_MAX_TIME (user rule: entry end time 11:35;
 # 11:35 itself is allowed, 11:40 onward blocked).  Override: M6_CHOCH_MAX_TIME=HH:MM.
 CHOCH_MAX_TIME = os.environ.get("M6_CHOCH_MAX_TIME", "11:35")
-# Chart-parity seed gate for the CHoCH path: only a bar that carries the
-# scanner TABLE label the chart paints (`scanCodeToday`: first exception of
-# the day, upgraded only on a strictly higher rank, 90/290 wiped after 09:45)
-# may seed a CHoCH entry.  The per-bar engine stack is knife-edge — a few bps
-# of Yahoo-vs-chart bar difference flips it — and on 2026-12-21 that produced
-# four CHoCH entries on seeds the chart never printed (JUBLFOOD 10:50 BUY-EX,
-# SUNPHARMA 10:00 BUY-EX, COFORGE 10:15 SELL-EX1/EX5, ATHERENERG 09:55
-# BUY-REVERSAL1 — its table label was 09:30 SELL-EX8).  Three of the four
-# were not even table labels at their seed bar; the fourth (COFORGE 10:15)
-# was an EX5 the as-of stack graded EX1 — neither prints an EX label there.
-# Set M6_CHOCH_TABLE_SEED=0 to accept any per-bar seed again.
-CHOCH_TABLE_SEED = _env_int("M6_CHOCH_TABLE_SEED", 1) == 1
+# CHoCH seeds follow the labels Pine actually paints on the chart.  The
+# scanner TABLE is a single running cell (`scanCodeToday`), not the complete
+# set of labels painted on a bar; `scan_labels` is the latter.  The default is
+# therefore the painted-label policy, including simultaneous labels such as
+# MANAPPURAM's 2026-12-23 10:30 BUY-REVERSAL3 + BUY-EX12 row.
+#
+# M6_CHOCH_PAINTED_SEED=0 restores the old raw per-bar behavior for diagnosis.
+# The old table-cell gate remains available only as an explicit legacy rollback:
+# M6_CHOCH_TABLE_SEED=1.  When that legacy variable is present without the new
+# variable, its old 0/1 meaning is preserved (0 = raw, 1 = table).
+_LEGACY_TABLE_SEED_SET = "M6_CHOCH_TABLE_SEED" in os.environ
+CHOCH_TABLE_SEED = _env_int("M6_CHOCH_TABLE_SEED", 0) == 1
+CHOCH_PAINTED_SEED = _env_int(
+    "M6_CHOCH_PAINTED_SEED", 0 if _LEGACY_TABLE_SEED_SET else 1) == 1
 
 
 # --------------------------------------------------------------- time helpers
@@ -1735,6 +1737,55 @@ def _choch_table_seeds(res, today):
     return out
 
 
+def _choch_painted_seeds(res, today):
+    """Return one seed per bar for labels actually painted by Pine.
+
+    ``scan_code`` is the engine's primary code, while ``scan_labels`` contains
+    every simultaneous chart label.  Prefer the primary code when it is painted
+    so the existing side/name and one-evaluation-per-bar semantics stay stable.
+    If a synthetic/legacy result disagrees with that column, use the first
+    painted label with a known code instead of seeding an unpainted primary.
+
+    Codes 90/290 are measurement-only previews, not Pine labels.  Preserve the
+    existing preview rule: they are eligible before 09:45 and are wiped at and
+    after 09:45.  Results without ``scan_labels`` retain the old name-based
+    behavior for compatibility with older engine doubles; production
+    ``master_scanner.run_symbol`` always supplies the column.
+    """
+    rows = _signal_rows(res, today)
+    if not rows:
+        return {}
+    has_labels = "scan_labels" in res.columns
+    labels = res["scan_labels"] if has_labels else None
+    label_to_code = {name: code for code, name in L.ms.SCAN_CODE_NAME.items()}
+    out = {}
+    for idx, code, name in rows:
+        ts = pd.Timestamp(idx)
+        if getattr(ts, "tzinfo", None) is not None:
+            ts = ts.tz_convert(IST)
+        et = ts.strftime("%H:%M")
+        if code in (90, 290):
+            if et < "09:45":
+                out[et] = (code, name)
+            continue
+        if not has_labels:
+            out[et] = (code, name)
+            continue
+        raw = labels.loc[idx]
+        painted = ([] if pd.isna(raw) else
+                   [part.strip() for part in str(raw).split(",") if part.strip()])
+        if name in painted:
+            out[et] = (code, name)
+            continue
+        # Do not let a non-painted primary code bypass the chart-label gate.
+        for label in painted:
+            painted_code = label_to_code.get(label)
+            if painted_code is not None:
+                out[et] = (painted_code, label)
+                break
+    return out
+
+
 def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
                   stats, day, dry_run, oi_data=None, close_ts=None):
     """One symbol's CHoCH evaluation (seeds → check → gates → ledger/alert)."""
@@ -1745,9 +1796,12 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             et = et.tz_convert(IST)
         seeds[et.strftime("%H:%M")] = (code, name)
     if CHOCH_TABLE_SEED:
-        # Seed only where the chart's scanner TABLE carries the label — the
-        # knife-edge per-bar stack is what produced the 21/12 phantom seeds.
+        # Explicit legacy rollback to the single scanner-table cell.
         seeds = _choch_table_seeds(res, today)
+    elif CHOCH_PAINTED_SEED:
+        # Default: every bar whose primary/painted label is on the chart may
+        # seed once; simultaneous labels do not create duplicate evaluations.
+        seeds = _choch_painted_seeds(res, today)
     # structure frame: full saved history + today's closed bars (causal at
     # every bar — m6_choch only ever looks backwards from each seed)
     parts = []
