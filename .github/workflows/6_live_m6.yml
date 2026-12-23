@@ -46,6 +46,9 @@ jobs:
       # delivery; set both to mirror every alert and the EOD XLSX.
       M6_BOT_TOKEN_2: ${{ secrets.M6_BOT_TOKEN_2 }}
       M6_CHAT_ID_2: ${{ secrets.M6_CHAT_ID_2 }}
+      # Optional additional M6 bot: CHoCH entry alerts only.
+      M6_CHOCH_BOT_TOKEN: ${{ secrets.M6_CHOCH_BOT_TOKEN }}
+      M6_CHOCH_CHAT_ID: ${{ secrets.M6_CHOCH_CHAT_ID }}
       TZ: Asia/Kolkata
       M6_WAKE_OFFSET_SECONDS: "1.0"
       M6_MAX_ALERT_LAG_SECONDS: "120"
@@ -117,6 +120,9 @@ jobs:
           ./m16_history_cache.sh seed-if-cold
       - name: M6 regression suite (offline)
         if: steps.win.outputs.run == '1'
+        env:
+          M6_CHOCH_BOT_TOKEN: ""
+          M6_CHOCH_CHAT_ID: ""
         run: |
           python -u test_m6_runner.py
           python -u test_m6_choch.py

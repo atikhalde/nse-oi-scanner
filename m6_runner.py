@@ -63,6 +63,8 @@ import threading
 import time
 import traceback
 import warnings
+from contextlib import contextmanager
+from contextvars import ContextVar
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -1122,17 +1124,32 @@ def engine_frame(cache, today_closed):
 
 
 # --------------------------------------------------------------- notifier
-# Two-destination fanout: M6 keeps TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID as its
-# primary chat and can mirror every alert + the EOD XLSX to one optional second
-# bot via M6_BOT_TOKEN_2/M6_CHAT_ID_2.  Pairs are never mixed across bots, an
-# incomplete pair is skipped with a warning, and one dead destination never
-# suppresses delivery to the other.
+# M6 keeps TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID as its primary chat and can mirror
+# every alert + the EOD XLSX to one optional second bot via
+# M6_BOT_TOKEN_2/M6_CHAT_ID_2. An optional third bot is added only inside the
+# scoped CHoCH entry send below. Pairs are never mixed across bots, an incomplete
+# pair is skipped with a warning, and one dead destination never suppresses
+# delivery to the other.
+_CHOCH_SEND = ContextVar("m6_choch_entry_send", default=False)
+
+
+@contextmanager
+def _choch_send_scope():
+    """Mark only the current CHoCH entry send for the additional bot."""
+    token = _CHOCH_SEND.set(True)
+    try:
+        yield
+    finally:
+        _CHOCH_SEND.reset(token)
+
+
 def telegram_targets():
     """Distinct (token, chat) M6 destinations — primary first, then the mirror.
 
     Env:
       TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID  — primary (required, unchanged)
       M6_BOT_TOKEN_2 / M6_CHAT_ID_2          — optional second M6 bot
+      M6_CHOCH_BOT_TOKEN / M6_CHOCH_CHAT_ID  — optional CHoCH-entry-only bot
     """
     out, labels = [], []
 
@@ -1151,6 +1168,9 @@ def telegram_targets():
 
     add(os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID"), "primary")
     add(os.environ.get("M6_BOT_TOKEN_2"), os.environ.get("M6_CHAT_ID_2"), "M6 mirror")
+    if _CHOCH_SEND.get():
+        add(os.environ.get("M6_CHOCH_BOT_TOKEN"), os.environ.get("M6_CHOCH_CHAT_ID"),
+            "M6 CHoCH")
     return out, labels
 
 
@@ -1911,7 +1931,8 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
                                   sent_at.isoformat(), ev, v, closed,
                                   oi_data=oi_data, close_ts=close_ts,
                                   grace=from_pending, suffix=suffix)
-        send(alert, dry_run=dry_run)
+        with _choch_send_scope():
+            send(alert, dry_run=dry_run)
         stats["choch_entries"] += 1
         day["entries"] += 1
         print(f"  >>> M6 CHOCH ENTRY {tkey} {side} @ {entry} [{name} @ {etime}] "

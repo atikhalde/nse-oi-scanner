@@ -896,7 +896,8 @@ def test_dry_run_and_cli():
 
 
 # ------------------------------------------------------------------ 12. fanout
-FANOUT_ENV = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "M6_BOT_TOKEN_2", "M6_CHAT_ID_2")
+FANOUT_ENV = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "M6_BOT_TOKEN_2", "M6_CHAT_ID_2",
+              "M6_CHOCH_BOT_TOKEN", "M6_CHOCH_CHAT_ID")
 
 
 def _set_env(vals):
@@ -1017,6 +1018,87 @@ def test_telegram_fanout():
         M.tg.send_message_to, M.tg.send_document_to = old_msg, old_doc
         M.STATE6, M.report.build, M.learn_log.harvest = old_state6, old_build, old_harvest
         _set_env(saved)
+
+
+def test_choch_only_telegram_fanout():
+    """Only the scoped CHoCH entry send includes the optional third bot."""
+    saved = {k: os.environ.get(k) for k in FANOUT_ENV}
+    old_msg, old_doc = M.tg.send_message_to, M.tg.send_document_to
+    calls = []
+
+    def fake_msg(tok, chat, text, silent=False):
+        calls.append(("msg", tok, chat))
+        return True
+
+    def fake_doc(tok, chat, path, caption=""):
+        calls.append(("doc", tok, chat))
+        return True
+
+    try:
+        M.tg.send_message_to, M.tg.send_document_to = fake_msg, fake_doc
+        _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
+                  "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2",
+                  "M6_CHOCH_BOT_TOKEN": "t3", "M6_CHOCH_CHAT_ID": "c3"})
+
+        calls.clear()
+        ok("ordinary M6 alert excludes the CHoCH-only bot",
+           M.send("ordinary") is True and calls == [
+               ("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+
+        calls.clear()
+        with M._choch_send_scope():
+            ok("scoped CHoCH entry reaches primary, mirror and CHoCH bot",
+               M.send("choch") is True and calls == [
+                   ("msg", "t1", "c1"), ("msg", "t2", "c2"),
+                   ("msg", "t3", "c3")], str(calls))
+
+        calls.clear()
+        ok("CHoCH scope does not leak into the next ordinary alert",
+           M.send("after") is True and calls == [
+               ("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+
+        calls.clear()
+        M._fanout_document("report.xlsx", caption="EOD")
+        ok("EOD documents still exclude the CHoCH-only bot",
+           calls == [("doc", "t1", "c1"), ("doc", "t2", "c2")], str(calls))
+
+        calls.clear()
+        ok("self-test still checks only the existing destinations",
+           M.test_alert() == 0 and calls == [
+               ("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+
+        # A half-configured optional bot is ignored without affecting the pair.
+        _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
+                  "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2",
+                  "M6_CHOCH_BOT_TOKEN": "t3"})
+        calls.clear()
+        with M._choch_send_scope():
+            M.send("partial")
+        ok("half-configured CHoCH bot is skipped",
+           calls == [("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+
+        # Reusing an existing pair must not duplicate its Telegram send.
+        _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
+                  "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2",
+                  "M6_CHOCH_BOT_TOKEN": "t1", "M6_CHOCH_CHAT_ID": "c1"})
+        calls.clear()
+        with M._choch_send_scope():
+            M.send("duplicate")
+        ok("duplicate CHoCH bot pair is deduplicated",
+           calls == [("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+    finally:
+        M.tg.send_message_to, M.tg.send_document_to = old_msg, old_doc
+        _set_env(saved)
+
+
+def test_choch_bot_workflow_wiring_is_offline_safe():
+    workflow = (M.ROOT / ".github/workflows/6_live_m6.yml").read_text(encoding="utf-8")
+    ok("M6 workflow wires the CHoCH bot secrets",
+       "M6_CHOCH_BOT_TOKEN: ${{ secrets.M6_CHOCH_BOT_TOKEN }}" in workflow
+       and "M6_CHOCH_CHAT_ID: ${{ secrets.M6_CHOCH_CHAT_ID }}" in workflow)
+    offline = workflow.split("M6 regression suite (offline)", 1)[1]
+    ok("offline M6 regressions clear the CHoCH bot credentials",
+       'M6_CHOCH_BOT_TOKEN: ""' in offline and 'M6_CHOCH_CHAT_ID: ""' in offline)
 
 
 # ------------------------------------------------------------------ 13. persistent-score gate
@@ -1457,6 +1539,8 @@ def main():
     test_signal_rows_scope()
     test_dry_run_and_cli()
     test_telegram_fanout()
+    test_choch_only_telegram_fanout()
+    test_choch_bot_workflow_wiring_is_offline_safe()
     test_persist_score_gate()
     test_lead_tolerance()
     test_stock_leader_ranking()
