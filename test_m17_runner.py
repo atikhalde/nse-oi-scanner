@@ -16,12 +16,26 @@ from unittest import mock
 import pandas as pd
 
 import m17_runner as runner_module
+from m17 import live_f19_config
+from m17.accumulation import (
+    AccumulationError,
+    accumulation_event_key,
+    build_accumulation_watch,
+    observe_accumulation_trigger,
+    select_accumulation_watches,
+)
 from m17.daily import BAR_COLUMNS, completed_bars, require_expected_bar
 from m17.execution import confirm_core_signal, observe_core_trigger
 from m17.feed import normalize_bars
 from m17.models import Signal
+from m17.scanner import prepare_scan_features, scan_bars, scan_prepared_features
 from m17.state import EntryBook, StateError
-from m17.telegram import TelegramDelivery, credentials
+from m17.telegram import (
+    TelegramDelivery,
+    credentials,
+    format_accumulation_alert,
+    format_m17_alert,
+)
 from m17.universe import Universe, UniverseError
 from m17_runner import (
     AuditLog,
@@ -108,6 +122,68 @@ def raw_frame(timestamps):
     )
 
 
+def accumulation_fixture():
+    """Chart-shaped synthetic base; not actual OSWALPUMPS ticks or performance data."""
+
+    config = live_f19_config()
+    start = datetime(2026, 12, 23, 9, 15)
+    timestamps = [start + timedelta(minutes=5 * index) for index in range(30)]
+    rows = []
+    for index, timestamp in enumerate(timestamps):
+        last = index == len(timestamps) - 1
+        rows.append(
+            {
+                "timestamp": timestamp,
+                "symbol": "TEST",
+                "timeframe": "5m",
+                "open": 100.5 if last else 100.0,
+                "high": 101.0 if last else 100.2,
+                "low": 99.8,
+                "close": 100.5 if last else 100.0,
+                "volume": 1000.0,
+            }
+        )
+    closed = pd.DataFrame(rows)[BAR_COLUMNS]
+    context = {
+        "avg_daily_turnover_source": "intraday-sum",
+        "history_days": 20,
+        "prev_day_range_pct": 0.03,
+        "prior_vol_dry_ratio": 0.3,
+        "prior_vol_dry_ratio_3d": 0.3,
+        "avg_daily_turnover_cr": 10.0,
+        "recent_daily_vol": 100000.0,
+        "baseline_daily_vol": 100000.0,
+        "prior_5d_return_pct": 0.01,
+        "prior_10d_return_pct": 0.02,
+        "daily_ema10_above_20": True,
+        "pos_in_20d_range": 0.5,
+    }
+    features = prepare_scan_features(closed, config, daily_context=context)
+    forming_timestamp = timestamps[-1] + timedelta(minutes=5)
+    watch = build_accumulation_watch(
+        closed,
+        features,
+        config,
+        daily_context=context,
+        forming_timestamp=forming_timestamp,
+    )
+    forming = pd.DataFrame(
+        [
+            {
+                "timestamp": forming_timestamp,
+                "symbol": "TEST",
+                "timeframe": "5m",
+                "open": 101.0,
+                "high": 105.0,
+                "low": 100.5,
+                "close": 104.0,
+                "volume": 12000.0,
+            }
+        ]
+    )[BAR_COLUMNS]
+    return config, closed, features, context, watch, forming
+
+
 def make_runner(clock=None, **kwargs):
     clock = clock or Clock()
     options = dict(
@@ -165,6 +241,24 @@ class ScheduleAndFreshnessTests(unittest.TestCase):
                 with mock.patch.object(runner, "prepare_session", side_effect=AssertionError("feed must not be called")):
                     with self.assertRaisesRegex(PreparationError, message):
                         runner.run_once()
+
+    def test_once_is_completed_bar_only_and_restores_session_configuration(self):
+        runner = make_runner(clock=Clock(NOW), accumulation_alerts=True)
+        runner.prepare_session = mock.Mock(return_value={"universe": 1, "ready": 1})
+        observed = []
+
+        def cycle(close, retry_offsets=None):
+            observed.append((close, retry_offsets, runner.accumulation_alerts))
+            return []
+
+        runner.run_boundary_cycle = mock.Mock(side_effect=cycle)
+        self.assertEqual(runner.run_once(), [])
+        self.assertEqual(observed, [(BOUNDARY, (0.0,), False)])
+        self.assertTrue(runner.accumulation_alerts)
+        audit = next(item for item in runner.audit.records if item.get("event") == "accumulation_once")
+        self.assertTrue(audit["enabled"])
+        self.assertFalse(audit["forming_monitor"])
+        self.assertEqual(audit["watches"], 0)
 
     def test_non_finite_timing_configuration_fails_closed(self):
         for changes in (
@@ -651,7 +745,7 @@ class BoundaryDispatchTests(unittest.TestCase):
 
         runner.feed = Feed()
         early = signal("TEST", "early_2bar_close")
-        with mock.patch.object(runner_module, "scan_bars", return_value=[early]):
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[early]):
             runner.daily_contexts = {"TEST": {"avg_daily_turnover_source": "daily-close-approximation"}}
             rejected = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
             self.assertEqual(rejected.events, [])
@@ -663,7 +757,7 @@ class BoundaryDispatchTests(unittest.TestCase):
     def test_core_setup_claims_only_after_next_bar_confirmation(self):
         clock = Clock()
         setup = signal("TEST", "core_confirm_high", EXPECTED - timedelta(minutes=5))
-        runner = make_runner(clock=clock)
+        runner = make_runner(clock=clock, accumulation_alerts=False)
         runner.pending_setups["TEST"] = setup
         confirming = engine_frame(
             "TEST", [EXPECTED], open=100.0, high=102.0, low=99.5, close=101.0
@@ -674,14 +768,536 @@ class BoundaryDispatchTests(unittest.TestCase):
                 return confirming, "fake"
 
         runner.feed = Feed()
-        with mock.patch.object(runner_module, "scan_bars", return_value=[]):
+        with mock.patch.object(
+            runner_module, "prepare_scan_features", side_effect=AssertionError("confirmed bar was rescanned")
+        ) as prepare:
             result = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+        prepare.assert_not_called()
         self.assertEqual(runner.book.daily_count(), 0)
         self.assertEqual(len(result.events), 1)
         self.assertEqual(result.events[0].signal.track, "core_confirm_high")
         self.assertTrue(runner._dispatch_event(result.events[0], BOUNDARY))
         self.assertEqual(runner.book.daily_count(), 1)
         self.assertTrue(any(r.get("event") == "entry_queued" for r in runner.audit.records))
+
+
+class AccumulationWarningTests(unittest.TestCase):
+    def test_accumulation_feature_failure_preserves_core_confirmation(self):
+        setup = signal("TEST", "core_confirm_high", EXPECTED - timedelta(minutes=5))
+        confirming = engine_frame(
+            "TEST", [EXPECTED], open=100.0, high=102.0, low=99.5, close=101.0
+        )
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return confirming, "fake"
+
+        runner = make_runner(clock=Clock(), feed=Feed(), accumulation_alerts=True)
+        runner.pending_setups["TEST"] = setup
+        with mock.patch.object(
+            runner_module, "prepare_scan_features", side_effect=ValueError("provisional feature failure")
+        ):
+            result = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+        self.assertEqual(len(result.events), 1)
+        self.assertEqual(result.events[0].signal.track, "core_confirm_high")
+        self.assertIsNone(result.accumulation_watch)
+        self.assertTrue(any(item.get("event") == "accumulation_watch_error" for item in runner.audit.records))
+
+    def test_accumulation_watch_failure_preserves_early_candidate(self):
+        frame = engine_frame("TEST", [EXPECTED])
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return frame, "fake"
+
+        runner = make_runner(clock=Clock(), feed=Feed(), accumulation_alerts=True)
+        runner.daily_contexts["TEST"] = {"avg_daily_turnover_source": "intraday-sum"}
+        early = signal("TEST", "early_2bar_close")
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[early]), mock.patch.object(
+            runner_module, "build_accumulation_watch", side_effect=AccumulationError("bad watch")
+        ):
+            result = runner._analyze_symbol("TEST", EXPECTED, BOUNDARY)
+        self.assertEqual(len(result.events), 1)
+        self.assertEqual(result.events[0].signal.track, "early_2bar_close")
+        self.assertIsNone(result.accumulation_watch)
+        self.assertTrue(any(item.get("event") == "accumulation_watch_error" for item in runner.audit.records))
+
+    def test_accumulation_ranking_failure_preserves_authoritative_dispatch(self):
+        frame = engine_frame("TEST", [EXPECTED])
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return frame, "fake"
+
+        runner = make_runner(clock=Clock(), feed=Feed(), accumulation_alerts=True)
+        runner.daily_contexts["TEST"] = {"avg_daily_turnover_source": "intraday-sum"}
+        runner.eligible_symbols = ["TEST"]
+        early = signal("TEST", "early_2bar_close")
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[early]), mock.patch.object(
+            runner_module, "select_accumulation_watches", side_effect=ValueError("bad ranking")
+        ):
+            fired = runner.run_boundary_cycle(BOUNDARY, retry_offsets=(0.0,))
+        self.assertEqual(len(fired), 1)
+        self.assertEqual(fired[0].track, "early_2bar_close")
+        self.assertEqual(runner.book.daily_count(), 1)
+        self.assertTrue(any(item.get("event") == "accumulation_watch_error" for item in runner.audit.records))
+
+    def test_first_forming_breakout_warning_is_causal_and_not_an_authoritative_entry(self):
+        config, closed, features, context, watch, forming = accumulation_fixture()
+        self.assertIsNotNone(watch)
+        forming_timestamp = watch.forming_timestamp
+        self.assertLess(float(features.iloc[-1]["rvol"]), 5.0)
+        self.assertIsNone(
+            observe_accumulation_trigger(
+                closed,
+                forming,
+                config,
+                watch=watch,
+                daily_context=context,
+                observed_at=forming_timestamp + timedelta(seconds=30),
+            )
+        )
+        trigger = observe_accumulation_trigger(
+            closed,
+            forming,
+            config,
+            watch=watch,
+            daily_context=context,
+            observed_at=forming_timestamp + timedelta(seconds=60),
+        )
+        self.assertIsNotNone(trigger)
+        self.assertEqual(trigger.setup_timestamp, datetime(2026, 12, 23, 11, 40))
+        self.assertEqual(trigger.forming_timestamp, datetime(2026, 12, 23, 11, 45))
+        self.assertEqual(trigger.observed_volume, 12000.0)
+        self.assertEqual(trigger.projected_volume, 60000.0)
+        self.assertEqual(trigger.projected_rvol, 60.0)
+        self.assertLess(12000.0 / 1000.0, config.rvol_threshold)
+        self.assertEqual(trigger.signal.track, "accumulation_forming")
+        self.assertAlmostEqual(trigger.signal.entry_price, 104.0)
+        self.assertAlmostEqual(trigger.signal.stop_price, 101.4)
+        self.assertTrue(trigger.signal.sl_cap_applied)
+
+        # Treating that same first bar as completed does not relax the existing
+        # two-bar Early rule; the warning and authoritative scanner stay separate.
+        authoritative = scan_bars(
+            pd.concat([closed, forming], ignore_index=True),
+            config,
+            daily_context=context,
+            last_bar_only=True,
+        )
+        self.assertNotIn("early_2bar_close", [item.track for item in authoritative])
+        text = format_accumulation_alert(trigger)
+        self.assertIn("FORMING 5m, NOT CONFIRMED", text)
+        self.assertIn("estimate, not final", text)
+        self.assertIn("no daily entry-cap slot was consumed", text)
+
+    def test_warning_preserves_the_configured_previous_bar_trend_gate(self):
+        config, closed, _, context, _, forming = accumulation_fixture()
+        below_cluster = closed.copy()
+        below_cluster.loc[below_cluster.index[-1], "close"] = 99.9
+        features = prepare_scan_features(below_cluster, config, daily_context=context)
+        self.assertFalse(bool(features.iloc[-1]["above_all3"]))
+        watch = build_accumulation_watch(
+            below_cluster,
+            features,
+            config,
+            daily_context=context,
+            forming_timestamp=forming.iloc[0]["timestamp"],
+        )
+        self.assertIsNotNone(watch)
+        observed_at = watch.forming_timestamp + timedelta(seconds=60)
+        self.assertIsNone(
+            observe_accumulation_trigger(
+                below_cluster,
+                forming,
+                config,
+                watch=watch,
+                daily_context=context,
+                observed_at=observed_at,
+            )
+        )
+        self.assertIsNotNone(
+            observe_accumulation_trigger(
+                below_cluster,
+                forming,
+                replace(config, require_prev_above_all3=False),
+                watch=watch,
+                daily_context=context,
+                observed_at=observed_at,
+            )
+        )
+
+    def test_accumulation_rejects_stale_future_malformed_and_unwatchable_data(self):
+        config, closed, features, context, watch, forming = accumulation_fixture()
+        forming_timestamp = watch.forming_timestamp
+        with self.assertRaises(AccumulationError):
+            observe_accumulation_trigger(
+                pd.concat([closed, forming], ignore_index=True),
+                forming,
+                config,
+                watch=watch,
+                daily_context=context,
+                observed_at=forming_timestamp + timedelta(seconds=60),
+            )
+        with self.assertRaises(AccumulationError):
+            observe_accumulation_trigger(
+                closed,
+                forming,
+                config,
+                watch=watch,
+                daily_context=context,
+                observed_at=forming_timestamp + timedelta(minutes=5),
+            )
+        malformed = forming.copy()
+        malformed.loc[0, "low"] = 102.0
+        with self.assertRaises(AccumulationError):
+            observe_accumulation_trigger(
+                closed,
+                malformed,
+                config,
+                watch=watch,
+                daily_context=context,
+                observed_at=forming_timestamp + timedelta(seconds=60),
+            )
+        for column, value in (("symbol", "OTHER"), ("timeframe", "1m")):
+            with self.subTest(mismatched_column=column):
+                mismatched = forming.copy()
+                mismatched.loc[0, column] = value
+                with self.assertRaises(AccumulationError):
+                    observe_accumulation_trigger(
+                        closed,
+                        mismatched,
+                        config,
+                        watch=watch,
+                        daily_context=context,
+                        observed_at=forming_timestamp + timedelta(seconds=60),
+                    )
+        for changes in (
+            {"accumulation_max_base_range_pct": 0.001},
+            {"accumulation_max_breakout_distance_pct": 0.001},
+        ):
+            with self.subTest(changes=changes):
+                self.assertIsNone(
+                    build_accumulation_watch(
+                        closed,
+                        features,
+                        replace(config, **changes),
+                        daily_context=context,
+                        forming_timestamp=forming_timestamp,
+                    )
+                )
+        self.assertIsNone(
+            build_accumulation_watch(
+                closed,
+                features,
+                config,
+                daily_context=dict(context, avg_daily_turnover_source="daily-bar-fallback"),
+                forming_timestamp=forming_timestamp,
+            )
+        )
+        high_volume_base = closed.copy()
+        high_volume_base.loc[high_volume_base.index[-1], "volume"] = 6000.0
+        high_volume_features = prepare_scan_features(high_volume_base, config, daily_context=context)
+        self.assertGreaterEqual(float(high_volume_features.iloc[-1]["rvol"]), 5.0)
+        self.assertIsNone(
+            build_accumulation_watch(
+                high_volume_base,
+                high_volume_features,
+                config,
+                daily_context=context,
+                forming_timestamp=forming_timestamp,
+            )
+        )
+        for bad_history in (None, True, 0, -1, 2.5, float("inf"), "bad"):
+            with self.subTest(bad_history=bad_history):
+                bad_context = dict(context, history_days=bad_history)
+                self.assertIsNone(
+                    build_accumulation_watch(
+                        closed,
+                        features,
+                        config,
+                        daily_context=bad_context,
+                        forming_timestamp=forming_timestamp,
+                    )
+                )
+        with self.assertRaises(AccumulationError):
+            observe_accumulation_trigger(
+                closed,
+                forming,
+                replace(config, volume_baseline_mode="sma_inclusive"),
+                watch=watch,
+                daily_context=context,
+                observed_at=forming_timestamp + timedelta(seconds=60),
+            )
+        for changes in (
+            {"accumulation_max_base_range_pct": float("nan")},
+            {"accumulation_max_breakout_distance_pct": float("inf")},
+        ):
+            with self.subTest(invalid_config=changes):
+                with self.assertRaises(AccumulationError):
+                    build_accumulation_watch(
+                        closed,
+                        features,
+                        replace(config, **changes),
+                        daily_context=context,
+                        forming_timestamp=forming_timestamp,
+                    )
+                with self.assertRaises(ValueError):
+                    make_runner(config=replace(config, **changes))
+
+    def test_accumulation_watch_cap_is_deterministic(self):
+        *_, watch, _ = accumulation_fixture()
+        watches = [
+            replace(watch, symbol=f"S{index:02d}", breakout_distance_pct=(40 - index) / 1000.0)
+            for index in range(40)
+        ]
+        selected = select_accumulation_watches(watches, 32)
+        self.assertEqual(len(selected), 32)
+        self.assertEqual(selected[0].symbol, "S39")
+        self.assertEqual(selected[-1].symbol, "S08")
+        self.assertNotIn("S00", {item.symbol for item in selected})
+
+    def test_monitor_dispatches_immediately_dedups_and_preserves_entry_cap_and_followup(self):
+        config, closed, _, context, watch, forming = accumulation_fixture()
+        forming_timestamp = watch.forming_timestamp
+        quiet = forming.copy()
+        quiet.loc[0, ["open", "high", "low", "close", "volume"]] = [100.5, 101.2, 100.4, 100.8, 100.0]
+
+        class Feed:
+            def intraday(self, symbol, now):
+                current = forming if now >= forming_timestamp + timedelta(seconds=60) else quiet
+                return pd.concat([closed, current], ignore_index=True), "fake"
+
+        clock = Clock(forming_timestamp + timedelta(seconds=0.3))
+        runner = make_runner(
+            clock=clock,
+            feed=Feed(),
+            provisional_alerts=False,
+            accumulation_alerts=True,
+        )
+        runner.config = replace(runner.config, max_trades_per_day=1)
+        runner.buffers["TEST"] = closed.iloc[:-1].reset_index(drop=True)
+        runner.daily_contexts["TEST"] = context
+        runner.eligible_symbols = ["TEST"]
+        runner.run_boundary_cycle(forming_timestamp, retry_offsets=(0.0,))
+        self.assertEqual(set(runner.accumulation_watch), {"TEST"})
+        watch_audit = next(item for item in runner.audit.records if item.get("event") == "accumulation_watch")
+        self.assertEqual(watch_audit["candidates"], 1)
+        self.assertEqual(watch_audit["selected"], 1)
+        self.assertEqual(watch_audit["authoritative_universe_count"], 1)
+        monitor = ProvisionalMonitor(runner, forming_timestamp, poll_seconds=0.01)
+        self.assertEqual(monitor.symbols, ["TEST"])
+        self.assertEqual(monitor.setups, {})
+
+        # The earlier quiet snapshot does not get selected with hindsight.
+        clock.value = forming_timestamp + timedelta(seconds=30)
+        self.assertEqual(monitor._poll_once(), 0)
+        clock.value = forming_timestamp + timedelta(seconds=60)
+        self.assertEqual(monitor._poll_once(), 1)
+        self.assertEqual(monitor._poll_once(), 0)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertEqual(runner.session_accumulation_alerts, 1)
+        self.assertEqual(runner.session_provisional_alerts, 0)
+        snapshot = runner.book.snapshot()
+        key = accumulation_event_key("TEST", "5m", forming_timestamp)
+        self.assertEqual(set(snapshot["provisional"]), {key})
+        self.assertEqual(snapshot["provisional"][key]["signal"]["track"], "accumulation_forming")
+        self.assertEqual(snapshot["provisional"][key]["signal"]["volume"], 12000.0)
+        self.assertTrue(any(item.get("event") == "accumulation_claimed" for item in runner.audit.records))
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[]):
+            deduped = runner._analyze_symbol("TEST", watch.anchor_timestamp, clock.value)
+        self.assertIsNone(deduped.accumulation_watch)
+
+        # Construct the next candle only now. It is future data at +60s and must
+        # not change the forming observation, even if included in a feed response.
+        final_first = forming.copy()
+        final_first.loc[0, "volume"] = 60000.0
+        second_timestamp = forming_timestamp + timedelta(minutes=5)
+        second = pd.DataFrame(
+            [
+                {
+                    "timestamp": second_timestamp,
+                    "symbol": "TEST",
+                    "timeframe": "5m",
+                    "open": 106.0,
+                    "high": 110.0,
+                    "low": 105.5,
+                    "close": 109.0,
+                    "volume": 120000.0,
+                }
+            ]
+        )[BAR_COLUMNS]
+        with_future = runner._observe_accumulation(
+            "TEST", watch, pd.concat([closed, forming, second], ignore_index=True)
+        )
+        self.assertIsNotNone(with_future)
+        self.assertEqual(with_future.observed_volume, 12000.0)
+        self.assertEqual(with_future.projected_volume, 60000.0)
+        self.assertEqual(with_future.observed_at, forming_timestamp + timedelta(seconds=60))
+
+        # The unchanged authoritative scanner independently qualifies the next
+        # completed bar as Early; prepared and delegated scanning must agree.
+        later = pd.concat([closed, final_first, second], ignore_index=True)
+        prepared = prepare_scan_features(later, config, daily_context=context)
+        authoritative = scan_prepared_features(prepared, config, last_bar_only=True)
+        delegated = scan_bars(later, config, daily_context=context, last_bar_only=True)
+        self.assertEqual([item.as_dict() for item in authoritative], [item.as_dict() for item in delegated])
+        self.assertEqual(len(authoritative), 1)
+        early = authoritative[0]
+        self.assertEqual(early.track, "early_2bar_close")
+        self.assertEqual(early.timestamp, second_timestamp)
+        self.assertTrue(early.sl_cap_applied)
+
+        confirmation_boundary = second_timestamp + timedelta(minutes=5)
+        clock.value = confirmation_boundary + timedelta(seconds=1)
+        self.assertTrue(
+            runner._dispatch_event(
+                EntryEvent(early, early.timestamp),
+                confirmation_boundary,
+            )
+        )
+        self.assertEqual(runner.book.daily_count(), 1)
+        claimed = next(item for item in runner.audit.records if item.get("event") == "entry_claimed")
+        self.assertTrue(claimed["provisional_followup"])
+        self.assertTrue(claimed["accumulation_followup"])
+        self.assertFalse(claimed["core_provisional_followup"])
+        followup_text = format_m17_alert(
+            early,
+            rank=1,
+            max_per_day=1,
+            dispatch_latency_s=1.0,
+            setup_timestamp=early.timestamp,
+            provisional_followup=True,
+            accumulation_followup=True,
+        )
+        self.assertIn("earlier provisional accumulation warning", followup_text)
+
+        disabled = make_runner(
+            clock=clock,
+            feed=Feed(),
+            provisional_alerts=False,
+            accumulation_alerts=False,
+        )
+        disabled.accumulation_watch = {"TEST": watch}
+        disabled_monitor = ProvisionalMonitor(disabled, forming_timestamp, poll_seconds=0.01)
+        self.assertEqual(disabled_monitor.symbols, [])
+        self.assertEqual(disabled_monitor._poll_once(), 0)
+
+    def test_accumulation_fake_delivery_and_restart_dedup(self):
+        config, closed, _, context, watch, forming = accumulation_fixture()
+        observed_at = watch.forming_timestamp + timedelta(seconds=60)
+        trigger = observe_accumulation_trigger(
+            closed,
+            forming,
+            config,
+            watch=watch,
+            daily_context=context,
+            observed_at=observed_at,
+        )
+        self.assertIsNotNone(trigger)
+        key = accumulation_event_key("TEST", "5m", watch.forming_timestamp)
+        telegram_now = [datetime(2026, 12, 23, 11, 46, 0, 123456)]
+        sent = []
+
+        def sender(token, chat, text):
+            sent.append((token, chat, text))
+            return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state17.json"
+            book = EntryBook(path, observed_at.date().isoformat())
+            delivery = TelegramDelivery(
+                "token",
+                "chat",
+                workers=1,
+                sender=sender,
+                clock=lambda: telegram_now[0],
+            )
+            runner = make_runner(
+                clock=Clock(observed_at),
+                book=book,
+                notifier=delivery,
+                dry_run=False,
+                accumulation_alerts=True,
+            )
+            try:
+                self.assertTrue(runner._dispatch_accumulation(trigger))
+            finally:
+                delivery.close()
+            self.assertEqual(len(sent), 1)
+            self.assertIn("FORMING 5m, NOT CONFIRMED", sent[0][2])
+            record = book.snapshot()["provisional"][key]
+            self.assertEqual(record["status"], "sent")
+            self.assertEqual(record["delivery"]["send_attempted_at"], telegram_now[0].isoformat())
+            self.assertEqual(book.daily_count(), 0)
+
+            reloaded = EntryBook(path, observed_at.date().isoformat())
+            self.assertTrue(reloaded.has_provisional(key))
+            restarted = make_runner(
+                clock=Clock(observed_at),
+                book=reloaded,
+                dry_run=True,
+                accumulation_alerts=True,
+            )
+            self.assertFalse(restarted._dispatch_accumulation(trigger))
+            self.assertEqual(restarted.session_accumulation_alerts, 0)
+            self.assertEqual(reloaded.daily_count(), 0)
+            self.assertEqual(len(reloaded.snapshot()["provisional"]), 1)
+
+    def test_accumulation_state_failure_is_fatal_not_a_feed_miss(self):
+        config, closed, _, context, watch, forming = accumulation_fixture()
+
+        class Feed:
+            def intraday(self, symbol, now):
+                return forming, "fake"
+
+        clock = Clock(watch.forming_timestamp + timedelta(seconds=60))
+        runner = make_runner(clock=clock, feed=Feed(), accumulation_alerts=True)
+        runner.buffers["TEST"] = closed
+        runner.daily_contexts["TEST"] = context
+        runner.accumulation_watch = {"TEST": watch}
+        monitor = ProvisionalMonitor(runner, watch.forming_timestamp, poll_seconds=0.01)
+        with mock.patch.object(runner, "_dispatch_accumulation", side_effect=StateError("read-only state")):
+            self.assertEqual(monitor._poll_once(), 0)
+        self.assertTrue(runner._stop.is_set())
+        self.assertIsInstance(runner._fatal_error, StateError)
+        self.assertEqual(runner.book.daily_count(), 0)
+        self.assertTrue(
+            any(item.get("event") == "provisional_monitor_fatal" for item in runner.audit.records)
+        )
+
+    def test_accumulation_only_session_stops_and_joins_monitor(self):
+        events = []
+
+        class FakeMonitor:
+            def __init__(self, runner, boundary):
+                events.append(("init", boundary))
+
+            def start(self):
+                events.append(("start", BOUNDARY))
+
+            def stop(self):
+                events.append(("stop", BOUNDARY))
+
+            def join(self):
+                events.append(("join", BOUNDARY))
+
+        runner = make_runner(
+            clock=Clock(BOUNDARY + timedelta(seconds=1)),
+            provisional_alerts=False,
+            accumulation_alerts=True,
+        )
+        runner.prepare_session = mock.Mock(return_value={"universe": 1, "ready": 1})
+        runner._sleep_until = mock.Mock()
+        runner.run_boundary_cycle = mock.Mock(return_value=[])
+        with mock.patch.object(runner_module, "ProvisionalMonitor", FakeMonitor), mock.patch.object(
+            runner_module, "session_closes", return_value=[BOUNDARY]
+        ):
+            runner.run_session(stop_after_ist="10:05")
+        self.assertIn(("start", BOUNDARY), events)
+        self.assertIn(("join", BOUNDARY), events)
+        self.assertLess(events.index(("start", BOUNDARY)), events.index(("stop", BOUNDARY)))
+        self.assertLess(events.index(("stop", BOUNDARY)), events.index(("join", BOUNDARY)))
 
 
 class FullLiveTimingAndProvisionalTests(unittest.TestCase):
@@ -691,6 +1307,9 @@ class FullLiveTimingAndProvisionalTests(unittest.TestCase):
             self.assertEqual(runner.wake_offset, 0.3)
             self.assertEqual(runner.retry_offsets, (0.3, 2.5, 6.0, 12.0))
             self.assertFalse(runner.provisional_alerts)
+            self.assertTrue(runner.accumulation_alerts)
+            self.assertEqual(runner.accumulation_min_elapsed_seconds, 60.0)
+            self.assertEqual(runner.accumulation_max_watch, 32)
             self.assertEqual(runner.provisional_poll_seconds, 1.0)
         wake, close = next_wake_time(datetime(2026, 12, 21, 9, 19, 59))
         self.assertEqual(close, datetime(2026, 12, 21, 9, 20))
@@ -701,6 +1320,14 @@ class FullLiveTimingAndProvisionalTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"M17_PROVISIONAL_POLL_SECONDS": "0"}):
             with self.assertRaises(ValueError):
                 make_runner()
+        for name, value in (
+            ("M17_ACCUMULATION_ALERTS", "not-a-boolean"),
+            ("M17_ACCUMULATION_MIN_ELAPSED_SECONDS", "0"),
+            ("M17_ACCUMULATION_MAX_WATCH", "0"),
+        ):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: value}):
+                with self.assertRaises(ValueError):
+                    make_runner()
 
     def _setup_and_forming(self):
         setup = replace(
@@ -729,7 +1356,7 @@ class FullLiveTimingAndProvisionalTests(unittest.TestCase):
         clock = Clock(BOUNDARY + timedelta(seconds=0.3))
         runner = make_runner(clock=clock, feed=Feed(), provisional_alerts=True)
         runner.config = replace(runner.config, max_trades_per_day=1)
-        with mock.patch.object(runner_module, "scan_bars", return_value=[setup]):
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[setup]):
             result = runner._analyze_symbol("TEST", EXPECTED, clock.value)
         self.assertEqual(result.events, [])
         self.assertEqual(len(result.provisional), 1)
@@ -755,8 +1382,9 @@ class FullLiveTimingAndProvisionalTests(unittest.TestCase):
             clock=Clock(BOUNDARY + timedelta(seconds=0.3)),
             feed=Feed(),
             provisional_alerts=False,
+            accumulation_alerts=False,
         )
-        with mock.patch.object(runner_module, "scan_bars", return_value=[setup]):
+        with mock.patch.object(runner_module, "scan_prepared_features", return_value=[setup]):
             disabled_result = disabled._analyze_symbol("TEST", EXPECTED, disabled.clock())
         self.assertEqual(disabled_result.provisional, [])
         self.assertEqual(disabled.book.snapshot()["provisional"], {})

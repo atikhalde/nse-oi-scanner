@@ -22,9 +22,9 @@
   "validated_adaptation_sha256": {
     "indicators.py": "f4b1a34e46fb4167f94e88c5fb26fc5ebb3818612812d0528fd5ddd7e127b044",
     "backtest.py": "b5df80b4f9152128ae73a4e041081a8eb5619c7521a5e04eda05a3bf9aeb27a1",
-    "config.py": "64b4b5eae0b8895f25e0e39aaddc7e70c9d4ff8dc4826fba19dbf476ca1a83d2",
+    "config.py": "6e9edddb4f95bdd4a291730ed3c7af1ceed4f091d86d13ce6b8c5c18f8535241",
     "models.py": "a6418bccab65cb285dd9fa5b99395e45300f2460956a727c40190476bf3ad9a2",
-    "scanner.py": "67d567f769df46f042b177afbb04314e037ae0d87fba1382ba44e452afba0336"
+    "scanner.py": "c469db277a5ff3d9af046312b6936ef94c31f78848aae3eccc231fe24b0b8c11"
   },
   "intentional_adaptations": [
     "Package-relative imports and M17 entry dispatch/live feed adapters are separate from the pinned engine.",
@@ -40,7 +40,8 @@
     "Live feed normalization rejects non-finite OHLCV and never makes a Dhan fallback request with a blank security id; the daily work filter has no prior-close gap shortcut or approximate-ADT rejection.",
     "Closed-market sessions skip before credentials/feed work; M17-only Yahoo pacing, a shared 429 cooldown, and bounded missing-symbol preparation retries preserve the full-universe and coverage guards.",
     "Live/feed parity is best-effort across provider retention and missing histories; no bit-for-bit reproduction of the unavailable full-NSE backtest dataset is claimed.",
-    "The approved 0.025 hybrid SL is active for live Core and Early through live_f19_config(); pdf_f19_config() remains the uncapped paired-research baseline. Structural actual-fill rejection precedes max(structural stop, actual_entry*(1-cap)); final risk recalculates TP1, breakeven, trail-arm, and momentum-target levels. Optional Core forming-candle notices are disabled by default, use a bounded latest-setup-only monitor between boundaries, are separately deduplicated and cap-independent, and are followed by authoritative completed-bar alerts with exact send-attempt timestamps."
+    "The approved 0.025 hybrid SL is active for live Core and Early through live_f19_config(); pdf_f19_config() remains the uncapped paired-research baseline. Structural actual-fill rejection precedes max(structural stop, actual_entry*(1-cap)); final risk recalculates TP1, breakeven, trail-arm, and momentum-target levels. Optional Core forming-candle notices are disabled by default, use a bounded latest-setup-only monitor between boundaries, are separately deduplicated and cap-independent, and are followed by authoritative completed-bar alerts with exact send-attempt timestamps.",
+    "Live-only accumulation forming warnings are separate from authoritative completed-bar qualification and backtest execution: quiet completed-base watches, deterministic 32-watch bounding, exact forming rows after 60 seconds, explicit elapsed-time volume projection, one ACCUMULATION key per symbol/day, no entry-cap or one-symbol-gate consumption, and independent authoritative follow-up. Numerical defaults are proposals with synthetic/fake-feed evidence only; real forming-feed availability, latency, Telegram delivery, and performance remain pending."
   ],
   "entry_rule_audit": {
     "date": "2026-12-21",
@@ -129,16 +130,17 @@
     },
     "live_files_sha256": {
       "m17/__init__.py": "450065a2c53366aeadea3390d1852b48bccb8393c249dd808d0951dc7302bb2f",
-      "m17/config.py": "64b4b5eae0b8895f25e0e39aaddc7e70c9d4ff8dc4826fba19dbf476ca1a83d2",
+      "m17/config.py": "6e9edddb4f95bdd4a291730ed3c7af1ceed4f091d86d13ce6b8c5c18f8535241",
       "m17/models.py": "a6418bccab65cb285dd9fa5b99395e45300f2460956a727c40190476bf3ad9a2",
-      "m17/scanner.py": "67d567f769df46f042b177afbb04314e037ae0d87fba1382ba44e452afba0336",
+      "m17/scanner.py": "c469db277a5ff3d9af046312b6936ef94c31f78848aae3eccc231fe24b0b8c11",
       "m17/execution.py": "a9e69a5f8de77cca9783a9506f7e2e9fc8aef88480ef2f57cf5d894b193756ec",
       "m17/state.py": "4404d4503face848f80c6d6cfef07ecbec84e83acecb88cb6c98546a9098df69",
-      "m17/telegram.py": "25db8b6f5157e9f5ae75ce445de601d343d9939db8c9da65703280d2113c2fdd",
-      "m17_runner.py": "d23fa345c4d85d08c282a04d119b8c2554416c68947db713479e323098086ab6",
-      "test_m17_runner.py": "3a084cb0e92b493642d761af9331d1efe84e07079315a9864f3fc62fa8cd6e68",
-      ".github/workflows/17_live_m17.yml": "8962d94bee9fc5ad47df8a975ce818bb71079910feb2da17af87759e1e0daa82",
-      ".github/workflows/17_m17_checks.yml": "60c94bde3ab123d4d4fb91eb309bdca551e2fca658d884e9c774631c89dea0b4"
+      "m17/telegram.py": "78f142afa1a92cb44fa36b58f198dec659207e70e83d5b590fee3cd612dc50e1",
+      "m17_runner.py": "c0980e3f9e50589c2609838db6f8c6cb86cba95acfba1a7428ea3a797b9a59b9",
+      "test_m17_runner.py": "776af53769d2b404f5deda8195cb2e3b8f666c3796b846c31c280039a25d273b",
+      ".github/workflows/17_live_m17.yml": "2f4c0ee34bc1ab4f4af562c4e154b2246ea3535a4d950a1c958fad66e450ee28",
+      ".github/workflows/17_m17_checks.yml": "60c94bde3ab123d4d4fb91eb309bdca551e2fca658d884e9c774631c89dea0b4",
+      "m17/accumulation.py": "b256beb2980b63c84599f781cf8944abe7281efbabcd2defe796d6d89902a72d"
     },
     "full_live_full_suite": {
       "status": "PASS offline; external live-readiness gates pending",
@@ -209,6 +211,72 @@
       "cap_flag_compared": true,
       "scope_limit": "Synthetic numeric-rule parity only; unavailable full-history and real-market performance parity remain unclaimed"
     }
+  },
+  "experimental_accumulation_forming": {
+    "status": "PASS OFFLINE SYNTHETIC; LIVE EVIDENCE PENDING",
+    "date": "2026-12-21",
+    "enabled_by_default_for_session": true,
+    "core_provisional_enabled_by_default": false,
+    "once_builds_watches_or_starts_monitor": false,
+    "defaults": {
+      "max_base_range_pct": 0.03,
+      "max_breakout_distance_pct": 0.02,
+      "min_elapsed_seconds": 60.0,
+      "max_watch_per_boundary": 32,
+      "poll_seconds": 1.0
+    },
+    "default_status": "Implementation proposals; not fitted, numerically approved, or live-validated",
+    "watch_anchor": "Completed quiet tight base only; no forming/future row may select the anchor",
+    "volume_projection": "observed cumulative volume / (elapsed_seconds / 300); estimate only; prior-only baseline required",
+    "authority": {
+      "track": "accumulation_forming",
+      "key_prefix": "ACCUMULATION|",
+      "dedup": "one per symbol/timeframe/day in separate provisional state",
+      "consumes_entry_cap": false,
+      "consumes_one_symbol_gate": false,
+      "replaces_authoritative_completed_bar_alert": false,
+      "orders": false
+    },
+    "risk": "Existing structural actual-price rejection precedes the live 0.025 hybrid cap; final indicative risk drives R-based levels",
+    "validation": {
+      "status": "PASS offline synthetic/fake-feed; external live-readiness gates pending",
+      "scope": "Synthetic/fake-feed causal, exact-gate, malformed-row, deterministic watch-bound, authoritative-isolation, cap-independence, scanner-generated follow-up, fake-transport send-attempt persistence, and restart-dedup regressions",
+      "real_forming_feed_availability": "PENDING",
+      "real_market_latency": "PENDING",
+      "dedicated_telegram_end_to_end": "PENDING; fake transport only",
+      "performance": "NOT VALIDATED",
+      "real_oswalpumps_forming_tick_replay": "NOT RUN; supplied charts are context only",
+      "isolated_suite": {
+        "process_exit_code": 0,
+        "result": "30/30 files passed; 22 unittest modules plus 8 standalone scripts",
+        "unittest_cases_raw_per_module": 848,
+        "m17_tests": "108/108 passed",
+        "m17_by_file": {
+          "test_m17_engine": 11,
+          "test_m17_entry_rules": 13,
+          "test_m17_feed": 6,
+          "test_m17_hybrid_sl": 19,
+          "test_m17_runner": 45,
+          "test_m17_transport": 8,
+          "test_m17_universe": 6
+        },
+        "new_runner_cases_since_historical_96": 12,
+        "local_data_history_skips": 5,
+        "skip_scope": "Two M15 standalone history messages and three M16 unittest skips; no M17 unittest skips",
+        "method": "Fresh git archive HEAD overlaid and cmp-verified against 821 tracked/non-ignored worktree files; Python orchestrator; raw per-module count, no baseline delta inferred",
+        "overlay_files_cmp_verified": 821,
+        "tree": "/tmp/m17-accumulation-final-tree",
+        "logs": "/tmp/m17-accumulation-final-logs",
+        "static_checks": {
+          "compileall": "PASS",
+          "json_and_workflow_yaml": "PASS",
+          "pinned_hashes": "PASS through test_m17_engine.py",
+          "runner_and_paired_cli_help": "PASS",
+          "git_diff_check": "PASS in the workspace"
+        }
+      }
+    },
+    "documentation": "docs/m17-accumulation-forming-warning.md"
   },
   "research_warning": "The attached 14-trade F19 sample (7 early + 7 core) is a same-data pipeline/setup sanity check and ablation, not independent or out-of-sample validation."
 }

@@ -25,6 +25,12 @@ class StrategyConfig:
     min_vol_accel_ratio: float = 1.5                      # When require_two_bar_escalation=True: cur vol >= X * prev vol
     prev_bar_min_rvol: float = 3.0                        # When require_two_bar_escalation=True: prev ignition bar rvol >= X
     enable_early_escalation_track: bool = True            # Dual-track: also fire Track A (2-Bar Coiled Escalation at T0+1 CLOSE — 1 bar earlier!)
+    # Optional live-only forming-candle accumulation warnings. These fields do
+    # not alter completed-bar qualification or backtest execution.
+    accumulation_max_base_range_pct: float = 0.03
+    accumulation_max_breakout_distance_pct: float = 0.02
+    accumulation_min_elapsed_seconds: float = 60.0
+    accumulation_max_watch: int = 32
     min_close: float = 10.0                # Ignore sub-₹10 penny stocks
     min_volume: float = 0.0                # Liquidity enforced via min_turnover so ₹400+ stocks aren't penalized
     min_turnover: float = 10_000_000.0     # Minimum candle rupee turnover (₹1.0 Crore institutional surge)

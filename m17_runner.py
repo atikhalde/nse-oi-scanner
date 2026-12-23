@@ -4,8 +4,9 @@
 Early entries are detected at their completed signal bar's close+0.3 seconds
 by default. Core setups are not entries: authoritative entries are detected
 only when the next completed 5m bar confirms the signal high. Optional,
-disabled-by-default Core forming-candle notices are explicitly provisional and
-never claim entries. Every symbol is evaluated as its feed future completes,
+disabled-by-default Core forming-candle notices and the separate accumulation
+warning are explicitly provisional and never claim entries. Every symbol is
+evaluated as its feed future completes,
 but claims wait for the boundary's bounded retries and then use a deterministic
 entry-time/RVOL order. Missing bars alone get targeted retries.
 
@@ -31,6 +32,13 @@ import pandas as pd
 
 import feeds
 from m17 import F19_NAME, live_f19_config
+from m17.accumulation import (
+    AccumulationError,
+    accumulation_event_key,
+    build_accumulation_watch,
+    observe_accumulation_trigger,
+    select_accumulation_watches,
+)
 from m17.daily import (
     completed_bars,
     compute_daily_context_from_daily_bars,
@@ -48,9 +56,15 @@ from m17.execution import (
     observe_core_trigger,
 )
 from m17.feed import M6Feed, load_security_ids
-from m17.scanner import scan_bars
+from m17.scanner import prepare_scan_features, scan_prepared_features
 from m17.state import EntryBook, StateError
-from m17.telegram import TelegramDelivery, credentials, format_m17_alert, format_provisional_alert
+from m17.telegram import (
+    TelegramDelivery,
+    credentials,
+    format_accumulation_alert,
+    format_m17_alert,
+    format_provisional_alert,
+)
 from m17 import transport as yahoo_transport
 from m17.universe import ABSOLUTE_MINIMUM_EQ, UniverseError, load_universe
 
@@ -187,15 +201,16 @@ class SymbolResult:
     new_setup: object | None
     source: str
     provisional: list[object] | None = None
+    accumulation_watch: object | None = None
 
 
 class ProvisionalMonitor:
-    """Bounded best-effort forming-row polling for one Core setup generation.
+    """Bounded forming-row polling for latest Core setups and accumulation watches.
 
-    The monitor never scans entries or writes completed-bar buffers. It polls
-    only setups created at the just-completed boundary, using the same feed and
-    global request pacing as the runner. ``stop`` prevents late dispatch after
-    the next boundary; in-flight HTTP calls retain their existing timeouts.
+    The monitor never scans authoritative entries or writes completed-bar
+    buffers. It uses the same feed and global request pacing as the runner.
+    ``stop`` prevents late dispatch after the next boundary; in-flight HTTP
+    calls retain their existing timeouts.
     """
 
     def __init__(self, runner, boundary: datetime, *, poll_seconds: float | None = None):
@@ -214,9 +229,16 @@ class ProvisionalMonitor:
             if setup.track == "core_confirm_high"
             and pd.Timestamp(setup.timestamp) == self.expected
         }
+        self.accumulation = {
+            symbol: watch
+            for symbol, watch in runner.accumulation_watch.items()
+            if runner.accumulation_alerts and pd.Timestamp(watch.forming_timestamp) == self.boundary
+        }
+        self.symbols = sorted(set(self.setups) | set(self.accumulation))
+        self.accumulation_watch_total = len(self.accumulation)
 
     def start(self) -> None:
-        if self.setups:
+        if self.symbols:
             self._thread.start()
 
     def stop(self) -> None:
@@ -232,14 +254,15 @@ class ProvisionalMonitor:
         return ts < self.boundary or ts >= self.boundary + pd.Timedelta(minutes=CANDLE_MINUTES)
 
     def _poll_once(self) -> int:
-        if not self.setups or self._stop_event.is_set() or self.runner._stop.is_set():
+        if not self.symbols or self._stop_event.is_set() or self.runner._stop.is_set():
             return 0
         poll_started = self.runner.clock()
         if self._outside_window(poll_started):
             return 0
-        attempted = len(self.setups)
+        attempted = len(self.symbols)
         errors = 0
         triggers = 0
+        accumulation_triggers = 0
         started = monotonic_time.monotonic()
         # Feed calls are parallel but share the runner's process-wide pacing.
         with ThreadPoolExecutor(
@@ -248,7 +271,7 @@ class ProvisionalMonitor:
         ) as pool:
             futures = {
                 pool.submit(self.runner.feed.intraday, symbol, poll_started): symbol
-                for symbol in sorted(self.setups)
+                for symbol in self.symbols
             }
             for future in as_completed(futures):
                 symbol = futures[future]
@@ -269,17 +292,33 @@ class ProvisionalMonitor:
                 if self._outside_window(observed_at):
                     continue
                 try:
-                    found = self.runner._observe_provisional(
-                        symbol,
-                        self.setups[symbol],
-                        incoming,
-                        self.expected.to_pydatetime(),
-                    )
+                    core_found = []
+                    if symbol in self.setups:
+                        core_found = self.runner._observe_provisional(
+                            symbol,
+                            self.setups[symbol],
+                            incoming,
+                            self.expected.to_pydatetime(),
+                        )
+                    accumulation_found = None
+                    if symbol in self.accumulation:
+                        accumulation_found = self.runner._observe_accumulation(
+                            symbol, self.accumulation[symbol], incoming
+                        )
                     with self._lifecycle_lock:
                         if self._stop_event.is_set() or self.runner._stop.is_set():
                             break
-                        for trigger in found:
+                        for trigger in core_found:
                             triggers += int(self.runner._dispatch_provisional(trigger))
+                        if accumulation_found is not None:
+                            claimed = int(self.runner._dispatch_accumulation(accumulation_found))
+                            triggers += claimed
+                            accumulation_triggers += claimed
+                            # One warning per symbol/day: do not refetch or
+                            # recompute this forming row after claim/dedup.
+                            self.accumulation.pop(symbol, None)
+                            if symbol not in self.setups:
+                                self.symbols = [item for item in self.symbols if item != symbol]
                 except Exception as exc:
                     # Feed/shape errors are visible and non-authoritative; state
                     # and delivery failures remain fatal to the whole runner.
@@ -303,7 +342,11 @@ class ProvisionalMonitor:
             "provisional_poll",
             boundary=self.boundary.isoformat(),
             attempted=attempted,
+            core_watch=len(self.setups),
+            accumulation_watch=self.accumulation_watch_total,
+            accumulation_remaining=len(self.accumulation),
             triggers=triggers,
+            accumulation_triggers=accumulation_triggers,
             errors=errors,
             elapsed_s=monotonic_time.monotonic() - started,
             observed_at=self.runner.clock().isoformat(),
@@ -314,6 +357,8 @@ class ProvisionalMonitor:
     def run(self) -> None:
         try:
             while not self._stop_event.is_set() and not self.runner._stop.is_set():
+                if not self.symbols:
+                    break
                 started = monotonic_time.monotonic()
                 self._poll_once()
                 remaining = self.poll_seconds - (monotonic_time.monotonic() - started)
@@ -353,6 +398,7 @@ class M17Runner:
         max_lag_seconds: float | None = None,
         retry_offsets=None,
         provisional_alerts: bool | None = None,
+        accumulation_alerts: bool | None = None,
         min_coverage: float | None = None,
         min_warmup_bars: int | None = None,
     ):
@@ -408,7 +454,45 @@ class M17Runner:
         self.provisional_poll_seconds = float(_env_float("M17_PROVISIONAL_POLL_SECONDS", 1.0))
         if not math.isfinite(self.provisional_poll_seconds) or self.provisional_poll_seconds <= 0:
             raise ValueError("M17_PROVISIONAL_POLL_SECONDS must be finite and positive")
+        self.accumulation_alerts = (
+            _env_bool("M17_ACCUMULATION_ALERTS", True)
+            if accumulation_alerts is None
+            else bool(accumulation_alerts)
+        )
+        self.accumulation_min_elapsed_seconds = float(
+            _env_float(
+                "M17_ACCUMULATION_MIN_ELAPSED_SECONDS",
+                float(getattr(self.config, "accumulation_min_elapsed_seconds", 60.0)),
+            )
+        )
+        self.accumulation_max_watch = int(
+            _env_int(
+                "M17_ACCUMULATION_MAX_WATCH",
+                int(getattr(self.config, "accumulation_max_watch", 32)),
+            )
+        )
+        if not math.isfinite(self.accumulation_min_elapsed_seconds) or not (
+            0 < self.accumulation_min_elapsed_seconds < CANDLE_MINUTES * 60
+        ):
+            raise ValueError("M17_ACCUMULATION_MIN_ELAPSED_SECONDS must be in (0, 300)")
+        if self.accumulation_max_watch < 1:
+            raise ValueError("M17_ACCUMULATION_MAX_WATCH must be positive")
+        self.accumulation_max_base_range_pct = float(
+            getattr(self.config, "accumulation_max_base_range_pct", 0.03)
+        )
+        self.accumulation_max_breakout_distance_pct = float(
+            getattr(self.config, "accumulation_max_breakout_distance_pct", 0.02)
+        )
+        if not math.isfinite(self.accumulation_max_base_range_pct) or self.accumulation_max_base_range_pct <= 0:
+            raise ValueError("accumulation maximum base range must be finite and positive")
+        if (
+            not math.isfinite(self.accumulation_max_breakout_distance_pct)
+            or self.accumulation_max_breakout_distance_pct < 0
+        ):
+            raise ValueError("accumulation maximum breakout distance must be finite and non-negative")
+        self.accumulation_watch: dict[str, object] = {}
         self.session_provisional_alerts = 0
+        self.session_accumulation_alerts = 0
         self._provisional_counter_lock = threading.Lock()
 
         day = self.clock().date().isoformat()
@@ -819,6 +903,46 @@ class M17Runner:
             return []
         return [trigger]
 
+    def _observe_accumulation(self, symbol: str, watch, incoming: pd.DataFrame):
+        """Evaluate one exact forming row against a completed-base watch."""
+
+        if not self.accumulation_alerts or watch is None:
+            return None
+        closed = self.buffers.get(symbol)
+        merged = merge_intraday_bars(closed, incoming)
+        forming = pd.Timestamp(watch.forming_timestamp)
+        rows = merged[pd.to_datetime(merged["timestamp"]) == forming]
+        observed_at = self.clock()
+        if len(rows) != 1:
+            self._audit(
+                "accumulation_forming_bar_unavailable",
+                symbol=symbol,
+                forming_timestamp=forming.isoformat(),
+                observed_at=observed_at.isoformat(),
+                rows=len(rows),
+            )
+            return None
+        try:
+            return observe_accumulation_trigger(
+                closed,
+                rows.iloc[0],
+                self.config,
+                watch=watch,
+                daily_context=self.daily_contexts.get(symbol),
+                observed_at=observed_at,
+                min_elapsed_seconds=self.accumulation_min_elapsed_seconds,
+            )
+        except AccumulationError as exc:
+            self._audit(
+                "accumulation_not_triggered",
+                symbol=symbol,
+                setup_timestamp=watch.anchor_timestamp.isoformat(),
+                forming_timestamp=forming.isoformat(),
+                observed_at=observed_at.isoformat(),
+                reason=str(exc),
+            )
+            return None
+
     def _analyze_symbol(self, symbol: str, expected: datetime, now: datetime) -> SymbolResult:
         """Fetch and analyze one symbol independently; no entry claim is made."""
 
@@ -841,17 +965,14 @@ class M17Runner:
                 # are all normal no-entry outcomes.  The current bar may setup anew.
                 pass
 
+        context = self.daily_contexts.get(symbol)
+        features = None
         if not confirmed:
-            signals = scan_bars(
-                closed,
-                self.config,
-                daily_context=self.daily_contexts.get(symbol),
-                last_bar_only=True,
-            )
+            features = prepare_scan_features(closed, self.config, daily_context=context)
+            signals = scan_prepared_features(features, self.config, last_bar_only=True)
             for signal in signals:
                 if signal.track == "early_2bar_close":
-                    context = self.daily_contexts.get(symbol) or {}
-                    if context.get("avg_daily_turnover_source") != "intraday-sum":
+                    if (context or {}).get("avg_daily_turnover_source") != "intraday-sum":
                         # The Early track has a hard ADT cap.  A daily-bar
                         # approximation is not an exact implementation of
                         # that rule, so suppress rather than guess.
@@ -868,8 +989,34 @@ class M17Runner:
                     new_setup = signal
                 else:
                     raise ValueError(f"unsupported M17 signal track: {signal.track}")
+        watch = None
+        if self.accumulation_alerts:
+            forming_timestamp = expected + timedelta(minutes=CANDLE_MINUTES)
+            daily_key = accumulation_event_key(symbol, "5m", forming_timestamp)
+            already_claimed = self.book.has_provisional(daily_key)
+            if not already_claimed:
+                try:
+                    if features is None:
+                        features = prepare_scan_features(closed, self.config, daily_context=context)
+                    watch = build_accumulation_watch(
+                        closed,
+                        features,
+                        self.config,
+                        daily_context=context,
+                        forming_timestamp=forming_timestamp,
+                    )
+                except Exception as exc:
+                    # Provisional-only feature/watch failures are visible but
+                    # cannot suppress an authoritative result. The state check
+                    # above and all delivery/state work remain fail-closed.
+                    self._audit(
+                        "accumulation_watch_error",
+                        symbol=symbol,
+                        expected=expected.isoformat(),
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
         provisional = self._observe_provisional(symbol, new_setup, merged, expected)
-        return SymbolResult(symbol, closed, events, new_setup, source, provisional)
+        return SymbolResult(symbol, closed, events, new_setup, source, provisional, watch)
 
     def _send_attempt(self, key: str, attempted_at: str, *, provisional: bool = False) -> None:
         """Record the actual transport attempt timestamp in state and audit."""
@@ -1007,6 +1154,74 @@ class M17Runner:
         self._audit("provisional_queued", key=key, dry_run=False)
         return True
 
+    def _dispatch_accumulation(self, trigger) -> bool:
+        """Immediately send one accumulation warning without claiming an entry."""
+
+        signal = trigger.signal
+        key = accumulation_event_key(signal.symbol, signal.timeframe, trigger.forming_timestamp)
+        record = self.book.claim_provisional(
+            key,
+            signal.symbol,
+            signal,
+            setup_timestamp=trigger.setup_timestamp,
+            forming_timestamp=trigger.forming_timestamp,
+            observed_at=trigger.observed_at.isoformat(),
+        )
+        if record is None:
+            self._audit(
+                "accumulation_suppressed",
+                key=key,
+                symbol=signal.symbol,
+                reason="duplicate symbol/day warning",
+            )
+            return False
+        with self._provisional_counter_lock:
+            self.session_accumulation_alerts += 1
+        self._audit(
+            "accumulation_claimed",
+            key=key,
+            symbol=signal.symbol,
+            setup_timestamp=trigger.setup_timestamp.isoformat(),
+            forming_timestamp=trigger.forming_timestamp.isoformat(),
+            observed_at=trigger.observed_at.isoformat(),
+            elapsed_seconds=trigger.elapsed_seconds,
+            observed_close=trigger.observed_close,
+            observed_volume=trigger.observed_volume,
+            projected_volume=trigger.projected_volume,
+            projected_rvol=trigger.projected_rvol,
+            projected_turnover_cr=trigger.projected_turnover_cr,
+            base_range_pct=trigger.watch.base_range_pct,
+            coil_spread_pct=trigger.watch.coil_spread_pct,
+            indicative_entry_price=signal.entry_price,
+            indicative_stop_price=signal.stop_price,
+            entry_daily_count=self.book.daily_count(),
+            consumes_entry_cap=False,
+            volume_projection="observed_volume / (elapsed_seconds / 300); estimate only",
+        )
+        text = format_accumulation_alert(trigger)
+        print("\n" + text + "\n", flush=True)
+        if self.dry_run:
+            self.book.mark_delivery(
+                key,
+                sent=None,
+                detail="dry-run; no Telegram message sent",
+                finished_at=self.clock().isoformat(),
+                delivery_latency_s=0.0,
+                provisional=True,
+                send_attempted_at=None,
+            )
+            self._audit("accumulation_queued", key=key, dry_run=True, send_attempted_at=None)
+            return True
+        queued = monotonic_time.monotonic()
+        forming_close = trigger.forming_timestamp + timedelta(minutes=CANDLE_MINUTES)
+        self.notifier.send_async(
+            text,
+            callback=lambda future: self._provisional_delivery_done(future, key, forming_close, queued),
+            on_attempt=lambda attempted_at: self._send_attempt(key, attempted_at, provisional=True),
+        )
+        self._audit("accumulation_queued", key=key, dry_run=False)
+        return True
+
     def _dispatch_provisional_candidates(self, candidates: list) -> int:
         # Provisional ordering is independent of entry-candidate/cap ordering.
         claimed = 0
@@ -1046,13 +1261,19 @@ class M17Runner:
             return False
         rank = int(record["rank"])
         provisional_key = intrabar_trigger_key(signal.symbol, signal.timeframe, event.setup_timestamp)
+        core_followup = self.book.has_provisional(provisional_key)
+        accumulation_followup = signal.track == "early_2bar_close" and self.book.has_provisional(
+            accumulation_event_key(signal.symbol, signal.timeframe, event.setup_timestamp)
+        )
+        provisional_followup = core_followup or accumulation_followup
         text = format_m17_alert(
             signal,
             rank=rank,
             max_per_day=self.config.max_trades_per_day,
             dispatch_latency_s=latency,
             setup_timestamp=event.setup_timestamp,
-            provisional_followup=self.book.has_provisional(provisional_key),
+            provisional_followup=provisional_followup,
+            accumulation_followup=accumulation_followup,
         )
         self.session_alerts_claimed += 1
         self._audit(
@@ -1071,7 +1292,9 @@ class M17Runner:
             hybrid_sl_risk_pct=getattr(signal, "hybrid_sl_risk_pct", None),
             sl_cap_applied=bool(getattr(signal, "sl_cap_applied", False)),
             tp1_price=signal.tp1_price,
-            provisional_followup=self.book.has_provisional(provisional_key),
+            provisional_followup=provisional_followup,
+            core_provisional_followup=core_followup,
+            accumulation_followup=accumulation_followup,
             dispatch_latency_s=latency,
             daily_count=self.book.daily_count(),
         )
@@ -1124,6 +1347,8 @@ class M17Runner:
             candidates: list[EntryEvent] = []
             provisional_candidates: list = []
             provisional_fired = 0
+            watch_candidates: dict[str, object] = {}
+            self.accumulation_watch = {}
             processed_symbols: set[str] = set()
             for pass_index, offset in enumerate(offsets, start=1):
                 if self._stop.is_set() or not pending:
@@ -1173,6 +1398,8 @@ class M17Runner:
                             self.pending_setups.pop(symbol, None)
                         else:
                             self.pending_setups[symbol] = result.new_setup
+                        if result.accumulation_watch is not None:
+                            watch_candidates[symbol] = result.accumulation_watch
                         # Hold claims until every bounded retry has finished so
                         # feed completion order cannot consume the daily cap.
                         candidates.extend(result.events)
@@ -1219,6 +1446,33 @@ class M17Runner:
                     provisional_candidates[provisional_before_pass:]
                 )
                 self._raise_fatal()
+            selected_watches = []
+            if self.accumulation_alerts:
+                try:
+                    selected_watches = select_accumulation_watches(
+                        watch_candidates.values(), self.accumulation_max_watch
+                    )
+                except Exception as exc:
+                    self._audit(
+                        "accumulation_watch_error",
+                        boundary=boundary.isoformat(),
+                        error=f"{type(exc).__name__}: {exc}",
+                        scope="watch ranking; authoritative dispatch continues",
+                    )
+            self.accumulation_watch = {watch.symbol: watch for watch in selected_watches}
+            self._audit(
+                "accumulation_watch",
+                boundary=boundary.isoformat(),
+                forming_timestamp=(boundary).isoformat(),
+                enabled=self.accumulation_alerts,
+                candidates=len(watch_candidates),
+                selected=len(selected_watches),
+                omitted=max(0, len(watch_candidates) - len(selected_watches)),
+                max_watch=self.accumulation_max_watch,
+                symbols=[watch.symbol for watch in selected_watches],
+                authoritative_universe_count=len(self.eligible_symbols),
+                coverage_scope="best-effort provisional polling only; authoritative scan unchanged",
+            )
             self._raise_fatal()
             if candidates and not self._stop.is_set():
                 ordered_candidates = sorted(
@@ -1274,6 +1528,8 @@ class M17Runner:
                 claims=len(fired),
                 provisional_candidates=len(provisional_candidates),
                 provisional_claims=provisional_fired,
+                accumulation_watch=len(self.accumulation_watch),
+                accumulation_session_claims=self.session_accumulation_alerts,
                 cycle_wall_s=monotonic_time.monotonic() - cycle_started,
                 cycle_lag_s=cycle_lag_s,
                 max_lag_s=self.max_lag_seconds,
@@ -1310,10 +1566,23 @@ class M17Runner:
             f"🟢 M17 F19 research scanner online | universe={stats['universe']} NSE EQ | "
             f"ready={stats['ready']} | feed=M6 Yahoo→Dhan fallback | close+{self.wake_offset:g}s best effort | "
             f"early close + next-bar core confirm | hybrid SL={self.config.hybrid_sl_risk_pct} | "
-            f"provisional Core alerts={'on' if self.provisional_alerts else 'off'} | alerts only, no orders"
+            f"provisional Core={'on' if self.provisional_alerts else 'off'} | "
+            f"accumulation={'on' if self.accumulation_alerts else 'off'} "
+            f"(watch<={self.accumulation_max_watch}) | alerts only, no orders"
         )
         print(startup, flush=True)
-        self._audit("session_started", **stats)
+        self._audit(
+            "session_started",
+            **stats,
+            core_provisional_enabled=self.provisional_alerts,
+            accumulation_enabled=self.accumulation_alerts,
+            accumulation_min_elapsed_seconds=self.accumulation_min_elapsed_seconds,
+            accumulation_max_watch=self.accumulation_max_watch,
+            accumulation_max_base_range_pct=self.accumulation_max_base_range_pct,
+            accumulation_max_breakout_distance_pct=self.accumulation_max_breakout_distance_pct,
+            authoritative_completed_bar_behavior_unchanged=True,
+            orders_enabled=False,
+        )
         if self.notifier and not self.dry_run:
             self.notifier.send_async(startup)
 
@@ -1344,7 +1613,7 @@ class M17Runner:
                     break
                 offsets = (self.wake_offset,) + tuple(x for x in self.retry_offsets if x > self.wake_offset)
                 self.run_boundary_cycle(close, retry_offsets=offsets)
-                if self.provisional_alerts and not self._stop.is_set():
+                if (self.provisional_alerts or self.accumulation_alerts) and not self._stop.is_set():
                     monitor = ProvisionalMonitor(self, close)
                     monitors.append(monitor)
                     monitor.start()
@@ -1363,6 +1632,7 @@ class M17Runner:
             cycles=self.session_cycles_run,
             claims=self.session_alerts_claimed,
             provisional_alerts=self.session_provisional_alerts,
+            accumulation_alerts=self.session_accumulation_alerts,
             daily_count=self.book.daily_count(),
         )
 
@@ -1379,14 +1649,31 @@ class M17Runner:
         if (now - close).total_seconds() > self.max_lag_seconds:
             raise PreparationError(f"latest close {close} is stale; refusing to replay it without feed preparation")
         self.prepare_session(now.date())
-        return self.run_boundary_cycle(close, retry_offsets=(0.0,))
+        accumulation_enabled = self.accumulation_alerts
+        self.accumulation_alerts = False
+        try:
+            fired = self.run_boundary_cycle(close, retry_offsets=(0.0,))
+        finally:
+            self.accumulation_alerts = accumulation_enabled
+        self._audit(
+            "accumulation_once",
+            enabled=accumulation_enabled,
+            watches=0,
+            forming_monitor=False,
+            reason="--once is completed-bar only; use --session for forming warnings",
+        )
+        return fired
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--session", action="store_true", help="Aligned full entry-window session (default)")
-    mode.add_argument("--once", action="store_true", help="Prepare and scan only the latest fresh close")
+    mode.add_argument(
+        "--once",
+        action="store_true",
+        help="Prepare and scan only the latest fresh close; no forming-candle monitor",
+    )
     mode.add_argument("--prepare-only", action="store_true", help="Validate official universe and feed coverage; no scan")
     mode.add_argument("--test-alert", action="store_true", help="Send one dedicated-M17 Telegram self-test")
     mode.add_argument("--check-universe", action="store_true", help="Fetch/validate official NSE EQ universe only")
@@ -1396,6 +1683,12 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help="Opt in to non-authoritative Core forming-candle notices (default: off)",
+    )
+    parser.add_argument(
+        "--accumulation-alerts",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Enable/disable provisional forming-base warnings (default: on)",
     )
     parser.add_argument("--stop-after-ist", default=None, help="Session cutoff HH:MM; the equal close is included")
     parser.add_argument("--max-runtime-min", type=int, default=None)
@@ -1464,6 +1757,7 @@ def main(argv=None) -> int:
                     workers=args.workers,
                     min_coverage=args.min_coverage,
                     provisional_alerts=args.core_provisional_alerts,
+                    accumulation_alerts=args.accumulation_alerts,
                 )
                 if args.prepare_only:
                     print(json.dumps(runner.prepare_session(), indent=2, default=str), flush=True)
@@ -1489,7 +1783,7 @@ def main(argv=None) -> int:
                 if record.get("status") in {"claimed", "failed"}
             ]
             incomplete += [
-                "PROVISIONAL|" + key for key, record in snapshot.get("provisional", {}).items()
+                key for key, record in snapshot.get("provisional", {}).items()
                 if record.get("status") in {"provisional_claimed", "failed"}
             ]
             if incomplete:

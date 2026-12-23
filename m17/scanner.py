@@ -66,6 +66,32 @@ def _apply_daily_context(features: pd.DataFrame, daily_context: dict[str, Any]) 
     return out
 
 
+def _validated_hybrid_cap(config: StrategyConfig) -> float | None:
+    hybrid_cap = validate_hybrid_sl_risk_pct(getattr(config, "hybrid_sl_risk_pct", None))
+    if hybrid_cap is not None and str(config.sl_mode).lower().strip() != "candle_low":
+        raise ValueError("hybrid SL supports candle_low structural stops only")
+    return hybrid_cap
+
+
+def prepare_scan_features(
+    bars: pd.DataFrame,
+    config: StrategyConfig | None = None,
+    *,
+    daily_context: dict[str, Any] | None = None,
+) -> pd.DataFrame:
+    """Build causal features once for completed scanning and live adapters."""
+
+    config = config or StrategyConfig()
+    _validated_hybrid_cap(config)
+    prepared = prepare_bars(bars)
+    if len(prepared) == 0:
+        return prepared
+    features = add_features(prepared, config)
+    if daily_context:
+        features = _apply_daily_context(features, daily_context)
+    return features
+
+
 def scan_bars(
     bars: pd.DataFrame,
     config: StrategyConfig | None = None,
@@ -76,16 +102,22 @@ def scan_bars(
     """Return signals for qualifying completed candles. No signal uses an unfinished bar."""
 
     config = config or StrategyConfig()
-    hybrid_cap = validate_hybrid_sl_risk_pct(getattr(config, "hybrid_sl_risk_pct", None))
-    if hybrid_cap is not None and str(config.sl_mode).lower().strip() != "candle_low":
-        raise ValueError("hybrid SL supports candle_low structural stops only")
-    prepared = prepare_bars(bars)
-    if len(prepared) == 0:
-        return []
-    features = add_features(prepared, config)
-    if daily_context:
-        features = _apply_daily_context(features, daily_context)
+    # Feature preparation preserves the original validation-before-shaping order.
+    features = prepare_scan_features(bars, config, daily_context=daily_context)
+    return scan_prepared_features(features, config, last_bar_only=last_bar_only)
 
+
+def scan_prepared_features(
+    features: pd.DataFrame,
+    config: StrategyConfig,
+    *,
+    last_bar_only: bool = False,
+) -> list[Signal]:
+    """Scan already prepared features without recomputing indicator history."""
+
+    hybrid_cap = _validated_hybrid_cap(config)
+    if len(features) == 0:
+        return []
     core_valid = qualify_signals(features, config)
     if getattr(config, "enable_early_escalation_track", False):
         early_cfg = build_early_escalation_config(config)
