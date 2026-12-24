@@ -1021,7 +1021,7 @@ def test_telegram_fanout():
 
 
 def test_choch_only_telegram_fanout():
-    """Only the scoped CHoCH entry send includes the optional third bot."""
+    """Scoped CHoCH entries use only the dedicated bot, never M6 fallback."""
     saved = {k: os.environ.get(k) for k in FANOUT_ENV}
     old_msg, old_doc = M.tg.send_message_to, M.tg.send_document_to
     calls = []
@@ -1047,10 +1047,11 @@ def test_choch_only_telegram_fanout():
 
         calls.clear()
         with M._choch_send_scope():
-            ok("scoped CHoCH entry reaches primary, mirror and CHoCH bot",
+            ok("scoped CHoCH entry reaches only the CHoCH bot",
                M.send("choch") is True and calls == [
-                   ("msg", "t1", "c1"), ("msg", "t2", "c2"),
                    ("msg", "t3", "c3")], str(calls))
+            ok("scoped CHoCH targets exclude primary and mirror",
+               M.telegram_targets()[0] == [("t3", "c3")], str(M.telegram_targets()))
 
         calls.clear()
         ok("CHoCH scope does not leak into the next ordinary alert",
@@ -1067,25 +1068,37 @@ def test_choch_only_telegram_fanout():
            M.test_alert() == 0 and calls == [
                ("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
 
-        # A half-configured optional bot is ignored without affecting the pair.
+        # A half-configured CHoCH bot disables that alert; it must NOT fall back
+        # to the otherwise healthy primary/mirror destinations.
         _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
                   "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2",
                   "M6_CHOCH_BOT_TOKEN": "t3"})
         calls.clear()
         with M._choch_send_scope():
-            M.send("partial")
-        ok("half-configured CHoCH bot is skipped",
-           calls == [("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+            ok("half-configured CHoCH bot sends no fallback alert",
+               M.send("partial") is False and calls == [], str(calls))
+        calls.clear()
+        ok("ordinary alerts still use primary/mirror after a CHoCH configuration miss",
+           M.send("ordinary-after-partial") is True and calls == [
+               ("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
 
-        # Reusing an existing pair must not duplicate its Telegram send.
+        # Reusing the mirror pair as the CHoCH bot sends one scoped message only.
         _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
                   "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2",
-                  "M6_CHOCH_BOT_TOKEN": "t1", "M6_CHOCH_CHAT_ID": "c1"})
+                  "M6_CHOCH_BOT_TOKEN": "t2", "M6_CHOCH_CHAT_ID": "c2"})
         calls.clear()
         with M._choch_send_scope():
             M.send("duplicate")
-        ok("duplicate CHoCH bot pair is deduplicated",
-           calls == [("msg", "t1", "c1"), ("msg", "t2", "c2")], str(calls))
+        ok("duplicate CHoCH bot pair is sent once without primary/mirror",
+           calls == [("msg", "t2", "c2")], str(calls))
+
+        # No dedicated pair at all means no CHoCH alert, even with primary configured.
+        _set_env({"TELEGRAM_BOT_TOKEN": "t1", "TELEGRAM_CHAT_ID": "c1",
+                  "M6_BOT_TOKEN_2": "t2", "M6_CHAT_ID_2": "c2"})
+        calls.clear()
+        with M._choch_send_scope():
+            ok("missing CHoCH bot never falls back to primary/mirror",
+               M.send("unconfigured-choch") is False and calls == [], str(calls))
     finally:
         M.tg.send_message_to, M.tg.send_document_to = old_msg, old_doc
         _set_env(saved)
@@ -1517,6 +1530,113 @@ def test_prev_close_pinned_per_session():
         M._SYM_CACHE.clear()
 
 
+def test_manage_trades_preserves_runner_metadata():
+    """Re-evaluation must not erase the path or other runner-owned fields."""
+    old_closed, old_evaluate = M._closed_bars, M.trader.evaluate
+    bars = pd.DataFrame({"t": ["09:40"]})
+    st = {
+        "trades": {
+            "SUNPHARMA#2": {
+                "symbol": "SUNPHARMA", "side": "BUY", "time": "09:40",
+                "signal": "BUY-REVERSAL1", "entry": 100.0, "path": "choch",
+                "sector": "PHA", "runner_note": "keep me", "setup": "BREAKOUT",
+            },
+            "DMART": {
+                "symbol": "DMART", "side": "SELL", "time": "10:00",
+                "signal": "SELL-EX8", "entry": 100.0, "path": "score",
+                "sector": "CM", "runner_note": "score note", "setup": "BREAKOUT",
+            },
+        },
+        "alerts": [], "skipped": [],
+    }
+    try:
+        M._closed_bars = lambda *a, **k: bars
+
+        def evaluate(sym, *args, **kwargs):
+            return {"symbol": sym, "setup": "PULLBACK", "pnl": 7.0, "events": []}
+
+        M.trader.evaluate = evaluate
+        close_ts = pd.Timestamp(f"{DAY} 10:05", tz=M.IST).to_pydatetime()
+        now = pd.Timestamp(f"{DAY} 10:05:01", tz=M.IST).to_pydatetime()
+        for _ in range(2):
+            M.manage_trades(st, DAY, close_ts, now,
+                            {"SUNPHARMA": bars, "DMART": bars}, {})
+        choch = st["trades"]["SUNPHARMA#2"]
+        score = st["trades"]["DMART"]
+        ok("management: CHoCH path survives repeated re-evaluation",
+           choch["path"] == "choch", str(choch))
+        ok("management: score path survives repeated re-evaluation",
+           score["path"] == "score", str(score))
+        ok("management: sector and other runner metadata survive",
+           choch["sector"] == "PHA" and choch["runner_note"] == "keep me"
+           and score["sector"] == "CM" and score["runner_note"] == "score note",
+           f"{choch} {score}")
+        ok("management: freshly evaluated fields still replace old values",
+           choch["setup"] == "PULLBACK" and choch["pnl"] == 7.0
+           and score["setup"] == "PULLBACK" and score["pnl"] == 7.0,
+           f"{choch} {score}")
+    finally:
+        M._closed_bars, M.trader.evaluate = old_closed, old_evaluate
+
+
+def test_learn_log_code_and_path_parity():
+    """Learning rows use the scanner's exact codes and retain CHoCH provenance."""
+    from master_scanner import SCAN_CODE_NAME
+
+    for code, label in SCAN_CODE_NAME.items():
+        side = "BUY" if code < 200 else "SELL"
+        ok(f"learning code: {label}", M.learn_log.code_of(label, side) == code,
+           f"expected {code}, got {M.learn_log.code_of(label, side)!r}")
+    ok("learning code: legacy BUY REVERSAL aliases remain compatible",
+       [M.learn_log.code_of(x, "BUY") for x in
+        ("BUY-EX4", "BUY-EX5", "BUY-EX7", "BUY-EX9")] == [103, 104, 106, 108])
+    ok("learning code: SELL EX5S and shifted labels are exact",
+       M.learn_log.code_of("SELL-EX5S", "SELL") == 206
+       and M.learn_log.code_of("SELL-EX8", "SELL") == 209
+       and M.learn_log.code_of("SELL-EX19", "SELL") == 220)
+    ok("learning code: unknown/mismatched labels stay blank",
+       M.learn_log.code_of("BUY-REVERSAL1", "SELL") == ""
+       and M.learn_log.code_of("not-a-signal", "BUY") == "")
+    ok("learning schema: path is appended without moving existing columns",
+       M.learn_log.COLS[-1] == "path" and M.learn_log.COLS[:5]
+       == ["day", "model", "sym", "side", "sig"])
+
+    old_learn, old_hist = M.learn_log.LEARN, M.learn_log.HIST
+    old_pc = dict(M.learn_log._PC)
+    try:
+        with tempfile.TemporaryDirectory(prefix="learn-log-test-") as tmp:
+            M.learn_log.LEARN = Path(tmp)
+            M.learn_log.HIST = Path(tmp) / "history"
+            M.learn_log._PC.clear()
+            st = {
+                "trades": {
+                    "SUNPHARMA#2": {
+                        "symbol": "SUNPHARMA", "side": "BUY", "signal": "BUY-REVERSAL1",
+                        "time": "09:40", "entry": 100.0, "path": "choch",
+                    },
+                    "DMART": {
+                        "symbol": "DMART", "side": "SELL", "signal": "SELL-EX8",
+                        "time": "10:00", "entry": 100.0, "path": "score",
+                    },
+                },
+                "skipped": [],
+            }
+            M.learn_log.harvest("M6", DAY, st, None, {}, extra={"regime": "TEST"})
+            rows = pd.read_csv(Path(tmp) / f"raw_M6_{DAY}.csv", dtype=str,
+                               keep_default_na=False)
+            by_sym = {r["sym"]: r for _, r in rows.iterrows()}
+            ok("learning CSV: REVERSAL code and CHoCH path are written",
+               by_sym["SUNPHARMA"]["code"] == "103"
+               and by_sym["SUNPHARMA"]["path"] == "choch", str(by_sym["SUNPHARMA"]))
+            ok("learning CSV: shifted SELL code and score path are written",
+               by_sym["DMART"]["code"] == "209"
+               and by_sym["DMART"]["path"] == "score", str(by_sym["DMART"]))
+    finally:
+        M.learn_log.LEARN, M.learn_log.HIST = old_learn, old_hist
+        M.learn_log._PC.clear()
+        M.learn_log._PC.update(old_pc)
+
+
 def main():
     print(f"M6 next-second runner tests · MAX_LAG={M.MAX_LAG}s · EXIT_LAG={M.EXIT_LAG}s · "
           f"wake offset={M.WAKE_OFFSET}s · fetch workers={M.FETCH_WORKERS}")
@@ -1548,6 +1668,8 @@ def main():
     test_day_activity_audit()
     test_broker_bars_primary()
     test_prev_close_pinned_per_session()
+    test_manage_trades_preserves_runner_metadata()
+    test_learn_log_code_and_path_parity()
     # The success banner is printed by __main__ after the state guard, so a run
     # that damaged state6.json can never end with "ALL ... PASSED".
 

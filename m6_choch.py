@@ -23,12 +23,10 @@ Ported semantics (per-bar order matches the Pine main loop):
               bearish = ta.crossunder(close, lowPivot.current)  and not crossed and extra
               extra(internal) = internalHigh.current != swingHigh.current  (and bullishBar;
               the confluence input defaults to OFF so bullishBar/bearishBar stay true).
-              DEVIATION (documented): Pine propagates na, so a na swing level blocks the
-              break.  The reference chart always carries full history (its swing layer is
-              never na and almost never equals the internal level), while our frames are
-              shorter — a na swing level therefore PASSES here, emulating "some other
-              swing level exists", exactly as the chart behaves on the SUNPHARMA reference
-              (CHoCH 09:40 would otherwise be suppressed).
+              M6 CHoCH evaluation enables Pine's na propagation: an internal break
+              then requires BOTH levels to be non-na and unequal.  The generic
+              structure_events default retains the legacy M16 BOS-gate behavior;
+              layer-specific previous levels are Pine-faithful in both modes.
               on break: tag = CHoCH iff trend bias opposes the break direction,
               crossed := True, bias := break direction.  Each pivot level breaks once.
   crossover   close[i] > level[i] and close[i-1] <= level[i-1] (level = snapshot after bar i-1)
@@ -124,21 +122,33 @@ def _na(x) -> bool:
 
 
 def _try_breaks(layer: _Layer, i: int, closes, dts, name: str, events: list,
-                prev: dict, other: _Layer | None) -> None:
-    """displayStructure(): one-shot close-cross of the layer's pivots."""
+                prev: dict, other: _Layer | None, strict_na: bool = False) -> None:
+    """displayStructure(): one-shot close-cross of the layer's pivots.
+
+    ``strict_na`` is the Pine comparison behavior used by the M6 CHoCH path.
+    The default is the legacy internal-confluence behavior retained for M16's
+    existing BOS gate; previous-level snapshots are layer-specific in both.
+    """
     if i == 0:
         return
+    # Each written displayStructure() call has its own Pine history scope.  The
+    # internal and swing calls must never read each other's previous levels.
+    previous_high = prev["ih" if name == "internal" else "sh"]
+    previous_low = prev["il" if name == "internal" else "sl"]
     # ---- bullish: crossover(close, highPivot.current) ----
     lvl = layer.high.current
     extra = True
     if name == "internal":
         sw = other.high.current
         # Pine: (internalHigh.currentLevel != swingHigh.currentLevel) and bullishBar.
-        # na swing level -> PASS (see module docstring deviation).
-        if not _na(lvl) and not _na(sw) and lvl == sw:
+        if strict_na:
+            # A comparison with na does not pass, including when either side is na.
+            extra = not _na(lvl) and not _na(sw) and lvl != sw
+        elif not _na(lvl) and not _na(sw) and lvl == sw:
+            # Legacy M16 BOS-gate behavior; M6 check() uses strict_na=True.
             extra = False
     if (extra and not layer.high.crossed and not _na(lvl)
-            and closes[i] > lvl and closes[i - 1] <= prev["ih"]):
+            and closes[i] > lvl and closes[i - 1] <= previous_high):
         tag = "CHoCH" if layer.bias == BEARISH else "BOS"
         layer.high.crossed = True
         layer.bias = BULLISH
@@ -152,10 +162,12 @@ def _try_breaks(layer: _Layer, i: int, closes, dts, name: str, events: list,
     extra = True
     if name == "internal":
         sw = other.low.current
-        if not _na(lvl) and not _na(sw) and lvl == sw:
+        if strict_na:
+            extra = not _na(lvl) and not _na(sw) and lvl != sw
+        elif not _na(lvl) and not _na(sw) and lvl == sw:
             extra = False
     if (extra and not layer.low.crossed and not _na(lvl)
-            and closes[i] < lvl and closes[i - 1] >= prev["il"]):
+            and closes[i] < lvl and closes[i - 1] >= previous_low):
         tag = "CHoCH" if layer.bias == BULLISH else "BOS"
         layer.low.crossed = True
         layer.bias = BEARISH
@@ -167,13 +179,19 @@ def _try_breaks(layer: _Layer, i: int, closes, dts, name: str, events: list,
 
 def structure_events(bars: pd.DataFrame,
                      internal_size: int = INTERNAL_SIZE,
-                     swing_size: int = SWING_SIZE) -> list:
+                     swing_size: int = SWING_SIZE,
+                     strict_na: bool = False) -> list:
     """Run the port over `bars`; return every internal/swing break, in bar order.
 
     Each event: {bar, layer ('internal'|'swing'), tag ('CHoCH'|'BOS'),
                  dir (+1 bullish / -1 bearish), level, pivot_bar}.
     Events at bar i depend only on bars <= i (causal) even when the frame
     extends past the bar of interest.
+
+    ``strict_na=True`` applies Pine's na propagation to the internal/swing
+    confluence comparison.  It is enabled by the M6 CHoCH entry check.  The
+    default preserves the pre-existing M16 BOS-gate behavior; the layer-specific
+    previous-level snapshots are used in either mode.
     """
     n = len(bars)
     if n == 0:
@@ -195,7 +213,7 @@ def structure_events(bars: pd.DataFrame,
         _update(internal, i, highs, lows)
         # -- 3: internal breaks (extraCondition vs the swing layer)
         _try_breaks(internal, i, closes, dts, "internal", events, prev,
-                    other=swing)
+                    other=swing, strict_na=strict_na)
         # -- 4: swing breaks (extra always true)
         _try_breaks(swing, i, closes, dts, "swing", events, prev, other=None)
         # -- snapshot levels for the next bar's [1] terms
@@ -338,7 +356,7 @@ def check(side: str, etime: str, bars: pd.DataFrame, day: str,
 
     # ---- structure over the FULL frame (causal at every bar) ----------------
     events = structure_events(bars, internal_size=internal_size,
-                              swing_size=swing_size)
+                              swing_size=swing_size, strict_na=True)
     want_dir = +1 if side == "BUY" else -1
     hit = None
     for ev in events:

@@ -8,6 +8,8 @@ Pins, against the SUNPHARMA 2026-12-14..18 reference frame:
   * the window — no same-bar CHoCH at 09:35/09:45 and no SELL event at 09:40;
   * the internal-layer matrix — 5-bar (reference, 4 events), 10-bar and
     50-bar structure on the same frame;
+  * Pine parity — na confluence on the raw short frame and layer-specific
+    previous levels on a synthetic 55-row warm-up (reference rows unchanged);
   * the SELL mirror on a price-mirrored frame;
   * the gap guard — a truncated previous session or a seed session missing a
     5-minute bar must be stage=gap (never evaluated on corrupt leg windows),
@@ -38,12 +40,25 @@ def ok(name, cond, extra=""):
     print(f"PASS {name}")
 
 
-def _frame():
-    if "f" not in FRAME_CACHE:
+def _frame(warmup=True):
+    """Reference bars, optionally with synthetic swing-layer warm-up.
+
+    The CSV starts on 2026-12-14, too early for the 50-bar swing layer to have
+    registered a high.  Repeating its first 55 rows seven days earlier gives
+    that layer a causal warm-up without changing any 2026-12-14..18 row or the
+    yesterday+today entry filters.  ``warmup=False`` retains the raw CSV for
+    the explicit na-confluence regression below.
+    """
+    key = "f_warmup" if warmup else "f_raw"
+    if key not in FRAME_CACHE:
         df = pd.read_csv(FIXTURE)
         df["dt"] = pd.to_datetime(df["dt"], utc=True).dt.tz_convert("Asia/Kolkata")
-        FRAME_CACHE["f"] = df.reset_index(drop=True)
-    return FRAME_CACHE["f"]
+        if warmup:
+            prior = df.iloc[:55].copy()
+            prior["dt"] = prior["dt"] - pd.Timedelta(days=7)
+            df = pd.concat([prior, df], ignore_index=True).sort_values("dt")
+        FRAME_CACHE[key] = df.reset_index(drop=True)
+    return FRAME_CACHE[key]
 
 
 def _day(df, day=DAY):
@@ -96,7 +111,7 @@ def test_reference_buy_0940():
 # --------------------------------------------------------------- layer matrix
 def test_layer_matrix():
     f = _frame()
-    ev5 = [e for e in C.structure_events(f, internal_size=5)
+    ev5 = [e for e in C.structure_events(f, internal_size=5, strict_na=True)
            if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
     want5 = [("09:40", "CHoCH", +1, 2090.40), ("11:55", "BOS", +1, 2156.00),
              ("13:40", "CHoCH", -1, 2162.00), ("15:00", "CHoCH", +1, 2166.70)]
@@ -104,15 +119,49 @@ def test_layer_matrix():
              round(float(e["level"]), 2)) for e in ev5]
     ok("internal size 5 = the four reference events of 18-Dec",
        got5 == want5, str(got5))
-    ev10 = [e for e in C.structure_events(f, internal_size=10)
+    ev10 = [e for e in C.structure_events(f, internal_size=10, strict_na=True)
             if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
     got10 = [(pd.Timestamp(e["bar"]).strftime("%H:%M"), e["tag"], e["dir"],
               round(float(e["level"]), 2)) for e in ev10]
     ok("internal size 10 = a single BOS+ at 09:45 / 2095.20",
        got10 == [("09:45", "BOS", +1, 2095.20)], str(got10))
-    ev50 = [e for e in C.structure_events(f, internal_size=50)
+    ev50 = [e for e in C.structure_events(f, internal_size=50, strict_na=True)
             if pd.Timestamp(e["bar"]).strftime("%Y-%m-%d") == DAY]
     ok("internal size 50 = no internal events on 18-Dec", ev50 == [], str(ev50))
+
+
+def test_pine_na_confluence_and_layer_history():
+    """Pin the two Pine details that the original port got wrong.
+
+    On the raw, short CSV the swing high is still na.  Pine's internal `!=`
+    confluence expression therefore does not pass, leaving only these three
+    bearish BOS events.  With causal warm-up, the swing BOS must use the swing
+    layer's previous level (12:50), not the internal layer's snapshot (which
+    postponed it to 13:20).
+    """
+    raw_events = [e for e in C.structure_events(_frame(warmup=False), strict_na=True)
+                  if e["layer"] == "internal"]
+    got = [(pd.Timestamp(e["bar"]).strftime("%Y-%m-%d %H:%M"),
+            e["tag"], e["dir"]) for e in raw_events]
+    want = [("2026-12-17 11:00", "BOS", -1),
+            ("2026-12-17 15:20", "BOS", -1),
+            ("2026-12-18 13:40", "BOS", -1)]
+    ok("Pine na confluence: raw short frame has only three bearish BOS events",
+       got == want, str(got))
+    ok("Pine na confluence: no bullish internal CHoCH at the raw 09:40 seed",
+       all(not (e["bar"].strftime("%Y-%m-%d %H:%M") == "2026-12-18 09:40"
+                and e["dir"] == 1) for e in raw_events), str(raw_events))
+    raw_check = C.check("BUY", "09:40", _frame(warmup=False), DAY)
+    ok("M6 check enables Pine na confluence on the raw short frame",
+       raw_check["stage"] == C.STAGE_NO_EVENT and raw_check["event"] is None,
+       str(raw_check))
+
+    swings = [e for e in C.structure_events(_frame(), strict_na=True)
+              if e["layer"] == "swing"]
+    got = [(pd.Timestamp(e["bar"]).strftime("%Y-%m-%d %H:%M"),
+            e["tag"], e["dir"], round(float(e["level"]), 2)) for e in swings]
+    ok("Pine layer history: swing BOS uses its own previous level at 12:50",
+       got == [("2026-12-15 12:50", "BOS", +1, 2008.10)], str(got))
 
 
 # ------------------------------------------------------------- SELL side mirror
@@ -309,7 +358,7 @@ def test_hook_entry_fires():
 def test_choch_entry_uses_scoped_delivery():
     scopes = []
     _run_scan(send_observer=scopes.append)
-    ok("hook: the real CHoCH entry send enters the additional-bot scope",
+    ok("hook: the real CHoCH entry send enters the dedicated-bot-only scope",
        scopes == [True], str(scopes))
 
 
@@ -572,6 +621,7 @@ def test_hook_with_score_path():
     ok("shared ledger: score entry + independent CHoCH#2 both register",
        stats["entries"] == 1 and stats["choch_entries"] == 1
        and sym in st["trades"] and f"{sym}#2" in st["trades"]
+       and st["trades"][sym]["path"] == "score"
        and st["trades"][f"{sym}#2"]["path"] == "choch",
        f"{stats} {list(st['trades'])}")
     ok("both alerts go out, the second tagged CHOCH",
@@ -677,6 +727,7 @@ def main():
     print(f"M6 CHoCH path tests · fixture={FIXTURE.name}")
     test_reference_buy_0940()
     test_layer_matrix()
+    test_pine_na_confluence_and_layer_history()
     test_sell_mirror()
     test_gap_guard()
     test_hook_entry_fires()
