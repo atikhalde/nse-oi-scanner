@@ -1125,11 +1125,12 @@ def engine_frame(cache, today_closed):
 
 # --------------------------------------------------------------- notifier
 # M6 keeps TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID as its primary chat and can mirror
-# every alert + the EOD XLSX to one optional second bot via
-# M6_BOT_TOKEN_2/M6_CHAT_ID_2. An optional third bot is added only inside the
-# scoped CHoCH entry send below. Pairs are never mixed across bots, an incomplete
-# pair is skipped with a warning, and one dead destination never suppresses
-# delivery to the other.
+# ordinary alerts + the EOD XLSX to one optional second bot via
+# M6_BOT_TOKEN_2/M6_CHAT_ID_2. A scoped CHoCH entry send is different: it uses
+# ONLY the optional M6_CHOCH_BOT_TOKEN/M6_CHOCH_CHAT_ID destination and never
+# falls back to the primary or mirror. Pairs are never mixed across bots, an
+# incomplete pair is skipped with a warning, and one dead destination never
+# suppresses delivery to another destination in the same ordinary fanout.
 _CHOCH_SEND = ContextVar("m6_choch_entry_send", default=False)
 
 
@@ -1144,12 +1145,16 @@ def _choch_send_scope():
 
 
 def telegram_targets():
-    """Distinct (token, chat) M6 destinations — primary first, then the mirror.
+    """Return distinct destinations for the current M6 send scope.
+
+    Ordinary sends use primary first, then the optional mirror.  Inside
+    ``_choch_send_scope()``, CHoCH entry delivery uses ONLY the optional CHoCH
+    bot; primary and mirror are deliberately not included or used as fallback.
 
     Env:
-      TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID  — primary (required, unchanged)
-      M6_BOT_TOKEN_2 / M6_CHAT_ID_2          — optional second M6 bot
-      M6_CHOCH_BOT_TOKEN / M6_CHOCH_CHAT_ID  — optional CHoCH-entry-only bot
+      TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID  — primary (ordinary alerts/EOD)
+      M6_BOT_TOKEN_2 / M6_CHAT_ID_2          — optional ordinary mirror
+      M6_CHOCH_BOT_TOKEN / M6_CHOCH_CHAT_ID  — sole CHoCH-entry destination
     """
     out, labels = [], []
 
@@ -1166,11 +1171,13 @@ def telegram_targets():
         out.append((tok, chat))
         labels.append(label)
 
-    add(os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID"), "primary")
-    add(os.environ.get("M6_BOT_TOKEN_2"), os.environ.get("M6_CHAT_ID_2"), "M6 mirror")
     if _CHOCH_SEND.get():
         add(os.environ.get("M6_CHOCH_BOT_TOKEN"), os.environ.get("M6_CHOCH_CHAT_ID"),
             "M6 CHoCH")
+        return out, labels
+
+    add(os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID"), "primary")
+    add(os.environ.get("M6_BOT_TOKEN_2"), os.environ.get("M6_CHAT_ID_2"), "M6 mirror")
     return out, labels
 
 
@@ -1181,7 +1188,11 @@ def _fanout_text(text, silent=False, dry_run=False):
         return 0, 0
     targets, labels = telegram_targets()
     if not targets:
-        print("TG_FAIL: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set — message NOT sent")
+        if _CHOCH_SEND.get():
+            print("TG_FAIL: M6_CHOCH_BOT_TOKEN/M6_CHOCH_CHAT_ID not configured — "
+                  "CHoCH entry alert NOT sent (no primary/mirror fallback)")
+        else:
+            print("TG_FAIL: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set — message NOT sent")
         print(f"[TG-DRY] {text}")
         return 0, 0
     sent = 0
@@ -1213,7 +1224,11 @@ def _fanout_document(path, caption="", dry_run=False):
 
 
 def send(text, silent=False, dry_run=False):
-    """Alert to all M6 targets. True when at least one destination accepted it."""
+    """Send to the current scope's targets; true when at least one accepted it.
+
+    Ordinary alerts use primary/mirror.  A scoped CHoCH entry alert uses only
+    the CHoCH bot and returns False when that dedicated pair is not configured.
+    """
     sent, _ = _fanout_text(text, silent=silent, dry_run=dry_run)
     return bool(sent)
 
@@ -1310,7 +1325,13 @@ def manage_trades(st, today, close_ts, now, bars_map, sym_cache, dry_run=False, 
             continue
         if "error" in new_tr:
             continue
-        new_tr["sector"] = tr.get("sector")
+        # trader.evaluate() returns a fresh trade snapshot, not the runner's
+        # complete record.  Merge it over the old record so runner-owned
+        # metadata (especially path=choch and sector) survives every management
+        # cycle instead of being dropped after the first exit update.
+        updated = dict(tr)
+        updated.update(new_tr)
+        new_tr = updated
         st["trades"][tkey] = new_tr
         for ev in new_tr.get("events", []):
             if ev["key"] == "ENTRY":
@@ -1545,6 +1566,7 @@ def scan_entries(st, today, close_ts, now, board, bars_map, sym_cache, dry_run=F
                     stats["skips"] += 1
                     print(f"  M6 {sym} {side} @ {etime} — trader rejected: {tr.get('error')}")
                     continue
+                tr["path"] = "score"
                 tr["sector"] = sec
                 st.setdefault("live_cycles", int(st.get("live_cycles") or 0))
                 tkey, k = sym, 2

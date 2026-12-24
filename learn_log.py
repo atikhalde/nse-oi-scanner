@@ -7,14 +7,14 @@ at EOD into learn/raw_{MODEL}_{DAY}.csv — one row per candidate decision with 
 features. label_learn.py (bootstrap job, next morning) adds outcome labels.
 
 Contract: NEVER break trading. Every public function swallows its own exceptions and
-only prints. Zero behavior change: called only from inside the existing EOD report block.
+only prints. This EOD-only module does not change feeds, signal routing, or order delivery.
 
 Columns (raw):
   day, model, sym, side, sig, code, time, min, entry, rank, cls, taken, ghost, skip_why,
-  breadth, daypct, sec, sec_bullq, sec_bearq, sec_pb, sec_pw, held, tilt, regime
+  breadth, daypct, sec, sec_bullq, sec_bearq, sec_pb, sec_pw, held, tilt, regime,
+  path (score/choch when the runner records it; blank for older/unknown rows)
 Ghost rows additionally carry cf-net/r/exit per stop style (evaluated by run_ghosts).
 """
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -26,25 +26,47 @@ LEARN = ROOT / "learn"
 COLS = ["day", "model", "sym", "side", "sig", "code", "time", "min", "entry", "rank",
         "cls", "taken", "ghost", "skip_why", "breadth", "daypct", "sec",
         "sec_bullq", "sec_bearq", "sec_pb", "sec_pw", "held", "tilt", "regime",
-        "cf_net_s", "cf_net_p", "cf_r_s", "cf_r_p", "cf_exit_s"]
+        "cf_net_s", "cf_net_p", "cf_r_s", "cf_r_p", "cf_exit_s", "path"]
 
 _SECMAP = None
 _PC = {}
 
 
+# The current scanner names are authoritative.  These aliases occur in older
+# raw datasets and in the pre-rename Pine code variables; their numeric codes
+# are the same codes used by the current REVERSAL labels.
+_LEGACY_CODE_BY_LABEL = {
+    "BUY-EX4": 103,
+    "BUY-EX5": 104,
+    "BUY-EX7": 106,
+    "BUY-EX9": 108,
+    "SELL-EX": 201,
+}
+
+
 def code_of(sig, side):
-    """signal name → numeric code (mirrors the scanner code↔name map used in replay)."""
+    """Return the authoritative scanner code for a signal and side.
+
+    Do not infer a code from the number in a label: Pine's BUY exception
+    numbers and SELL exception numbers are not simple offsets (for example,
+    103=BUY-REVERSAL1, 206=SELL-EX5S and 209=SELL-EX8).  Unknown labels and
+    label/side mismatches remain blank rather than producing a plausible but
+    incorrect training example.  The public function keeps its historical
+    best-effort contract and never raises into EOD reporting.
+    """
     try:
-        if sig in ("ENTRY BUY", "ENTRY SELL"):
-            return 90 if side == "BUY" else 290
-        if sig in ("NORMAL BUY", "NORMAL SELL"):
-            return 80 if side == "BUY" else 280
-        if sig == "BUY-EX":
-            return 101
-        if sig == "SELL-EX":
-            return 201
-        n = int(re.search(r"EX(\d+)", str(sig)).group(1))
-        return (200 + n) if side == "SELL" else (102 if n == 17 else 99 + n)
+        from master_scanner import SCAN_CODE_NAME
+
+        label = str(sig).strip()
+        code = next((c for c, name in SCAN_CODE_NAME.items() if name == label), None)
+        if code is None:
+            code = _LEGACY_CODE_BY_LABEL.get(label)
+        if code is None:
+            return ""
+        expected_side = "BUY" if code < 200 else "SELL"
+        if str(side).strip().upper() != expected_side:
+            return ""
+        return code
     except Exception:
         return ""
 
@@ -138,7 +160,7 @@ def harvest(model, today, st, ghosts, bars_map, board=None, extra=None):
                      code=code_of(tr.get("signal"), tr.get("side")), time=tr.get("time"),
                      min=_mins(tr.get("time", "")), entry=tr.get("entry"),
                      rank=tr.get("gate_rank", tr.get("rank", "")), cls=tr.get("setup", ""),
-                     taken=1, ghost=0, skip_why="",
+                     path=tr.get("path", ""), taken=1, ghost=0, skip_why="",
                      cf_net_s=tr.get("pnl", ""), cf_net_p="", cf_r_s=tr.get("r_total", ""),
                      cf_r_p="", cf_exit_s=tr.get("exit_text", ""))
             r.update(feat(tr.get("symbol"), tr.get("side"), tr.get("time"), tr.get("entry")))

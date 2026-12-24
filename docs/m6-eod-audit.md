@@ -7,7 +7,9 @@ At EOD, M6 sends **attachments only**, with no EOD Telegram text messages:
 - `reports/M6/activity_M6_YYYY-MM-DD.txt`: a UTF-8 trade summary and activity review, followed by the full saved audit (complete observed candle journal, trade ledger, skips, suppressed records and diagnostics).
 - The existing `reports/M6/paper_test_M6_YYYY-MM-DD.xlsx` report.
 
-The primary and optional mirror M6 Telegram destinations receive these documents with short captions. The optional CHoCH-only bot does not receive EOD documents. No activity JSON is sent. Internal state remains JSON. Intraday alerts are unchanged.
+The primary and optional mirror M6 Telegram destinations receive these documents with short captions. The optional CHoCH-only bot does not receive EOD documents. No activity JSON is sent. Internal state remains JSON.
+
+CHoCH entry alerts are a separate delivery path: they go **only** to the configured `M6_CHOCH_BOT_TOKEN`/`M6_CHOCH_CHAT_ID` destination. They are not sent to the primary M6 bot or its optional mirror, and an incomplete/missing CHoCH pair disables that alert rather than falling back. Ordinary intraday alerts and the M6 self-test retain their existing primary/mirror routing.
 
 The existing EOD done-marker prevents duplicate EOD runs; it is not a guarantee of network delivery. Dry runs do not write or send the audit file. The workflow and runner git-sync preserve the activity TXT alongside the normal report.
 

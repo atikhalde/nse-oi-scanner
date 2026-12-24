@@ -46,7 +46,7 @@ jobs:
       # delivery; set both to mirror every alert and the EOD XLSX.
       M6_BOT_TOKEN_2: ${{ secrets.M6_BOT_TOKEN_2 }}
       M6_CHAT_ID_2: ${{ secrets.M6_CHAT_ID_2 }}
-      # Optional additional M6 bot: CHoCH entry alerts only.
+      # Sole destination for CHoCH entry alerts; no primary/mirror fallback.
       M6_CHOCH_BOT_TOKEN: ${{ secrets.M6_CHOCH_BOT_TOKEN }}
       M6_CHOCH_CHAT_ID: ${{ secrets.M6_CHOCH_CHAT_ID }}
       TZ: Asia/Kolkata
