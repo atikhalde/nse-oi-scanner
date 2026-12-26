@@ -333,6 +333,17 @@ def replay_day(day):
 # gate classification (recorded events are authoritative)
 # ---------------------------------------------------------------------------
 PB = "PULLBACK_EMA_RECLAIM"
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fno_symbols() -> set:
+    """The F&O universe the runner trades (fno_universe.csv)."""
+    with open(ROOT / "fno_universe.csv", newline="") as fh:
+        return {row["symbol"].strip().upper() for row in csv.DictReader(fh)
+                if (row.get("symbol") or "").strip()}
+
+
+FNO = fno_symbols()
 
 
 def gate_of(event, outbox):
@@ -606,6 +617,9 @@ def group_metrics(rows, key, min_n=0):
 # ---------------------------------------------------------------------------
 # main build
 # ---------------------------------------------------------------------------
+EXCLUDED: list = []
+
+
 def build():
     days = load_days()
     rows, selfcheck, day_stats = [], [], []
@@ -666,6 +680,8 @@ def build():
             if not match:
                 selfcheck.append(dict(date=day["date"], symbol=sym, bar=bar,
                                       note="recorded event not reproduced"))
+            row["is_fno"] = sym.upper() in FNO
+            row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
             rows.append(row)
@@ -683,13 +699,24 @@ def build():
                        live=False, gate="detection_filter", gate_detail=c.get("detail"),
                        gates_all=f"detection filter: {c['outcome']}",
                        tier=tier_of(c.get("signal")))
+            row["is_fno"] = row["symbol"].upper() in FNO
+            row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
             rows.append(row)
             day_rows.append(row)
+        # scope decision: this run is the F&O book only, so the non-F&O names
+        # (which the engine blocks anyway) leave the population entirely
+        non_fno_day = [r for r in day_rows if not r["is_fno"]]
+        day_rows = [r for r in day_rows if r["is_fno"]]
+        EXCLUDED.append(dict(date=day["date"], n=len(non_fno_day),
+                             recorded=sum(1 for r in non_fno_day if r["kind"] == "recorded"),
+                             filtered=sum(1 for r in non_fno_day if r["kind"] == "filtered")))
+        rows = [r for r in rows if r["is_fno"]]
         day_stats.append(dict(
             date=day["date"], **dstats,
             recorded=len(ev_by_key),
+            recorded_fno=sum(1 for r in day_rows if r["kind"] == "recorded"),
             by_gate=dict(Counter(r["gate"] for r in day_rows if r["kind"] == "recorded")),
             filtered=dict(Counter(r["outcome"] for r in day_rows if r["kind"] == "filtered")),
             trade_candidates=len(day_rows),
@@ -841,6 +868,12 @@ def main():
         r["_bars"] = None
     smry = dict(
         sessions=[d["date"] for d in days],
+        scope="F&O only — the non-F&O names the engine blocks are excluded",
+        non_fno_excluded=dict(
+            n=sum(x["n"] for x in EXCLUDED),
+            recorded=sum(x["recorded"] for x in EXCLUDED),
+            filtered=sum(x["filtered"] for x in EXCLUDED),
+            by_day=EXCLUDED),
         cost_sensitivity=cost_sensitivity(rows),
         friction=friction_math(rows),
         subgroups=subgroup_table(rows),
