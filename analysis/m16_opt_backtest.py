@@ -87,6 +87,7 @@ def main():
                    dip_low=(hit["dip_ext"] if st["side"] == "BUY" else None),
                    gate=st.get("gate"), signal=st.get("signal"),
                    leg_min=hit["leg_min"], rr=hit["rr"],
+                   swing_rr=hit["rr"],
                    natural_sl=hit["natural_sl"], natural_risk_pct=hit["natural_risk_pct"],
                    risk_pct=hit["risk_pct"], floored=hit["floored"],
                    target_swing=hit["target_swing"], vwap=hit["vwap"],
@@ -98,6 +99,7 @@ def main():
                 rejects.get("dropped at simulation: " + str(sim.get("exit_why")), 0) + 1
             continue
         row.update(sim)
+        row["rr_swing"], row["rr_traded"] = row.get("swing_rr"), row.get("rr")
         alerts.append(row)
 
     df = pd.DataFrame(alerts)
@@ -180,6 +182,7 @@ def main():
                 if sim.get("exit_why") in ("target_behind_entry", "invalid_stop"):
                     continue
                 row.update(sim)
+                row["rr_swing"], row["rr_traded"] = hit["rr"], row.get("rr")
                 rows.append(row)
         finally:
             for k, v in old.items():
