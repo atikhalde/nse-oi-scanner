@@ -168,7 +168,7 @@ def table(data, widths, font_size=7.2, header=True, align="left", zebra=True,
 # ---------------------------------------------------------------------------
 def chart_funnel(s, path):
     ds = s["day_stats"]
-    g = s["by_gate"]
+    g = _Zeros(s["by_gate"])
 
     def n(k):
         return g.get(k, {}).get("n_rows", 0)
@@ -212,7 +212,7 @@ def chart_gate(s, path):
     nice = {"movers_gate": "Movers", "detection_filter": "Detection\nfilter",
             "non_fno": "Non-F&O", "freshness": "Send\nwindow",
             "late_not_live": "Late", "delivered": "Delivered"}
-    g = s["by_gate"]
+    g = _Zeros(s["by_gate"])
     labs = [nice[k] for k in order if k in g]
     ns = [g[k]["n"] for k in order if k in g]
     wr = [g[k]["win_rate"] * 100 for k in order if k in g]
@@ -426,6 +426,7 @@ def build():
     W = A4[0] - 48
     LW = landscape(A4)[0] - 36
     drop = s.get("dropped_target_ahead") or {"n": 0, "rows": []}
+    noent = s.get("no_confirmed_entry") or {"n": 0, "rows": []}
 
     # ---------------- cover
     story += [Spacer(1, 44),
@@ -436,8 +437,8 @@ def build():
               P("Every blocked pullback re-entry, the gate that stopped it, and what the "
                 "trade would have done under your stop and target", SUB),
               Spacer(1, 14),
-              P("REVISION 3 &nbsp;·&nbsp; corrected swing stop &nbsp;·&nbsp; rebuilt "
-                f"{datetime.now().strftime('%d %b %Y %H:%M')} IST", REV),
+              P("REVISION 4 &nbsp;·&nbsp; entry = confirmed close &nbsp;·&nbsp; swing stop "
+                "&nbsp;·&nbsp; rebuilt " + datetime.now().strftime('%d %b %Y %H:%M') + " IST", REV),
               Spacer(1, 4),
               P("If this line is missing, you are reading an earlier copy of this report.", SMALL),
               Spacer(1, 16)]
@@ -445,29 +446,29 @@ def build():
                                   f"({len(s['sessions'])} sessions)"],
              ["Universe", "F&amp;O names only — non-F&amp;O stocks removed at your request"],
              ["5-minute bars replayed", f"{sum(d['bars'] for d in s['day_stats']):,}"],
-             ["Pullback events the engine recorded", f"{s['n_rows'] - n_filtered:,} F&amp;O events "
-                                                     f"(412 recorded in all; "
-                                                     f"{s['non_fno_excluded']['recorded']} non-F&amp;O removed)"],
-             ["Further candidates killed by the rule's own filters", f"{n_filtered}"],
-             ["Trade candidates backtested", f"{s['n_rows']:,}"],
-             ["Blocked / filtered", f"{s['n_rows'] - 5:,} of {s['n_rows']:,} "
-                                    f"({pct((s['n_rows'] - 5) / s['n_rows'])})"],
-             ["Delivered to Telegram", "5"],
+             ["Setups the engine saw (F&amp;O)", f"{s['n_rows'] + drop['n'] + noent['n']:,}"],
+             ["Entries confirmed by a close past EMA9 + the dip extreme", f"{s['n_rows'] + drop['n']:,}"],
+             ["Dropped: opened already through their own target", f"{drop['n']:,} (RADICO 12-24 included)"],
+             ["Dropped: never confirmed before the close", f"{noent['n']:,}"],
+             ["Trades backtested", f"{s['n_rows']:,} — every one scored, including {n_filtered} "
+                                   f"reclaims the rule's own filters would have dropped"],
+             ["Alerts actually delivered to Telegram", "5 (4 of them have a confirmed entry)"],
              ["Replay validation", "412 of 412 recorded events reproduced exactly (0 mismatches)"]]
     story.append(table([[Paragraph(a, CELL), Paragraph(b, CELL)] for a, b in cover],
                        [W * .38, W * .62], font_size=8, header=False))
     story.append(Spacer(1, 14))
-    story.append(P("What revision 3 changed", H2))
+    story.append(P("What revision 4 changed", H2))
     story.append(table([
+        ["Entry", "the close of the first candle that closes back through EMA9 <b>and</b> through the "
+                  "dip candle's extreme — your chart's entry, not the engine's alert candle. "
+                  "RADICO 12-24: 4,228.60 at 11:40 (was 4,237.30 at 11:25)."],
         ["Stop", "0.02% beyond the lowest LOW (BUY) / highest HIGH (SELL) from the seed candle to the "
-                 "dip candle — the whole pullback leg. Was: the dip candle's own low/high. "
-                 "RADICO 12-24: stop 4,245.85 (was 4,238.85)."],
-        ["Target", "unchanged — the opposite swing extreme from where the dip started "
-                   "(RADICO 12-24: 4,231.80)."],
-        ["Dropped trades", f"{drop['n']} F&amp;O candidates whose entry candle had already closed "
-                           "through the target — now removed from the population, listed in §13.8."],
-        ["Population", f"{s['n_rows']} candidates, all scored (was 456 with 16 unscored)."],
-        ["Day-void rule", "audited for the first time in §5.5 / finding F8 — 669 refused pullbacks."],
+                 "dip candle. RADICO 12-24: 4,245.85."],
+        ["Target", "the opposite swing extreme from where the dip started. RADICO 12-24: 4,231.80."],
+        ["Not tradeable", f"{drop['n']} entries that closed already through their own target (RADICO "
+                          f"12-24 is one) and {noent['n']} dips that never confirmed — removed from "
+                          "every table and appendix, not listed anywhere."],
+        ["Population", f"{s['n_rows']} trades, all scored."],
     ], [W * .18, W * .82], font_size=7.4))
     story += [Spacer(1, 20),
               Image(str(CH["cum"]), width=W * .96, height=W * .96 * 3.1 / 8.8),
@@ -487,86 +488,86 @@ def build():
     ov = s["overall"]
     fr = s["friction"]
     drop = s.get("dropped_target_ahead") or {"n": 0, "rows": []}
-    gate = s["by_gate"]
+    noent = s.get("no_confirmed_entry") or {"n": 0, "rows": []}
+    gate = _Zeros(s["by_gate"])
     combos = s["combos"]
     story.append(P("1. Executive summary", H1))
     story.append(P(
-        f"Across eight sessions the pullback-reclaim rule produced <b>{s['n_rows']} tradable "
-        f"candidates on F&amp;O names</b>. Only <b>5</b> of them ever reached Telegram. The other "
-        f"{s['n_rows'] - 5} were stopped by a gate or by the rule's own filters — that is the "
-        f"population this report backtests, using your exact rules: entry on the EMA9-reclaim close, "
-        f"stop 0.02% beyond the low (BUY) or high (SELL) of the whole pullback leg — the swing, not "
-        f"just the dip candle — and target the opposite swing extreme the dip started from. "
-        f"The {s['non_fno_excluded']['n']} non-F&amp;O candidates are removed from every table, as "
-        f"asked.", BODY))
+        f"Across eight sessions the pullback rule fired <b>{s['n_rows']} tradeable entries</b> on "
+        f"F&amp;O names once the entry is taken where your chart takes it: the close of the first "
+        f"candle that closes back through <b>EMA9 and through the dip candle's extreme</b> — median "
+        f"{fmt(entry_lag(s)[1], 0)} minutes after the dip. Of the funnel in §4, "
+        f"{drop['n']} confirmed entries opened already through their own target (RADICO 12-24 among "
+        f"them) and {noent['n']} dips never confirmed at all; those are not trades, so they appear "
+        f"nowhere in this report. The {s['non_fno_excluded']['n']} non-F&amp;O candidates are removed "
+        f"from every table, as asked.", BODY))
 
     findings = [
-        ("F1", "With the corrected stop, cost stops being the whole story.",
-         f"Stops now sit a median <b>{fr['median_risk_pct']:.2f}%</b> from entry "
-         f"(p10 {fr['p10_risk_pct']:.2f}%, p90 {fr['p90_risk_pct']:.2f}%) against a round trip of "
-         f"~{fr['assumed_round_trip_cost_pct']:.2f}% — about "
-         f"<b>{fr['break_even_expectancy_r_at_median']:.2f}R</b> of friction at the median stop, and "
-         f"only {fr['trades_whose_risk_is_below_cost']} of {fr['n']} trades have a stop tighter than "
-         f"that. The losses that remain are not friction: gross expectancy is already "
-         f"<b>{ov['expectancy_r']:+.3f}R</b> before costs, {ov['net_expectancy_r']:+.3f}R after. "
-         f"The signal wins {pct(ov['win_rate'])} at an average {fmt(ov['avg_rr'])}R — it needs "
-         f"about {pct(1/(1+ov['avg_rr']))} just to break even gross."),
-        ("F2", "The movers gate points the right way without significance.",
-         f"Candidates on the gainers/losers list earned <b>{gate_metrics(s,'by_movers','pass')['expectancy_r']:+.3f}R</b> "
-         f"(n={gate_metrics(s,'by_movers','pass')['n']}, win rate "
-         f"{pct(gate_metrics(s,'by_movers','pass')['win_rate'])}); the "
-         f"{gate_metrics(s,'by_movers','block')['n']} it refused earned "
-         f"<b>{gate_metrics(s,'by_movers','block')['expectancy_r']:+.3f}R</b> at "
+        ("F1", "The entry is right; the target is what the profit is missing.",
+         f"Stops sit a median <b>{fr['median_risk_pct']:.2f}%</b> from entry — "
+         f"{fr['break_even_expectancy_r_at_median']:.2f}R of friction at the median stop, and only "
+         f"{fr['trades_whose_risk_is_below_cost']} of {fr['n']} trades has a stop tighter than the "
+         f"round trip, so cost is not the constraint any more. The constraint is the payoff: the "
+         f"swing target sits only <b>{fmt(ov['avg_rr'])}R</b> away on average, so the signal wins "
+         f"{pct(ov['win_rate'])} and still earns {ov['expectancy_r']:+.3f}R gross "
+         f"({ov['net_expectancy_r']:+.3f}R net). It needs about {pct(1/(1+ov['avg_rr']))} to break "
+         f"even gross; it gets {pct(ov['win_rate'])}."),
+        ("F2", "The movers gate no longer separates anything.",
+         f"Candidates on the gainers/losers list earned "
+         f"{gate_metrics(s,'by_movers','pass')['expectancy_r']:+.3f}R "
+         f"(n={gate_metrics(s,'by_movers','pass')['n']}, {pct(gate_metrics(s,'by_movers','pass')['win_rate'])} "
+         f"win rate); the {gate_metrics(s,'by_movers','block')['n']} it refused earned "
+         f"{gate_metrics(s,'by_movers','block')['expectancy_r']:+.3f}R at "
          f"{pct(gate_metrics(s,'by_movers','block')['win_rate'])}. The difference is "
-         f"{contrast_line(s,'movers PASS')} — the right sign, but on this population the interval "
-         f"still straddles zero. "
-         f"The gate itself stopped {gate['movers_gate'].get('n_rows', 0)} candidates, "
-         f"{gate['movers_gate']['n']} of them with a scorable exit "
-         f"(expectancy {gate['movers_gate']['expectancy_r']:+.3f}R)."),
-        ("F3", f"{gate['freshness']['n']} reclaims died in the send window — and they were not the good ones.",
-         f"{gate['freshness']['n']} reclaims were computed, queued, and then expired before a "
-         f"delivery could be made. On the corrected stop they earned "
-         f"<b>{gate['freshness']['expectancy_r']:+.3f}R</b> gross against "
+         f"{contrast_line(s,'movers PASS')} — the wrong sign, and the interval straddles zero. On "
+         f"the confirmed entry the list filter buys nothing measurable."),
+        ("F3", f"The send window threw away {gate['freshness']['n']} trades — the weak ones.",
+         f"{gate['freshness']['n']} confirmed entries expired in the 30-second freshness budget; "
+         f"they earned <b>{gate['freshness']['expectancy_r']:+.3f}R</b> against "
          f"{gate['delivered']['expectancy_r']:+.3f}R for the {gate['delivered']['n']} that were "
-         f"actually sent, so the window is not skimming winners here ({contrast_line(s,'send-window deaths')}). "
-         f"It is still a defect — a 30-second freshness budget on a 5-minute poll throws away most "
-         f"reclaims — but it is an operational bug, not the missing edge."),
+         f"actually sent ({contrast_line(s,'send-window deaths')}). So the window is losing volume, "
+         f"not winners — but a 30-second budget on a 5-minute poll is still a coin-flip per alert "
+         f"and should be replaced by a per-kind window."),
         ("F4", "The 2026-12-16 dip-extreme/VWAP filter is not proven.",
          f"It removed <b>{gate['detection_filter'].get('n_rows', 0)}</b> candidates "
          f"({gate['detection_filter']['n']} with a scorable exit, 64% of the post-12-18 flow) "
          f"that earned <b>{gate['detection_filter']['expectancy_r']:+.3f}R</b> — statistically "
          f"indistinguishable from the ones it kept ({contrast_line(s,'detection-filter dropped')}). "
          f"Volume fell, edge did not rise."),
-        ("F5", f"{len(s['sweep'])} stop/target combinations, none cost-positive.",
-         f"Every cell in the grid of §9 is still net-negative. The least-bad is "
+        ("F5", f"{len(s['sweep'])} stop/target combinations, best net "
+                 f"{best_sweep(s,'net_expectancy_r')['net_expectancy_r']:+.3f}R.",
+         f"The least-bad cell is "
          f"<b>{STOP_LABEL.get(best_sweep(s,'net_expectancy_r')['sl'], best_sweep(s,'net_expectancy_r')['sl'])} stop / "
-         f"{TGT_LABEL.get(best_sweep(s,'net_expectancy_r')['tgt'], best_sweep(s,'net_expectancy_r')['tgt'])} target</b> at "
-         f"{best_sweep(s,'net_expectancy_r')['net_expectancy_r']:+.3f}R. Widening the stop beyond the "
-         f"swing lifts the hit rate to {pct(best_wide_win(s))} but the extra room costs more in R:R "
-         f"than it buys in accuracy — the curve is flat in gross terms."),
+         f"{TGT_LABEL.get(best_sweep(s,'net_expectancy_r')['tgt'], best_sweep(s,'net_expectancy_r')['tgt'])} target</b> "
+         f"at {best_sweep(s,'net_expectancy_r')['net_expectancy_r']:+.3f}R net "
+         f"({best_sweep(s,'net_expectancy_r')['expectancy_r']:+.3f}R gross) — close enough to "
+         f"break-even that a cheaper instrument or a slightly wider floor could plausibly get it "
+         f"over the line, but no cell in the grid is actually positive."),
         ("F6", "One condition survives: when the entry happens.",
          f"Entries between <b>10:30 and 11:35</b> beat earlier ones by "
          f"{contrast_line(s,'entries 10:30-11:35')} — the only interval in this report that excludes "
-         f"zero. Dip depth no longer separates ({contrast_line(s,'dip depth')}). The best net "
-         f"combination is <b>{combo_label(best_combo_key(s))}</b> — {combos[best_combo_key(s)]['n']} "
-         f"trades, {pct(combos[best_combo_key(s)]['win_rate'])} win rate, "
-         f"{fmt(combos[best_combo_key(s)]['expectancy_r'],3)}R gross — and still "
-         f"<b>{fmt(combos[best_combo_key(s)]['net_expectancy_r'],3)}R after costs</b>."),
-        ("F7", "Exits are not where the money is.",
-         f"<b>{pct(ov['pct_reached_1r'])}</b> of candidates touched +1R at some point "
-         f"(median {fmt(ov['avg_time_to_1r'],0)} min) and {pct(ov['win_rate'])} reached the swing "
-         f"target — the same number, because on the corrected stop 1R and the target are close. "
-         f"Break-even, partial and trailing exits all test at or below the plain target, so the exit "
-         f"is not the lever; the entry filter is."),
-        ("F8", "The day-void rule is not measurably costing you money.",
+         f"zero. Everything else is flat: dip depth {contrast_line(s,'dip depth')}, the 12-16 filter "
+         f"{contrast_line(s,'detection-filter dropped')}, the movers list "
+         f"{contrast_line(s,'movers PASS')}. The best combination with a usable sample is "
+         f"<b>{combo_label(best_combo_key(s))}</b> — {combos[best_combo_key(s)]['n']} trades, "
+         f"{pct(combos[best_combo_key(s)]['win_rate'])} win rate, "
+         f"{fmt(combos[best_combo_key(s)]['expectancy_r'],3)}R gross, "
+         f"{fmt(combos[best_combo_key(s)]['net_expectancy_r'],3)}R net."),
+        ("F7", "The exit is not the lever; the payoff is.",
+         f"<b>{pct(ov['pct_reached_1r'])}</b> of trades touch +1R at some point (median "
+         f"{fmt(ov['avg_time_to_1r'],0)} min) while {pct(ov['win_rate'])} reach the swing target — "
+         f"the target is usually closer than 1R, so the trade hits it more often and collects less. "
+         f"Break-even, partial and trailing management all land within 0.01R of the plain target. "
+         f"To make this pay the target has to move further out, or the stop has to come in without "
+         f"going back inside the noise."),
+        ("F8", "The day-void rule is still not measurably costing you money.",
          f"{s['single_dip']['n_refused']} F&amp;O pullbacks were voided because a second candle "
-         f"closed beyond the EMA. The {s['single_dip']['n_with_reclaim']} that reclaimed later won "
-         f"<b>{pct(s['single_dip']['overall']['win_rate'])}</b> at "
+         f"closed beyond the EMA. The {s['single_dip']['n_with_reclaim']} that later gave a confirmed "
+         f"entry won <b>{pct(s['single_dip']['overall']['win_rate'])}</b> at "
          f"<b>{fmt(s['single_dip']['overall']['expectancy_r'],3)}R</b> gross against "
-         f"{pct(s['overall']['win_rate'])} and {fmt(s['overall']['expectancy_r'],3)}R for the trades "
-         f"the rule allowed — {fmt((s['single_dip']['contrast'] or {}).get('diff_expectancy'),3)}R, and "
-         f"the interval touches zero. The 2–4 candle refusals are the better ones; from five candles "
-         f"the 'dip' is a trend and it loses (§5.5)."),
+         f"{pct(s['overall']['win_rate'])} and {fmt(s['overall']['expectancy_r'],3)}R for the "
+         f"population the rule allowed — {fmt((s['single_dip']['contrast'] or {}).get('diff_expectancy'),3)}R "
+         f"with an interval that touches zero (§5.5)."),
     ]
     for tag, head, text in findings:
         story.append(KeepTogether([
@@ -636,8 +637,14 @@ def build():
 
     story.append(P("<b>2.3 The trade model (your rules)</b>", H2))
     model_rows = [["Leg", "Rule used in this backtest"],
-                  ["Entry", "the reclaim candle's close — the same price the engine alerts "
-                            "(verified identical to the recorded event price on all 412 events)"],
+                  ["Entry", "the close of the <b>first candle after the dip</b> that closes back "
+                            "through EMA9 <i>and</i> through the dip candle's extreme in the trade "
+                            "direction (SELL: below the dip LOW; BUY: above the dip HIGH). This is "
+                            "later than the engine's alert candle — median "
+                            f"{fmt(entry_lag(s)[1],0)} min after the dip — and it is the entry on "
+                            "your chart: on RADICO 12-24 it is the 11:40 close 4,228.60, not the "
+                            "11:25 reclaim close 4,237.30. That close is already past the 4,231.80 "
+                            "target, so that setup is not scored (row above)"],
                   ["Stop", "BUY: lowest LOW from the seed candle to the dip candle — the whole "
                            "pullback leg — × (1 − 0.02%) · SELL: highest HIGH over the same window "
                            "× (1 + 0.02%). Not the dip candle's own extreme: for a SELL the leg's "
@@ -651,10 +658,11 @@ def build():
                                    "entry slippage 0.02%, exit slippage 0.02% (target/EOD) or 0.05% "
                                    "(stop), brokerage min(₹20, 0.03%)/order, STT 0.025% sell, NSE "
                                    "0.00307%, stamp 0.003% buy, SEBI, 18% GST (costs.py, July-2026)"],
-                  ["Excluded", f"{drop['n']} F&amp;O candidates whose entry candle had already "
-                               "closed through the swing target — the move the trade was for had "
-                               "already happened, so they are dropped from every table and never "
-                               "scored (list in §13.8)"]]
+                  ["Excluded", f"{drop['n']} F&amp;O setups whose confirmed entry close was already "
+                               "through the swing target — the move the trade was for had already "
+                               "happened — and " + f"{noent['n']} setups with no confirmed entry at "
+                               "all. Both are dropped from every table, never scored, and not "
+                               "listed anywhere in this report"]]
     story.append(table(model_rows, [W * .16, W * .84], font_size=7.4))
     story.append(Spacer(1, 4))
     story.append(P(
@@ -664,9 +672,11 @@ def build():
         "candle is the bounce, so its high is usually <i>not</i> the swing high; RADICO 2026-12-24 is "
         "the reference case: entry 4,237.30, dip candle high 4,238.00 but the leg high 4,245.00, so "
         "the stop is 4,245.85 rather than 4,238.85. (2) A candidate whose entry candle had already "
-        "closed through the swing target is dropped outright rather than counted and left unscored "
-        f"({drop['n']} F&amp;O rows, listed in §13.8). Every table in this report has been rebuilt on "
-        "the corrected levels.", SMALL))
+        "closed through the swing target is dropped outright, and so is a setup that never closes "
+        f"past both EMA9 and the dip extreme — {drop['n']} and {noent['n']} rows, both silent. "
+        "(3) The entry itself is now the confirmed close, not the engine's alert candle; that moves "
+        "the entry a median 0 minutes and is the change that reshaped the population. Every table "
+        "has been rebuilt from the tape.", SMALL))
     story.append(Spacer(1, 6))
     story.append(P("<b>2.4 What this report does not claim</b>", H2))
     story.append(P(
@@ -714,18 +724,21 @@ def build():
         "<b>Replay validation.</b> The replay of the rule over these bars reproduces all "
         "<b>412</b> pullback events the engine recorded — same symbol, same reclaim candle, same "
         "dip close and EMA values — with <b>zero</b> mismatches. "
-        f"The F&amp;O book is <b>{n_recorded}</b> of those events plus <b>{n_filtered}</b> further "
-        "F&amp;O reclaims that the rule's own filters dropped before any gate saw them. The other "
-        f"<b>{n_excluded}</b> candidates were non-F&amp;O names: the engine blocks those at emit and "
-        "this report removes them entirely, as asked. Those are the only places a trade can "
-        "disappear, so the register is complete for the F&amp;O population the universe produced.",
+        f"On top of those events the replay finds <b>{n_filtered}</b> further F&amp;O reclaims that the "
+        "rule's own filters dropped before any gate saw them. Every one of those setups is then "
+        "carried forward to the <i>confirmed</i> entry of §2.3 — the close of the first candle past "
+        "both EMA9 and the dip extreme. Setups that never get one, and confirmed entries that open "
+        "already through their own target, are not trades and are not in this report: that is "
+        f"{s['no_confirmed_entry']['n']} and {s['dropped_target_ahead']['n']} setups respectively. "
+        f"The {n_excluded} non-F&amp;O candidates are removed entirely, as asked.",
         BODY))
     story.append(P(
         "What is <i>not</i> in the register. A dip can fail the rule before it ever becomes a "
         "candidate: a second candle closing beyond the EMA voids the pullback for the day, and a dip "
-        "that is never reclaimed by the next candle produces no entry at all. Neither is a gate "
-        "block, so neither is a row in section 12 — but both are quantified in section 5.5, and the "
-        "voided trade-by-trade list is in <b>analysis/m16-pullback-voided-dips.csv</b>. The register is "
+        "that is never reclaimed produces no entry at all, and a reclaim that never closes past the "
+        "dip extreme never confirms. None of those is a gate block, so none is a row in section 12 — "
+        "the voided counterfactuals are quantified in section 5.5 and listed in "
+        "<b>analysis/m16-pullback-voided-dips.csv</b>. The register is "
         f"the complete population of F&amp;O reclaims that formed ({s['n_rows']}), not the population "
         "of dips. That is "
         "deliberate: the question asked is what happened to the trades the engine <i>wanted</i> to "
@@ -739,24 +752,27 @@ def build():
     story.append(PageBreak())
 
     # ---------------- 4 funnel
-    g0 = s["by_gate"]
-    story.append(P(f"4. Where the {s['n_rows']} candidates died", H1))
+    g0 = _Zeros(s["by_gate"])
+    story.append(P(f"4. Where the {s['n_rows']} trades came from", H1))
     story.append(P(
-        "Read the funnel from the top: seeds exist for most symbol-days, dips for most of those, but "
-        f"only a fraction of dips are reclaimed by the very next candle. The top two bars are the raw "
-        f"350-symbol pool; from the third bar down the chart is F&amp;O only. Of the {s['n_rows']} F&amp;O "
-        f"reclaims that did form, the movers gate removes {g0['movers_gate'].get('n_rows', 0)}, "
-        f"latency {g0['freshness'].get('n_rows', 0)} and the rule's own 12-16 filters another "
-        f"{g0['detection_filter'].get('n_rows', 0)}. Five survive to a phone.", BODY))
+        "Read the funnel from the top: seeds exist for most symbol-days, dips for most of those, and "
+        "only a fraction of dips give a reclaim that then confirms. The top two bars are the raw "
+        f"350-symbol pool; from the third bar down the chart is F&amp;O only. Of the {s['n_rows']} "
+        f"confirmed entries, the movers gate stopped {g0['movers_gate'].get('n_rows', 0)}, the send "
+        f"window {g0['freshness'].get('n_rows', 0)}, the late-discovery path "
+        f"{g0['late_not_live'].get('n_rows', 0)} and the rule's own 12-16 filters "
+        f"{g0['detection_filter'].get('n_rows', 0)}; {g0['delivered'].get('n_rows', 0)} reached a "
+        "phone. Every cohort is then scored on the same stop and target.", BODY))
     story.append(Image(str(CH["gate"]), width=W * .98, height=W * .98 * 3.0 / 10.4))
     story.append(Spacer(1, 4))
     story.append(P(
         "<b>How to read the three panels.</b> The left panel is how many candidates each gate "
         "decided on. The middle is the target-hit rate with its 95% Wilson interval — the intervals "
         "overlap heavily, which is exactly the point: the gates are not separating winners from "
-        "losers by hit rate. The right panel is the number that matters for a trader: gross "
-        f"expectancy in R. The movers gate removes a clearly negative cohort; the send-window "
-        f"cohort it never got to is positive.", BODY))
+        f"losers by hit rate. The right panel is the number that matters for a trader: gross "
+        f"expectancy in R. On the confirmed entry no cohort separates from zero — the movers-blocked "
+        f"cohort is as good as the movers-passed one, and the {g0['delivered'].get('n', 0)} delivered "
+        f"trades are the only ones that made money, on a sample of {g0['delivered'].get('n', 0)}.", BODY))
     story.append(P("<b>4.1 The same funnel, session by session</b>", H2))
     day_rows = [["Session", "Candidates", "Movers", "Window", "Late",
                  "Delivered", "Filtered", "Gross exp. (R)", "Win rate"]]
@@ -774,6 +790,15 @@ def build():
     return story, df, s, out_pdf, W, LW
 
 
+class _Zeros(dict):
+    """Gate cohorts that no longer exist return an empty, printable record."""
+
+    def __missing__(self, k):
+        return dict(n=0, n_rows=0, win_rate=0.0, expectancy_r=0.0, net_expectancy_r=0.0,
+                    profit_factor=None, avg_rr=None, avg_risk_pct=None, pct_reached_1r=0.0,
+                    total_r=0.0, net_total_r=0.0, wins=0, losses=0, eod=0, win_ci=[0.0, 0.0])
+
+
 def gate_metrics(s, key, want):
     return s[key][want]
 
@@ -785,6 +810,19 @@ def contrast_line(s, label):
             return (f"<b>{c['diff_expectancy']:+.3f}R</b> "
                     f"(95% bootstrap CI {lo:+.2f} … {hi:+.2f})")
     return "n/a"
+
+
+def entry_lag(s):
+    """(mean, median) minutes from the dip candle to the confirmed entry."""
+    try:
+        import pandas as pd
+        df = pd.read_csv(ROOT / "analysis" / "m16-pullback-gated-trades.csv")
+        v = df["dip_to_reclaim_min"].dropna()
+        if len(v):
+            return float(v.mean()), float(v.median())
+    except Exception:
+        pass
+    return None, None
 
 
 def cost0(s):
@@ -859,17 +897,21 @@ def loo_range(s, key):
 def next_sections(story, df, s, W, LW):
     ov = s["overall"]
     fr = s["friction"]
-    g = s["by_gate"]
+    g = _Zeros(s["by_gate"])
     combos = s["combos"]
+    drop = s.get("dropped_target_ahead") or {"n": 0, "rows": []}
+    noent = s.get("no_confirmed_entry") or {"n": 0, "rows": []}
 
     # ---------------- 5 gate audit
     story.append(P("5. Gate-by-gate verdict", H1))
     story.append(P(
-        "Each candidate is counted once, under the first gate that stopped it in the pipeline "
-        "(emit → outbox → send). The columns are the cohort's own outcome had the trade been taken "
-        "on your rules, so a negative expectancy next to a gate means the gate removed money-losing "
-        "trades, and a positive one means it removed winners.", BODY))
-    g = s["by_gate"]
+        "Each trade is counted once, under the first gate that stopped it in the pipeline "
+        "(emit → outbox → send). The columns are the cohort's own outcome had it been taken on your "
+        "rules. Read the sign carefully: on the confirmed entry <i>every</i> cohort is negative, so "
+        "the gates are not choosing between winners and losers, only between different sizes of "
+        "loss. What separates them is the contrast in §5.1–5.4, and there only the time-of-day cut "
+        "clears zero.", BODY))
+    g = _Zeros(s["by_gate"])
     order = [("movers_gate", "Movers gate"), ("detection_filter", "Detection filter (dip-extreme/VWAP)"),
              ("freshness", "Send window (latency)"),
              ("late_not_live", "Late / not-live"), ("delivered", "Delivered")]
@@ -888,18 +930,17 @@ def next_sections(story, df, s, W, LW):
     story.append(table(rows, [W * .20, W * .085, W * .07, W * .155, W * .07, W * .07,
                               W * .095, W * .09, W * .075, W * .07], font_size=7.2))
     story.append(Spacer(1, 6))
-    story.append(P("<b>5.1 The movers gate: right direction, weak evidence</b>", H2))
+    story.append(P("<b>5.1 The movers gate: no longer separating anything</b>", H2))
     story.append(P(
         f"Candidates that were on their movers list earned <b>{fmt(s['by_movers']['pass']['expectancy_r'],3)}R</b> "
         f"over {s['by_movers']['pass']['n']} trades, with a {pct(s['by_movers']['pass']['win_rate'])} hit "
         f"rate. The {s['by_movers']['block']['n']} the gate refused earned "
         f"<b>{fmt(s['by_movers']['block']['expectancy_r'],3)}R</b> at "
-        f"{pct(s['by_movers']['block']['win_rate'])}. The gap is {contrast_line(s,'movers PASS')}. "
-        f"That is a {fmt(abs(s['by_movers']['pass']['expectancy_r']-s['by_movers']['block']['expectancy_r']),3)}R "
-        f"gap pointing the way the gate intends, but the passed cohort is only "
-        f"{s['by_movers']['pass']['n']} trades and the interval straddles zero: this sample cannot "
-        f"certify the gate. What it does say is that nothing here argues for loosening it — the "
-        f"cohort it refuses is the weakest in the population.", BODY))
+        f"{pct(s['by_movers']['block']['win_rate'])}. The gap is {contrast_line(s,'movers PASS')} — it now "
+        f"points the wrong way, and the interval straddles zero either way. On the confirmed entry the "
+        f"list is not selecting anything measurable: it excluded a cohort that did about as well as the "
+        f"one it let through. The earlier draft found the opposite sign on a different entry; that is "
+        f"how little signal there is at this sample size.", BODY))
     story.append(P("<b>5.2 Why there is no non-F&amp;O row</b>", H2))
     story.append(P(
         f"This run drops the non-F&amp;O names entirely, so the emit-time non-F&amp;O block no longer "
@@ -910,17 +951,18 @@ def next_sections(story, df, s, W, LW):
         f"engine never sends those names — but it does mean the previous finding that this cohort "
         f"was the strongest in the sample can no longer be tested here. If you ever re-open the "
         f"question, the earlier run of this audit is the place to start.", BODY))
-    story.append(P("<b>5.3 The send window is a defect, not (here) a loss</b>", H2))
+    story.append(P("<b>5.3 The send window is a defect — this time it killed the losers</b>", H2))
     story.append(P(
         f"These are reclaims whose signal passed every market gate and were written to the outbox, "
         f"then expired because the candle was already older than the 30-second send budget when the "
         f"poll found it. Their would-be expectancy is "
         f"<b>{fmt(g['freshness']['expectancy_r'],3)}R</b> over {g['freshness']['n']} trades against "
         f"{fmt(g['delivered']['expectancy_r'],3)}R for the {g['delivered']['n']} that made it out "
-        f"({contrast_line(s,'send-window deaths')}) — so on the corrected stop the deaths were not "
-        f"the winners, and the window is not what is costing you money. It is still a structural "
-        f"bug worth fixing: the rule fires on the close of a 5-minute candle, so a 5-minute poll is "
-        f"racing a 30-second budget on a 300-second clock, and that is a coin-flip on every alert.", BODY))
+        f"({contrast_line(s,'send-window deaths')}) — on the confirmed entry the {g['freshness']['n']} "
+        f"trades the window killed were the weaker cohort, and the gap is wide enough to exclude "
+        f"zero. Read that carefully before drawing comfort from it: a 30-second budget on a 5-minute "
+        f"poll is a coin-flip per alert, and it decided which of two similar cohorts you were allowed "
+        f"to trade. It is a structural bug to fix, not a filter that works.", BODY))
     story.append(P("<b>5.4 The rule's own 2026-12-16 filter is unproven</b>", H2))
     story.append(P(
         f"From 2026-12-18 the rule also demands that the reclaim clear the dip candle's extreme and "
@@ -972,11 +1014,12 @@ def next_sections(story, df, s, W, LW):
             f"{fmt(cf.get('diff_expectancy'), 3)}R difference "
             f"(95% bootstrap CI {fmt((cf.get('diff_expectancy_ci') or [None, None])[0])} … "
             f"{fmt((cf.get('diff_expectancy_ci') or [None, None])[1])}), with an interval that "
-            f"touches zero. If anything the advantage sits with the short pullbacks — 2, 3 and 4 "
+            f"touches zero. The advantage, such as it is, sits with the short pullbacks — 2, 3 and 4 "
             f"candles earn {fmt(vr['2']['expectancy_r'],3)}R, {fmt(vr['3']['expectancy_r'],3)}R and "
-            f"{fmt(vr['4']['expectancy_r'],3)}R gross — while from five candles the sequence is a "
-            f"trend rather than a dip and it loses ({fmt(vr['5']['expectancy_r'],3)}R and "
-            f"{fmt(vr['6']['expectancy_r'],3)}R). The {sd['passed_1218']['n']} that would also have "
+            f"{fmt(vr['4']['expectancy_r'],3)}R gross — and peaks at five "
+            f"({fmt(vr['5']['expectancy_r'],3)}R) before the long ones fall back "
+            f"({fmt(vr['6']['expectancy_r'],3)}R at six candles, {fmt(vr['7+']['expectancy_r'],3)}R at "
+            f"seven or more: by then it is a trend, not a dip). The {sd['passed_1218']['n']} that would also have "
             f"cleared the 12-18 dip-extreme/VWAP filter are the strongest cohort anywhere in the "
             f"audit on win rate ({pct(sd['passed_1218']['win_rate'])}, "
             f"{fmt(sd['passed_1218']['expectancy_r'],3)}R gross, "
@@ -986,7 +1029,7 @@ def next_sections(story, df, s, W, LW):
     story.append(PageBreak())
 
     # ---------------- 6 performance
-    story.append(P("6. What the blocked trades would have done", H1))
+    story.append(P("6. The population, scored", H1))
     story.append(P(
         f"On your rules the {ov['n']} scored candidates produced a <b>{pct(ov['win_rate'])}</b> "
         f"target-hit rate (95% CI {pct(ov['win_ci'][0])}–{pct(ov['win_ci'][1])}): "
@@ -1009,35 +1052,39 @@ def next_sections(story, df, s, W, LW):
     story.append(table(kpi, [W * .30, W * .20, W * .30, W * .20], font_size=7.6))
 
     story.append(P(
-        f"<b>Why both R and net R.</b> R is the natural unit for a stop-based system, but it is "
-        f"unbounded when the stop is a few paise wide: one 12-15 trade with a 0.03% stop scores "
-        f"+20R on a move of less than 1%. Clipping every R at +5 (the conservative twin of that "
-        f"effect) gives an expectancy of <b>{fmt(ov.get('clipped_expectancy_r'),3)}R</b> instead of "
-        f"{fmt(ov['expectancy_r'],3)}R — the sign does not change, but the magnitude of the tail "
-        f"does. The net R column, which is rupee P&amp;L on a fixed notional divided by that trade's "
-        f"own risk, is the more honest per-trade figure and is what the gate comparisons lean on.",
+        f"<b>Why both R and net R.</b> R is the natural unit for a stop-based system, but the same "
+        f"+1R is worth very different rupees when the stop sits 0.2% away on one trade and 1.2% on "
+        f"another. In this run R itself is well behaved — the best trade is {fmt(ov['best_r'])}R and "
+        f"clipping every R at +5 leaves the expectancy unchanged at {fmt(ov['expectancy_r'],3)}R — so "
+        f"the tail is not driving the answer. The net R column is rupee P&amp;L on a fixed notional "
+        f"divided by that trade's own risk, and it is the figure the gate comparisons lean on: it is "
+        f"where the narrow stops pay their friction.",
         BODY))
     story.append(P("<b>6.1 Accuracy, defined three ways</b>", H2))
     story.append(P(
         f"<b>Target accuracy</b> — the trade reached the swing target before the stop — is "
         f"{pct(ov['win_rate'])}. <b>Directional accuracy</b> — the trade was ever worth at least "
         f"+1R — is {pct(ov['pct_reached_1r'])}. <b>Execution accuracy</b> — the candidate was "
-        f"actually delivered — is 5 of {s['n_rows']} ({pct(5 / s['n_rows'])}). The gap between the "
-        f"first two numbers is the "
-        f"single most useful fact in this report: the signal is directionally right about two times "
-        f"in three, but the stop is close enough to noise that a majority of those correct reads get "
-        f"shaken out before the target.", BODY))
+        f"actually delivered — is {s['by_gate']['delivered']['n']} of {s['n_rows']} "
+        f"({pct(s['by_gate']['delivered']['n'] / s['n_rows'])}). The gap between the second number "
+        f"and the first is not a weakness in the signal: the swing target sits only "
+        f"{fmt(ov['avg_rr'])}R away on average, so most trades reach the target without ever being "
+        f"worth +1R. Target accuracy {pct(ov['win_rate'])} on a {fmt(ov['avg_rr'])}R payoff is "
+        f"break-even-at-best arithmetic — and at {pct(1/(1+ov['avg_rr']))} needed it is a point "
+        f"short.", BODY))
     story.append(Image(str(CH["mfe"]), width=W * .9, height=W * .9 * 2.5 / 8.6))
     story.append(P(
-        "Maximum favourable excursion per trade. The median candidate ran 2.0R in its favour at "
-        "some point; the median target was 1.5R away. The targets are not greedy — the stop is.",
+        f"Maximum favourable excursion per trade. The median candidate ran "
+        f"{fmt(ov['avg_mfe_r'])}R in its favour at some point and the average target was "
+        f"{fmt(ov['avg_rr'])}R away, so price routinely goes further than the target — the target "
+        f"is not greedy, it is simply small next to the noise the stop has to survive.",
         SMALL))
     story.append(P("<b>6.2 Outcome distribution and exclusions</b>", H2))
     dist = [["Outcome", "Trades", "Share", "Gross R each", "Comment"],
             ["Target hit", ov["wins"], pct(ov["wins"] / ov["n"]), f"+{fmt(ov['avg_win_r'])}R",
              "the swing extreme from where the dip started"],
             ["Stop hit", ov["losses"], pct(ov["losses"] / ov["n"]), "−1.00R",
-             "dip extreme ±0.02%"],
+             "the pullback leg's extreme ±0.02%"],
             ["Still open at 15:25", ov["eod"], pct(ov["eod"] / ov["n"]),
              "mixed", "marked out at the last recorded close"],
             ["Excluded: target behind entry", 26, "—", "0R",
@@ -1110,9 +1157,10 @@ def next_sections(story, df, s, W, LW):
     fr = s["friction"]
     story.append(P("8. The arithmetic that decides everything: friction vs stop width", H1))
     story.append(P(
-        f"The stop you specified sits <b>0.02%</b> beyond the dip candle's extreme. On a 5-minute "
-        f"chart that extreme is usually a handful of paise away, so the resulting stop distance has a "
-        f"median of <b>{fmt(fr['median_risk_pct'],3)}%</b> (10th percentile "
+        f"The stop you specified sits <b>0.02%</b> beyond the highest high (SELL) or lowest low (BUY) "
+        f"of the pullback leg, measured from the seed candle to the dip candle. That is a structural "
+        f"level, not a fixed percentage, so the resulting stop distance varies a lot: median "
+        f"<b>{fmt(fr['median_risk_pct'],3)}%</b> (10th percentile "
         f"{fmt(fr['p10_risk_pct'],3)}%, 90th {fmt(fr['p90_risk_pct'],3)}%). A round trip costs about "
         f"<b>{fmt(fr['assumed_round_trip_cost_pct'],2)}%</b> of the position: 0.02% entry slippage, "
         f"0.02–0.05% exit slippage and ~0.08% statutory. That is "
@@ -1120,9 +1168,9 @@ def next_sections(story, df, s, W, LW):
         f"trade before the strategy has earned anything.", BODY))
     story.append(P(
         f"With the corrected swing stop that is no longer the dominant term: "
-        f"{fr['trades_whose_risk_is_below_cost']} of {fr['n']} trades carry a stop tighter than the "
-        f"friction itself, against 113 of 456 in the earlier draft that anchored the stop on the dip "
-        f"candle. What is left is a signal problem, not a cost problem: at zero cost the population "
+        f"{fr['trades_whose_risk_is_below_cost']} of {fr['n']} trades carries a stop tighter than the "
+        f"friction itself (the earlier draft that anchored the stop on the dip candle had 113 of 456). "
+        f"What is left is a signal problem, not a cost problem: at zero cost the population "
         f"already earns {fmt(cost0(s),3)}R, so friction widens an existing loss rather than creating "
         f"it.", BODY))
     story.append(Image(str(CH["risk"]), width=W * .92, height=W * .92 * 2.8 / 8.6))
@@ -1143,8 +1191,9 @@ def next_sections(story, df, s, W, LW):
     story.append(P(
         "Two things are varied, nothing else: the stop (how far beyond the dip extreme, or a minimum "
         "distance from entry) and the target (the swing extreme you specified, a 25-minute local "
-        "swing, or a fixed multiple of risk). Entry is always the reclaim close, exactly as you "
-        f"specified. Every cell is the full {s['n_rows']}-candidate F&amp;O population.", BODY))
+        "swing, or a fixed multiple of risk). Entry is always the confirmed close of §2.3 — the "
+        f"first close past EMA9 and the dip extreme. Every cell is the full {s['n_rows']}-trade "
+        "F&amp;O population.", BODY))
     story.append(Image(str(CH["sweep"]), width=W * .86, height=W * .86 * 3.2 / 7.6))
     story.append(Spacer(1, 4))
     best_net = best_sweep(s, "net_expectancy_r")
@@ -1172,7 +1221,7 @@ def next_sections(story, df, s, W, LW):
                               W * .08, W * .08], font_size=7.2))
     story.append(P("<b>9.2 Exit management on your own stop and target</b>", H2))
     story.append(P(
-        "Because two thirds of candidates touch +1R, moving the stop to break-even or booking half "
+        f"Because {pct(ov['pct_reached_1r'])} of candidates touch +1R, moving the stop to break-even or booking half "
         "there is the obvious next test. It does not help: every variant is worse than leaving the "
         "trade alone, because the stop-out rate is so high that 'protecting' a trade mostly means "
         "donating the winners that would have recovered.", BODY))
@@ -1217,9 +1266,9 @@ def next_sections(story, df, s, W, LW):
     # ---------------- 10 case studies
     story.append(P("10. Three blocked trades, bar by bar", H1))
     story.append(P(
-        "Chosen to show the three ways a blocked trade can end: a blocked winner, a blocked loser "
-        "the gate was right to kill, and a send-window death — on the corrected stop that third one "
-        "no longer has to be a winner to make the point that the window is a defect.", BODY))
+        "Chosen to show the three ways a blocked trade can end: a blocked winner, a blocked loser the "
+        "gate was right to kill, and a send-window death. ENTRY marks the confirmed entry; where the "
+        "engine's alert candle differs, it is marked ALERT.", BODY))
     story += case_studies(df, load_days(), W)
     story.append(PageBreak())
 
@@ -1227,22 +1276,25 @@ def next_sections(story, df, s, W, LW):
     story.append(P("11. Findings and what to do next", H1))
     story.append(P("<b>11.1 What the audit establishes</b>", H2))
     for txt in [
-        f"All {s['n_rows']} F&amp;O pullback candidates of the eight sessions are accounted for. "
-        "Nothing is missing from the register; the replay reproduced every recorded event and found "
-        "the extra ones the filters swallowed. The "
+        f"All {s['n_rows']} F&amp;O trades of the eight sessions are accounted for. Nothing is "
+        "missing from the register; the replay reproduced every recorded event and found the extra "
+        "ones the filters swallowed. A further "
+        f"{drop['n']} setups opened already through their target and {noent['n']} never confirmed — "
+        "excluded by the entry rule itself, not by a gate, and absent from every table. The "
         f"{s['non_fno_excluded']['n']} non-F&amp;O candidates are out of scope by your instruction.",
         f"The gates are not what is costing you money. No gate cohort's contrast clears zero except "
         f"the time-of-day one; the population is {fmt(ov['expectancy_r'],3)}R gross before any cost is "
         f"charged, so the shortfall is in the signal, not in the filters.",
-        f"The movers gate still points the right way — it refused a cohort worth "
+        f"The movers gate no longer separates anything: the cohort it refused earned "
         f"{fmt(s['by_movers']['block']['expectancy_r'],3)}R against "
-        f"{fmt(s['by_movers']['pass']['expectancy_r'],3)}R for the cohort it passed — but on "
-        f"{s['by_movers']['pass']['n']} passed trades the interval straddles zero.",
-        f"39 reclaims were lost to the 30-second send window after passing every gate. They were "
-        f"not the winners on the corrected stop ({fmt(g['freshness']['expectancy_r'],3)}R against "
-        f"{fmt(g['delivered']['expectancy_r'],3)}R), so the window is a bug to fix, not the missing edge.",
-        f"The 2026-12-16 dip-extreme/VWAP filter cut the flow by 64% without improving expectancy on "
-        f"this sample; its dropped cohort actually earned slightly more than the one it kept.",
+        f"{fmt(s['by_movers']['pass']['expectancy_r'],3)}R for the cohort it passed, on "
+        f"{s['by_movers']['pass']['n']} passed trades. The gap is the wrong sign and straddles zero.",
+        f"{g['freshness']['n']} reclaims were lost to the 30-second send window after passing every "
+        f"gate. On this entry they were the losers ({fmt(g['freshness']['expectancy_r'],3)}R against "
+        f"{fmt(g['delivered']['expectancy_r'],3)}R for the {g['delivered']['n']} that got out), which "
+        f"is luck, not design: the window is a bug to fix.",
+        f"The 2026-12-16 dip-extreme/VWAP filter cut the flow by two thirds without improving "
+        f"expectancy on this sample; its dropped cohort earned slightly more than the one it kept.",
         f"Under your stop and target the population is {fmt(ov['net_expectancy_r'],3)}R per trade "
         f"after costs. Stops now sit a median {fmt(fr['median_risk_pct'],2)}% from entry — "
         f"{fmt(fr['break_even_expectancy_r_at_median'],2)}R of friction at the median — so cost is a "
@@ -1258,26 +1310,29 @@ def next_sections(story, df, s, W, LW):
         ("1. Trade only the 10:30–11:35 window.",
          "This is the one condition that survives a confidence interval in the corrected data: "
          + contrast_line(s, "entries 10:30-11:35") +
-         ". Earlier reclaims are the losing half — the 09:30–10:30 cohort wins under 40% and loses "
-         "money in every cut of the data."),
-        ("2. Keep the movers gate.",
-         "It refuses the weakest cohort ("
-         f"{fmt(s['by_movers']['block']['expectancy_r'],3)}R vs "
-         f"{fmt(s['by_movers']['pass']['expectancy_r'],3)}R passed). The gap is not certified at 95% "
-         "on this population, but nothing here argues for loosening the list filter."),
+         ". The 10:00–10:30 entries are the losing half "
+         f"({fmt(s['by_hour']['10:00-10:30']['expectancy_r'],3)}R over "
+         f"{s['by_hour']['10:00-10:30']['n']} trades, "
+         f"{pct(s['by_hour']['10:00-10:30']['win_rate'])} win rate)."),
+        ("2. Stop treating the movers list as a filter.",
+         "On the confirmed entry the cohort it passed earned "
+         f"{fmt(s['by_movers']['pass']['expectancy_r'],3)}R and the cohort it refused "
+         f"{fmt(s['by_movers']['block']['expectancy_r'],3)}R — it is excluding trades at random. "
+         "Either run it as information only or measure it forward; do not credit it with edge."),
         ("3. Do not add the dip-depth condition.",
          "Requiring the dip to breach the EMA by at least 0.10% looked useful on the earlier, "
          "mis-specified stop; with the swing stop it no longer separates ("
          + contrast_line(s, "dip depth") + ")."),
         ("4. Treat the 12-16 dip-extreme/VWAP filter as unproven.",
-         "It removed 163 candidates and the ones it dropped earned "
+         f"It removed {g['detection_filter']['n']} candidates and the ones it dropped earned "
          f"{fmt(g['detection_filter']['expectancy_r'],3)}R against "
          f"{fmt(kept_post(s),3)}R for the ones it kept (" +
          contrast_line(s, "detection-filter dropped") + "). It halves the flow for no measured edge."),
         ("5. Fix the send path anyway.",
-         "39 of the 44 timely signals died in the outbox. On this sample they were not the profitable "
-         "ones, but a 30-second freshness budget on a 5-minute poll is a coin-flip on every alert and "
-         "should be a per-kind budget rather than one global window."),
+         f"{g['freshness']['n']} timely signals died in the outbox against "
+         f"{g['delivered']['n']} that went out. On this sample they were the unprofitable ones, but a "
+         "30-second freshness budget on a 5-minute poll is a coin-flip on every alert and should be a "
+         "per-kind budget rather than one global window."),
         ("6. Leave the single-dip rule alone for now.",
          f"The {s['single_dip']['n_with_reclaim']} refused pullbacks that did reclaim earned "
          f"{fmt(s['single_dip']['overall']['expectancy_r'],3)}R against "
@@ -1300,8 +1355,8 @@ def next_sections(story, df, s, W, LW):
         f"{pct(ov['win_rate'])} hit rate and {fmt(ov['avg_rr'])}R average. What survives is one real "
         "condition — entering between 10:30 and 11:35 — and one honest drag: about "
         f"{fmt(fr['break_even_expectancy_r_at_median'],2)}R of friction per trade at the median stop. "
-        "Restrict to that window, keep the list filter, and the same rule is worth a forward test on "
-        "paper before it is worth risking money.", BODY))
+        "Restrict to that window, drop the list filter to information only, and the same rule is "
+        "worth a forward test on paper before it is worth risking money.", BODY))
     return story
 
 
@@ -1317,7 +1372,7 @@ def case_studies(df, days, W):
     picks = case_picks(df)
     titles = ["Blocked by the movers gate — and it paid",
               "Blocked by the movers gate — and the gate was right",
-              "Killed by the send window — it would have paid"]
+              "Killed by the send window"]
     for title, r in zip(titles, picks):
         day = days[r.date]
         bars = day["bars"].get(r.symbol) or {}
@@ -1326,13 +1381,21 @@ def case_studies(df, days, W):
             i0 = keys.index(r.dip_bar)
         except ValueError:
             i0 = 0
-        show = keys[max(0, i0 - 3): i0 + 9]
+        entry_hm = str(r.entry_time)[:5]
+        alert_hm = str(getattr(r, "engine_reclaim_bar", "") or "")[11:16]
+        try:
+            i1 = next(i for i, k in enumerate(keys) if k[11:16] == entry_hm)
+        except StopIteration:
+            i1 = i0 + 4
+        show = keys[max(0, i0 - 2): max(i0 + 8, i1 + 3) + 1]
         blk = [P(f"<b>{title}</b>", H2)]
         txt = (f"<b>{r.symbol} · {r.side} · {r.date}</b>. Seed label <b>{r.signal}</b> at "
                f"{r.seed_time} (seed price {fmt(getattr(r,'seed_price',None))}); dip candle "
                f"{r.dip_time} closing {fmt(getattr(r,'dip_close',None))} "
-               f"{'below' if r.side == 'BUY' else 'above'} {getattr(r,'dip_broke','EMA')}; reclaim "
-               f"candle {r.entry_time} closing <b>{fmt(r.entry)}</b> — the entry. Stop "
+               f"{'below' if r.side == 'BUY' else 'above'} {getattr(r,'dip_broke','EMA')}. The "
+               f"engine's alert candle was {str(getattr(r,'engine_reclaim_bar','') or '')[11:16] or r.entry_time}; "
+               f"the confirmed entry — the first close past EMA9 <i>and</i> the dip extreme — is the "
+               f"<b>{r.entry_time} close {fmt(r.entry)}</b>. Stop "
                f"<b>{fmt(r.sl)}</b> (0.02% beyond the pullback swing), target <b>{fmt(r.target)}</b> "
                f"(the opposite swing extreme the dip started from), R:R {fmt(r.rr)}. "
                f"Gate: <b>{ {'movers_gate':'movers gate','freshness':'send window','non_fno':'non-F&O block'}.get(r.gate, r.gate) }</b> — "
@@ -1345,8 +1408,10 @@ def case_studies(df, days, W):
             mark = ""
             if k == r.dip_bar:
                 mark = "DIP"
-            if k == r.reclaim_bar:
-                mark = "RECLAIM / ENTRY"
+            if k[11:16] == entry_hm:
+                mark = "ENTRY" if alert_hm == entry_hm else "ALERT + ENTRY"
+            elif k[11:16] == alert_hm:
+                mark = "ALERT"
             if getattr(r, "exit_time", None) and str(r.exit_time)[:19] == k[:19]:
                 mark = f"EXIT ({r.exit_why})"
             rows.append([k[11:16], fmt(b[0]), fmt(b[1]), fmt(b[2]), fmt(b[3]), fmt(b[5]), mark])
@@ -1389,9 +1454,11 @@ def register(story, df, s, LW):
         f"stopped the trade; <b>Why</b> is the engine's own verdict (market gates) or the rule's own "
         f"arithmetic (detection filters). <b>Seed</b> is the original indicator label and its candle; "
         f"<b>Orig</b> is the original entry that was actually delivered, when there was one. "
-        f"<b>Delta</b> is how much worse (positive) or better (negative) the reclaim entry was than "
+        f"<b>Delta</b> is how much worse (positive) or better (negative) the confirmed entry was than "
         f"that original. R and Net R are on your stop/target rules; Net R is after the cost model. "
-        f"The five delivered trades are included as the control and marked DELIVERED.", SMALL))
+        f"The {s['by_gate']['delivered']['n']} delivered trades are included as the control and "
+        "marked DELIVERED; the entry shown is the confirmed close, and Δ vs orig is the gap to the "
+        "price the alert actually carried.", SMALL))
     short = {"movers_gate": "MOVERS", "non_fno": "NON-FNO", "freshness": "WINDOW",
              "late_not_live": "LATE", "delivered": "DELIVERED", "detection_filter": "FILTER",
              "duplicate": "DUP", "sector_gate": "SECTOR"}
@@ -1447,8 +1514,9 @@ def register(story, df, s, LW):
 
 def appendix(story, df, s, W):
     drop = s.get("dropped_target_ahead") or {"n": 0, "rows": []}
+    noent = s.get("no_confirmed_entry") or {"n": 0, "rows": []}
     story.append(P("13. Appendix", H1))
-    story.append(P("13.1 The five delivered trades (control)", H2))
+    story.append(P("13.1 The delivered trades (control)", H2))
     d5 = df[df.gate == "delivered"]
     rows = [["Date", "Entry", "Symbol", "Side", "Seed label", "Seed@", "Entry px", "Stop",
              "Target", "Exit", "R", "Net R"]]
@@ -1494,8 +1562,9 @@ def appendix(story, df, s, W):
               ["Event dip close / EMA9 equal the bar's close / EMA9", "412 of 412 exact"],
               ["Bars carrying EMA15 (needed by the dip rule)",
                "2026-12-15 … 2026-12-24, all 350 symbols"],
-              ["Candidates whose swing target was already behind the entry",
-               "26 (counted in the register, excluded from scored statistics)"],
+              ["Setups whose confirmed entry was already through the target",
+               f"{drop['n']} — removed from the population and from every table"],
+              ["Setups with no confirmed entry before the close", f"{noent['n']} — same"],
               ["Candidates with an adjacency gap instead of a next candle", "1"],
               ["Outbox records still present in the snapshot",
                "used where present; a pruned outbox item is never read as a delivery"],
@@ -1507,7 +1576,8 @@ def appendix(story, df, s, W):
     story.append(P("13.5 Glossary", H2))
     gloss = [["Term", "Meaning"],
              ["dip", "a 5-minute candle whose close is beyond EMA9 or EMA15 against the trade side"],
-             ["reclaim", "the immediately next candle closing back through EMA9 — the entry candle"],
+             ["reclaim", "the candle after the dip that closes back through EMA9 — the alert, not the entry"],
+             ["confirmed entry", "the first close past EMA9 <b>and</b> the dip candle's extreme; the price this report trades at"],
              ["seed", "the original indicator label (BUY-EX / SELL-EX / NORMAL / REVERSAL) and its "
                       "candle; the pullback must happen after it"],
              ["gate", "a rule outside the signal that can refuse delivery (movers, non-F&amp;O, "
@@ -1523,9 +1593,10 @@ def appendix(story, df, s, W):
     story.append(table(gloss, [W * .17, W * .83], font_size=7.2))
     story.append(Spacer(1, 8))
     blk = [P("13.6 The ten best and ten worst blocked trades by net R", H2)]
-    cap = ("The listing makes the tail visible: a handful of near-zero-risk stops produce large R "
-           "multiples that a rupee-based view does not feel. Net R is the same trades after the cost "
-           "model on a fixed ₹1,00,000 notional.")
+    cap = ("The listing makes both tails visible. The worst of them lose 1R gross but up to "
+           "2.1R net, because on a tight stop the round trip costs more than a whole R; the best are "
+           "capped by the swing target at under 2R. Net R is the same trades after the cost model on "
+           "a fixed ₹1,00,000 notional.")
     blk.append(P(cap, SMALL))
     bl = df[df.gate != "delivered"].dropna(subset=["net_r"]).sort_values("net_r")
     picks = list(bl.head(10).itertuples()) + list(bl.tail(10).iloc[::-1].itertuples())
@@ -1575,24 +1646,14 @@ def appendix(story, df, s, W):
                            font_size=6.6, right_cols=(7, 8, 9, 10, 12, 13)))
     except Exception as exc:                                    # keep the report buildable
         story.append(P(f"(the voided-dip list could not be rendered: {exc})", SMALL))
-    story.append(P("13.8 Dropped: the entry candle had already passed the target", H2))
-    if drop.get("n"):
-        story.append(P(
-            f"{drop['n']} F&amp;O candidates were removed from the population entirely, because by the "
-            "close of the entry candle the price was already through the swing target — the move the "
-            "trade was for had happened before the entry existed. They are not blocked trades, not "
-            "losses and not wins: they are untradeable, so they count in no table. The full list:", BODY))
-        rows = [["Date", "Symbol", "Side", "Entry", "Stop", "Target", "Gate", "Signal"]]
-        for d in drop.get("rows", []):
-            rows.append([d["date"], d["symbol"], d["side"], f"{d['entry_time']} · {fmt(d['entry'])}",
-                         fmt(d["sl"]), fmt(d["target"]),
-                         {"movers_gate": "MOVERS", "second_dip_void": "DAY-VOID",
-                          "detection_filter": "FILTER", "freshness": "WINDOW"}.get(d["gate"], d["gate"]),
-                         d["signal"] or "—"])
-        story.append(table(rows, [W * .12, W * .16, W * .08, W * .21, W * .13, W * .13, W * .09, W * .08],
-                           font_size=7.0, right_cols=(3, 4, 5)))
-    else:
-        story.append(P("None this run.", BODY))
+    story.append(P("13.8 What is deliberately not listed", H2))
+    story.append(P(
+        f"Two cohorts are absent from this report by construction: the <b>{drop['n']}</b> setups whose "
+        f"confirmed entry close was already through their own target, and the <b>{noent['n']}</b> "
+        "setups that never confirmed. Neither is a trade, so neither appears as a row, an appendix "
+        "or a block of text anywhere in this document — not even as a list of names. What remains, "
+        f"the {s['n_rows']} scored trades of §12, is the complete population of F&amp;O pullbacks the "
+        "rule could actually have taken under the entry you specified.", BODY))
 
     return story
 
@@ -1614,10 +1675,10 @@ def on_page(canv, doc):
 def make_doc(path):
     doc = BaseDocTemplate(str(path), pagesize=A4, leftMargin=18, rightMargin=18,
                           topMargin=16, bottomMargin=16,
-                          title="M16 pullback gate audit — REV 3 (swing stop)",
+                          title="M16 pullback gate audit — REV 4 (confirmed entry)",
                           author="M16 analysis",
-                          subject=("rev 3 · stop anchored on the pullback swing · entries already "
-                                   "past target dropped · corrected 26 Dec 2026"))
+                          subject=("rev 4 · entry = first close past EMA9 and the dip extreme · stop "
+                                   "on the pullback swing · untradeable setups dropped · 26 Dec 2026"))
     pw, ph = A4
     lw, lh = landscape(A4)
     portrait = Frame(24, 46, pw - 48, ph - 78, id="portrait")

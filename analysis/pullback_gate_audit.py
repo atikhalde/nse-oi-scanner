@@ -70,6 +70,7 @@ RISK_NOTIONAL = 100_000.0    # position size used for the cost model only
 # The 11:35 cutoff was 12:30 until 2026-12-16: the 2026-12-15 session still
 # fired reclaims at 11:40-12:20, so a replay must use that day's own cutoff.
 CUTOFF_BY_DAY = {"2026-12-15": "12:30:00"}
+ENTRY_CUTOFF = "15:00:00"   # the confirmation may come later than the signal cutoff
 # The 2026-12-16 dip-extreme + VWAP conditions entered m16_model in 7480c948
 # (committed after the 2026-12-17 session), so 2026-12-18 is their first session.
 VWAP_FILTER_FROM = "2026-12-18"
@@ -418,6 +419,51 @@ def gate_flags(event, outbox):
 
 
 # ---------------------------------------------------------------------------
+# the entry: the reclaim close that also clears the dip extreme
+# ---------------------------------------------------------------------------
+def confirmed_entry(row, day):
+    """First candle after the dip that closes back through EMA9 *and* through the
+    dip candle's extreme — the entry on the user's chart.
+
+    SELL: close < EMA9 and close < dip LOW.   BUY: close > EMA9 and close > dip HIGH.
+    Nothing is taken after the cutoff. Returns (bar, close) or None.
+    """
+    bars = ordered_bars(day, row["symbol"])
+    if not bars or not row.get("dip_bar"):
+        return None
+    sign = 1 if row["side"] == "BUY" else -1
+    dip_t = stamp(row["dip_bar"])
+    # the dip candle's own extreme, straight off the tape (recorded rows do not
+    # always carry it), falling back to whatever the row holds
+    dipb = next((b for t, dt, b in bars if dt == row["dip_bar"]), None)
+    if dipb is not None:
+        row.setdefault("dip_low", num(dipb[2]))
+        row.setdefault("dip_high", num(dipb[1]))
+        if row.get("dip_low") is None:
+            row["dip_low"] = num(dipb[2])
+        if row.get("dip_high") is None:
+            row["dip_high"] = num(dipb[1])
+    ext = num(row.get("dip_low")) if sign < 0 else num(row.get("dip_high"))
+    if ext is None:
+        return None
+    cutoff_dt = datetime.fromisoformat(day["date"] + "T" + ENTRY_CUTOFF).replace(
+        tzinfo=bars[0][0].tzinfo)
+    for t, dt, b in bars:
+        if t <= dip_t:
+            continue
+        if t + timedelta(minutes=5) >= cutoff_dt:
+            break
+        c, e9 = num(b[3]), num(b[5])
+        if c is None or e9 is None:
+            continue
+        back = (c < e9) if sign < 0 else (c > e9)
+        clear = (c < ext) if sign < 0 else (c > ext)
+        if back and clear:
+            return t, c
+    return None
+
+
+# ---------------------------------------------------------------------------
 # simulation
 # ---------------------------------------------------------------------------
 def build_windows(row, bars):
@@ -762,6 +808,7 @@ def void_candidates(day):
 EXCLUDED: list = []
 VOIDED: list = []
 DROPPED: list = []      # entry candle already closed through the swing target
+NOENTRY: list = []      # no candle ever closed past EMA9 *and* the dip extreme
 
 
 def build():
@@ -826,6 +873,9 @@ def build():
                                       note="recorded event not reproduced"))
             row["is_fno"] = sym.upper() in FNO
             row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
+            if not _apply_entry(row, day):
+                _no_entry(row)
+                continue
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
             if row["exit_why"] == "target_behind_entry":
@@ -842,6 +892,9 @@ def build():
                 v["origin"] = "replay_only"
                 v["gate"] = "second_dip_void"
                 v["gates_all"] = f"single-dip rule: {v['dip_candles']} candles beyond the EMA"
+                if not _apply_entry(v, day):
+                    _no_entry(v)
+                    continue
                 _finalise(v, day, bars_by_sym)
                 v.update(simulate(v, v["_win"]))
                 if v.get("exit_why") == "target_behind_entry":
@@ -863,6 +916,9 @@ def build():
                        tier=tier_of(c.get("signal")))
             row["is_fno"] = row["symbol"].upper() in FNO
             row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
+            if not _apply_entry(row, day):
+                _no_entry(row)
+                continue
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
             if row["exit_why"] == "target_behind_entry":
@@ -892,6 +948,27 @@ def build():
     return days, rows, selfcheck, day_stats
 
 
+def _apply_entry(row, day):
+    """Move the entry onto the confirmed candle (close past EMA9 *and* dip extreme).
+
+    Returns False when no such candle exists before the cutoff — the setup never
+    gave an entry, so the candidate leaves the population.
+    """
+    row["engine_entry"] = num(row.get("entry"))
+    row["engine_reclaim_bar"] = row.get("reclaim_bar")
+    hit = confirmed_entry(row, day)
+    if hit is None:
+        row["entry"] = None
+        return False
+    t, close = hit
+    row["entry"] = close
+    row["reclaim_bar"] = t.isoformat()
+    row["entry_bar_close"] = close
+    if row.get("dip_bar"):
+        row["dip_to_reclaim_min"] = (t - stamp(row["dip_bar"])).total_seconds() / 60.0
+    return True
+
+
 def _drop(row):
     """Record a candidate the entry candle already closed past — never traded."""
     DROPPED.append(dict(date=row["date"], symbol=row["symbol"], side=row["side"],
@@ -902,6 +979,15 @@ def _drop(row):
                         is_fno=row.get("is_fno"),
                         detail=("the entry candle closed already through the swing "
                                 "target, so the move the trade was for had happened")))
+
+
+def _no_entry(row):
+    NOENTRY.append(dict(date=row["date"], symbol=row["symbol"], side=row["side"],
+                        kind=row.get("kind"), gate=row.get("gate"),
+                        signal=row.get("signal"), dip_time=hhmm(row.get("dip_bar")),
+                        is_fno=row.get("is_fno"),
+                        detail=("the dip was never confirmed: no candle before the cutoff "
+                                "closed back through EMA9 and through the dip extreme")))
 
 
 def _finalise(row, day, bars_by_sym):
@@ -1052,6 +1138,11 @@ def main():
             recorded=sum(x["recorded"] for x in EXCLUDED),
             filtered=sum(x["filtered"] for x in EXCLUDED),
             by_day=EXCLUDED),
+        no_confirmed_entry=dict(
+            n=sum(1 for d in NOENTRY if d["is_fno"]),
+            n_all=len(NOENTRY),
+            by_kind=dict(Counter(d["kind"] for d in NOENTRY if d["is_fno"])),
+            rows=sorted([d for d in NOENTRY if d["is_fno"]], key=lambda d: (d["date"], d["symbol"]))),
         dropped_target_ahead=dict(
             n=sum(1 for d in DROPPED if d["is_fno"]),
             n_all=len(DROPPED),
@@ -1420,10 +1511,15 @@ def period_table(rows):
                                    profit_factor=m["profit_factor"],
                                    avg_rr=m["avg_rr"], avg_risk_pct=m["avg_risk_pct"])
         m = metrics(sub)
-        table["ALL"] = dict(n=m["n"], win_rate=m["win_rate"], expectancy_r=m["expectancy_r"],
-                            net_expectancy_r=m["net_expectancy_r"],
-                            profit_factor=m["profit_factor"], avg_rr=m["avg_rr"],
-                            avg_risk_pct=m["avg_risk_pct"])
+        if m.get("n"):
+            table["ALL"] = dict(n=m["n"], win_rate=m["win_rate"], expectancy_r=m["expectancy_r"],
+                                net_expectancy_r=m["net_expectancy_r"],
+                                profit_factor=m["profit_factor"], avg_rr=m["avg_rr"],
+                                avg_risk_pct=m["avg_risk_pct"])
+        else:
+            table["ALL"] = dict(n=0, win_rate=None, expectancy_r=None,
+                                net_expectancy_r=None, profit_factor=None, avg_rr=None,
+                                avg_risk_pct=None)
         out[period] = table
     return out
 
