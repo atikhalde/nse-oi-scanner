@@ -422,28 +422,29 @@ def gate_flags(event, outbox):
 # the entry: the reclaim close that also clears the dip extreme
 # ---------------------------------------------------------------------------
 def confirmed_entry(row, day):
-    """First candle after the dip that closes back through EMA9 *and* through the
-    dip candle's extreme — the entry on the user's chart.
+    """The user's entry, exactly as read off his chart.
 
-    SELL: close < EMA9 and close < dip LOW.   BUY: close > EMA9 and close > dip HIGH.
-    Nothing is taken after the cutoff. Returns (bar, close) or None.
+    The pullback leg starts at the engine's dip (the first candle closing beyond
+    EMA9/EMA15 against the trade side). While the leg keeps making new extremes
+    it is still extending, and the dip candle is whichever candle made the
+    leg's extreme last (RADICO 12-24: 11:20 first close above EMA9, highs keep
+    pressing to 4,245.00 on the 11:35 candle, so that candle is the dip).
+
+    The entry is the first candle *after* the dip candle that closes back
+    through EMA9 -- no requirement to clear the dip extreme. RADICO 12-24:
+    the 11:40 close 4,228.60.
+
+    Returns (entry_dt, entry_close, dip_dt, dip_high, dip_low) or None.
     """
     bars = ordered_bars(day, row["symbol"])
     if not bars or not row.get("dip_bar"):
         return None
     sign = 1 if row["side"] == "BUY" else -1
-    dip_t = stamp(row["dip_bar"])
-    # the dip candle's own extreme, straight off the tape (recorded rows do not
-    # always carry it), falling back to whatever the row holds
-    dipb = next((b for t, dt, b in bars if dt == row["dip_bar"]), None)
-    if dipb is not None:
-        row.setdefault("dip_low", num(dipb[2]))
-        row.setdefault("dip_high", num(dipb[1]))
-        if row.get("dip_low") is None:
-            row["dip_low"] = num(dipb[2])
-        if row.get("dip_high") is None:
-            row["dip_high"] = num(dipb[1])
-    ext = num(row.get("dip_low")) if sign < 0 else num(row.get("dip_high"))
+    dip0 = next(((t, dt, b) for t, dt, b in bars if dt == row["dip_bar"]), None)
+    if dip0 is None:
+        return None
+    dip_t, _, dip_b = dip0
+    ext = num(dip_b[1]) if sign < 0 else num(dip_b[2])
     if ext is None:
         return None
     cutoff_dt = datetime.fromisoformat(day["date"] + "T" + ENTRY_CUTOFF).replace(
@@ -453,13 +454,17 @@ def confirmed_entry(row, day):
             continue
         if t + timedelta(minutes=5) >= cutoff_dt:
             break
-        c, e9 = num(b[3]), num(b[5])
-        if c is None or e9 is None:
+        h, l, c, e9 = num(b[1]), num(b[2]), num(b[3]), num(b[5])
+        if None in (h, l, c, e9):
+            continue
+        beyond = (h > ext) if sign < 0 else (l < ext)
+        if beyond:                       # the leg is still pressing: new dip candle
+            ext = h if sign < 0 else l
+            dip_t, dip_b = t, b
             continue
         back = (c < e9) if sign < 0 else (c > e9)
-        clear = (c < ext) if sign < 0 else (c > ext)
-        if back and clear:
-            return t, c
+        if back:
+            return t, c, dip_t, num(dip_b[1]), num(dip_b[2])
     return None
 
 
@@ -956,16 +961,19 @@ def _apply_entry(row, day):
     """
     row["engine_entry"] = num(row.get("entry"))
     row["engine_reclaim_bar"] = row.get("reclaim_bar")
+    row["engine_dip_bar"] = row.get("dip_bar")
     hit = confirmed_entry(row, day)
     if hit is None:
         row["entry"] = None
         return False
-    t, close = hit
+    t, close, dip_dt, dip_hi, dip_lo = hit
     row["entry"] = close
     row["reclaim_bar"] = t.isoformat()
     row["entry_bar_close"] = close
-    if row.get("dip_bar"):
-        row["dip_to_reclaim_min"] = (t - stamp(row["dip_bar"])).total_seconds() / 60.0
+    # the dip candle is the candle that made the leg's extreme last
+    row["dip_bar"] = dip_dt.isoformat()
+    row["dip_high"], row["dip_low"] = dip_hi, dip_lo
+    row["dip_to_reclaim_min"] = (t - dip_dt).total_seconds() / 60.0
     return True
 
 
