@@ -49,12 +49,14 @@ def seeds_of(symbol, day):
     cache = R.shared.symbol_history(symbol, day)
     end = pd.Timestamp(f"{day} 15:30", tz=model.IST)
     _, rows = R.analyze((symbol, bars, cache, None, end))
-    return [r for r in rows if r[1] is not None], bars
+    # A bar can carry several simultaneous chart labels; keep every row that
+    # seeds at least one of them (R.row_labels holds the painted set).
+    return [r for r in rows if R.row_labels(r)], bars
 
 
 def run_seed(symbol, day, row):
     """Replicate apply(): seed, then the direct-BOS search, with a trace."""
-    bar, code, name, context = row
+    bar, code, name, context = row[0], row[1], row[2], row[3]
     st = model.fresh_state(day)
     ctx = pd.DataFrame(context)
     key = model.seed(st, symbol, code, name, bar, ctx)

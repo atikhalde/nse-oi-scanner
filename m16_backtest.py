@@ -15,14 +15,19 @@ def replay_saved(audit):
     start = text.index('COMPLETE SAVED AUDIT')
     saved = ast.literal_eval(text[text.index('\n', start)+1:])
     st = M.fresh_state(saved['date'])
-    labels = {(r['symbol'], r['bar']): r for r in saved['signal_audit']}
+    # A bar can carry several simultaneous chart labels (the runner seeds the
+    # whole painted set), so keep every audit row for a bar, not the last one.
+    labels = defaultdict(list)
+    for r in saved['signal_audit']:
+        labels[(r['symbol'], r['bar'])].append(r)
     contexts = defaultdict(list)
     for dt, sym, bar in sorted((dt, sym, b) for sym, bars in saved['audit_bars'].items() for dt, b in bars.items()):
         now = M.stamp(dt)+pd.Timedelta(minutes=5, seconds=1)
         M.closed_bar(st, sym, bar, now)
         contexts[sym].append(bar)
-        row = labels.get((sym, dt))
-        if row and row.get('code') is not None:
+        for row in labels.get((sym, dt), ()):
+            if row.get('code') is None:
+                continue
             context = pd.DataFrame(contexts[sym][-24:])
             key = M.seed(st, sym, int(row['code']), row.get('signal', ''), bar, context)
             if key:

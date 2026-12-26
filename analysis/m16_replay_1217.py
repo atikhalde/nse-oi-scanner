@@ -167,7 +167,10 @@ def inject_rows(sym: str, rows: list) -> list:
     emas = RECORDED_EMA17.get(sym) or {}
     labels = RECORDED_LABELS.get(sym) or {}
     out = []
-    for bar, code, name, context in rows:
+    for row in rows:
+        # analyze() rows carry the painted label set as a fifth field; the
+        # replay only reads the bar/context, so unpack the first four.
+        bar, code, name, context = row[0], row[1], row[2], row[3]
         ts = model.stamp(bar["dt"])
         e = emas.get(ts)
         if e and e[0] is not None:

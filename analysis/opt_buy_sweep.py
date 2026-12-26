@@ -41,7 +41,9 @@ import m16_opt_pullback as opt                       # noqa: E402
 import opt_alert_ledger_pdf as L                     # noqa: E402
 import pullback_gate_audit as aud                    # noqa: E402
 
+SESSION = "2026-12-24"
 STATE = ROOT / "state16.json"
+CHART_SEEDS = ROOT / "analysis" / "m16-chart-seeds-2026-12-24.json"
 KNOWN_SELL = {("DMART", "10:35"), ("LTM", "10:55"), ("MCX", "11:15")}
 OUT = ROOT / "analysis" / "m16-opt-buy-sweep.json"
 
@@ -101,6 +103,56 @@ def simulate(alert, bars):
     return dict(exit=hhmm(exit_dt), exit_px=round(exit_px, 2), exit_why=exit_why,
                 exit_r=exit_r, net_r=net_r, cost_r=exit_r - net_r, mfe_r=mfe, mae_r=mae,
                 hold_min=hold, qty=qty, risk=risk, risk_pct=risk / entry * 100.0)
+
+
+def load_chart_overrides(path=CHART_SEEDS):
+    """Seeds read off the app's chart where the tape's own row disagrees.
+
+    ``state16.json`` carries one code per bar - the scanner table cell the old
+    runner seeded from - so a symbol whose chart paints a different label, or
+    the same label on a different candle, cannot be corrected from the tape.
+    The chart is the reference, so a reading of it replaces that symbol's tape
+    seed outright (all sides: the tape's VMM row is a BUY the chart never
+    paints, and keeping it would keep a phantom seat alive).
+
+    Returns ``(overrides, meta)``; ``meta`` is empty when no file is present, so
+    the sweep is unchanged for a session nobody has read the chart for.
+    """
+    if not path.exists():
+        return {}, {}
+    doc = json.loads(path.read_text())
+    if str(doc.get("session")) != SESSION:
+        raise SystemExit(f"{path.name} is for session {doc.get('session')}, not {SESSION}")
+    overrides, used = {}, []
+    for item in doc.get("seeds") or []:
+        symbol = str(item["symbol"]).strip().upper()
+        side = str(item["side"]).strip().upper()
+        bar = str(item["bar"])
+        if side not in ("BUY", "SELL") or not bar:
+            raise SystemExit(f"{path.name}: {symbol} needs a side and a bar")
+        overrides.setdefault(symbol, []).append(dict(
+            symbol=symbol, side=side, signal=str(item.get("signal") or ""),
+            seed_dt=bar, seed=hhmm(bar), seed_source="chart",
+            chart=dict(note=item.get("note", ""), tape=item.get("tape") or {})))
+        used.append(dict(symbol=symbol, side=side, signal=str(item.get("signal") or ""),
+                         seed=hhmm(bar), tape=(item.get("tape") or {}),
+                         note=item.get("note", "")))
+    meta = dict(file=str(path.relative_to(ROOT)), session=doc.get("session"),
+                observed=doc.get("observed"), source=doc.get("source"),
+                why=doc.get("why"), used=used, replaced_symbols=sorted(overrides))
+    return overrides, meta
+
+
+def apply_chart_overrides(seeds, overrides):
+    """Replace every tape seed of an overridden symbol with the chart's seeds.
+
+    Pure: the returned list is new, and every seed carries ``seed_source``
+    ("tape" or "chart") so the report can say where its seed came from.
+    """
+    kept = [dict(s, seed_source=s.get("seed_source", "tape"))
+            for s in seeds if s["symbol"] not in overrides]
+    added = [dict(s) for symbol in sorted(overrides) for s in overrides[symbol]]
+    return kept + added
 
 
 def setup_seeds():
@@ -177,10 +229,10 @@ def sweep_side(seeds, side, cfg):
             reasons[reason] += 1
             audit.append(dict(symbol=sym, signal=s["signal"], seed=s["seed"],
                               seed_dt=s["seed_dt"], outcome="refused", reason=reason,
-                              candidates=tried))
+                              candidates=tried, seed_source=s.get("seed_source", "tape")))
             continue
         row = dict(symbol=sym, side=side, seed=s["seed"], seed_signal=s["signal"],
-                   seed_dt=s["seed_dt"],
+                   seed_dt=s["seed_dt"], seed_source=s.get("seed_source", "tape"),
                    dip=hhmm(hit["dip_bar"]), entry=hhmm(hit["entry_bar"]),
                    entry_dt=hit["entry_bar"], dip_dt=hit["dip_bar"],
                    px=hit["entry"], sl=hit["sl"], target=hit["target"],
@@ -194,6 +246,7 @@ def sweep_side(seeds, side, cfg):
         alerts.append(row)
         audit.append(dict(symbol=sym, signal=s["signal"], seed=s["seed"],
                           seed_dt=s["seed_dt"], outcome="alert", candidates=tried,
+                          seed_source=s.get("seed_source", "tape"),
                           entry=row["entry"],
                           dip=row["dip"], exit=row["exit"], exit_why=row["exit_why"],
                           exit_r=row["exit_r"], net_r=row["net_r"]))
@@ -222,12 +275,22 @@ def main():
     # F&O universe, the same scope as the live pullback entry, so a non-F&O name
     # must not appear in these tables at all.
     seeds_all = setup_seeds()
+    overrides, chart_meta = load_chart_overrides()
+    if overrides:
+        replaced = [s for s in seeds_all if s["symbol"] in overrides]
+        seeds_all = apply_chart_overrides(seeds_all, overrides)
+        chart_meta["tape_seeds_replaced"] = [
+            dict(symbol=s["symbol"], side=s["side"], signal=s["signal"], seed=s["seed"])
+            for s in sorted(replaced, key=lambda r: r["symbol"])]
+        print(f"chart seeds: {len(chart_meta['used'])} reading(s) in {chart_meta['file']} "
+              f"replace the tape's seed for {', '.join(chart_meta['replaced_symbols'])} "
+              f"({len(replaced)} tape seed(s) dropped)")
     seeds = [s for s in seeds_all if opt.is_fno(s["symbol"]) and opt.is_fno(s["symbol"]) in (True,)]
     seeds = [s for s in seeds if opt.is_fno(s["symbol"])]
     non_fno_seeds = [s for s in seeds_all if not opt.is_fno(s["symbol"])]
     symbols = sorted({s["symbol"] for s in seeds})
     dropped = sorted(s for s in tape if not opt.is_fno(s))
-    print(f"tape: 2026-12-24 · {len(tape)} symbols, {len(symbols)} with an F&O seed "
+    print(f"tape: {SESSION} · {len(tape)} symbols, {len(symbols)} with an F&O seed "
           f"({len(dropped)} non-F&O names on the tape, "
           f"{len(non_fno_seeds)} non-F&O seeds ignored) · "
           f"seeds BUY {sum(1 for s in seeds if s['side'] == 'BUY')} / "
@@ -291,7 +354,8 @@ def main():
                 a["reason"] = "the symbol's alert went to the " + other + " side"
         if side == "BUY":
             pass
-    res["meta"] = dict(session="2026-12-24", symbols=len(symbols),
+    res["meta"] = dict(session=SESSION, symbols=len(symbols),
+                       chart_seeds=chart_meta or None,
                        seeds="state16.json setups (the engine's own signals)",
                        seed_source="state16.json -> setups[].signal_bar",
                        seed_count={s: sum(1 for x in seeds if x["side"] == s) for s in ("SELL", "BUY")},

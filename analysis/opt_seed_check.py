@@ -4,13 +4,20 @@ The base pullback audit (`analysis/opt_pullback_seed_check.py`) proves the seed
 is a real entry and that the pullback rule treats both sides identically. This
 does the same job for the OPT re-entry on top of it:
 
-1. **the seed set is the engine's, per side.** The sweep's seeds are compared
-   back to `state16.json -> setups[]`: every F&O setup appears once, on its own
-   side, with the label the engine wrote on it, and no setup is run twice or
-   dropped. 58 BUY + 109 SELL = the 167 F&O setups; the two lists are disjoint.
+1. **the seed set is the engine's, per side.** The sweep's *tape* seeds are
+   compared back to `state16.json -> setups[]`: every F&O setup of a symbol the
+   chart did not correct appears once, on its own side, with the label the
+   engine wrote on it, and no setup is run twice or dropped. On 2026-12-24 that
+   is 56 BUY + 109 SELL = 165 setups, the two lists disjoint. The chart readings
+   (`analysis/m16-chart-seeds-2026-12-24.json`) are held to a different bar: the
+   two symbols they override must keep **no** tape seed, and each reading must
+   match the file's symbol, side, code and candle exactly. A reading is not a
+   setup, so it is never counted as one — VMM's chart seed is a SELL on a symbol
+   whose only recorded setup is a BUY.
 2. **every alert belongs to a seed of its own side.** Symbol, side, signal and
-   seed bar of each of the eight alerts are checked against the setup they name,
-   and the rule is re-run from that seed to confirm it produces that row.
+   seed bar of each alert are checked against the setup it names — or, for a
+   chart-seeded row, against the reading in the file — and the rule is re-run
+   from that seed to confirm it produces that row.
 3. **every alert satisfies the rule on the raw bars**, recomputed here rather
    than trusted: a leg of at least 30 minutes, a reclaim that is the candle
    right after the dip, a close back through EMA9 on the alert's side, a close
@@ -71,16 +78,29 @@ def main():
     by_seed = {(s["symbol"], s["signal_bar"], s["side"]): s for s in fno}
 
     # --- 1. the seed set, per side -----------------------------------------
+    # A chart reading is not a setup: it replaces the tape's seed for that
+    # symbol precisely because the tape cannot hold it. So the two are audited
+    # apart — the tape seeds must still cover the engine exactly, and the chart
+    # readings must match their file and leave no tape seed of their own symbol.
+    chart = (sweep.get("meta") or {}).get("chart_seeds") or {}
+    readings = {(c["symbol"], c["side"], c["seed"]): c for c in chart.get("used") or []}
+    overridden = set(chart.get("replaced_symbols") or [])
     sweep_seeds = {"BUY": sweep["BUY"]["seeds"], "SELL": sweep["SELL"]["seeds"]}
-    bu = {(a["symbol"], a["seed_dt"], "BUY") for a in sweep_seeds["BUY"]}
-    se = {(a["symbol"], a["seed_dt"], "SELL") for a in sweep_seeds["SELL"]}
+    tape_seeds = {side: [a for a in sweep_seeds[side] if a.get("seed_source", "tape") == "tape"]
+                  for side in ("BUY", "SELL")}
+    chart_seeds = {side: [a for a in sweep_seeds[side] if a.get("seed_source") == "chart"]
+                   for side in ("BUY", "SELL")}
+    bu = {(a["symbol"], a["seed_dt"], "BUY") for a in tape_seeds["BUY"]}
+    se = {(a["symbol"], a["seed_dt"], "SELL") for a in tape_seeds["SELL"]}
     engine = {(s["symbol"], s["signal_bar"], s["side"]) for s in fno}
+    engine_kept = {k for k in engine if k[0] not in overridden}
     report["seeds"] = {
         "state_setups": len(setups), "state_fno_setups": len(fno),
         "sweep_BUY": len(bu), "sweep_SELL": len(se),
-        "union_is_engine": len(bu | se) == len(engine) and (bu | se) == engine,
+        "chart_readings": len(readings), "overridden_symbols": sorted(overridden),
+        "union_is_engine": (bu | se) == engine_kept and not ((bu | se) - engine),
         "disjoint": not (bu & se),
-        "missing": sorted(engine - (bu | se)), "invented": sorted((bu | se) - engine),
+        "missing": sorted(engine_kept - (bu | se)), "invented": sorted((bu | se) - engine),
         "labels": {},
     }
     for side, keys in (("BUY", bu), ("SELL", se)):
@@ -94,6 +114,30 @@ def main():
         report["seeds"]["labels"][side] = {"seeds": len(keys), "label_side_conflicts": bad}
         if bad:
             fail(f"{side}: {len(bad)} seeds carry a label of the other side")
+
+    # the chart readings: each one is the file's own, and it replaced its symbol
+    chart_bad = []
+    for side in ("BUY", "SELL"):
+        for a in chart_seeds[side]:
+            reading = readings.get((a["symbol"], side, a["seed"]))
+            if reading is None:
+                chart_bad.append([a["symbol"], a["seed"], "not in the chart file"])
+            elif reading.get("signal") != a.get("signal"):
+                chart_bad.append([a["symbol"], a["seed"], f'{a.get("signal")} != {reading.get("signal")}'])
+    report["seeds"]["chart"] = {
+        "readings": len(chart_seeds["BUY"]) + len(chart_seeds["SELL"]),
+        "per_side": {side: len(chart_seeds[side]) for side in ("BUY", "SELL")},
+        "unmatched": chart_bad,
+        "tape_seeds_left_on_overridden": sorted(
+            {a["symbol"] for side in ("BUY", "SELL") for a in tape_seeds[side]
+             if a["symbol"] in overridden}),
+    }
+    if chart_bad:
+        fail(f"{len(chart_bad)} chart seeds do not match the chart reading file")
+    if report["seeds"]["chart"]["tape_seeds_left_on_overridden"]:
+        fail("a symbol the chart corrected still carries a tape seed")
+    if overridden and not readings:
+        fail("the sweep names overridden symbols but records no readings")
     if report["seeds"]["missing"] or report["seeds"]["invented"]:
         fail("the sweep's seed list is not the engine's setup list")
     if not report["seeds"]["disjoint"]:
@@ -106,15 +150,28 @@ def main():
     report["rows"] = {"BUY": len(sweep["BUY"]["rows"]), "SELL": len(sweep["SELL"]["rows"])}
     linked = []
     for r in rows:
-        s = by_seed.get((r["symbol"], r["seed_dt"], r["side"]))
-        ok = s is not None and s.get("signal") == r["seed_signal"]
-        linked.append(dict(symbol=r["symbol"], side=r["side"], seed=r["seed"],
-                           signal=r["seed_signal"], seed_found=s is not None, label_matches=ok))
-        if s is None:
-            fail(f"{r['symbol']} {r['side']}: the alert's seed is not a setup of that side")
-        elif not ok:
-            fail(f"{r['symbol']} {r['side']}: the alert's label {r['seed_signal']} is not the setup's "
-                 f"{s.get('signal')}")
+        if r.get("seed_source") == "chart":
+            reading = readings.get((r["symbol"], r["side"], r["seed"]))
+            ok = reading is not None and reading.get("signal") == r["seed_signal"]
+            linked.append(dict(symbol=r["symbol"], side=r["side"], seed=r["seed"],
+                               signal=r["seed_signal"], seed_found=reading is not None,
+                               label_matches=ok, source="chart"))
+            if reading is None:
+                fail(f"{r['symbol']} {r['side']}: the alert's seed is not in the chart reading file")
+            elif not ok:
+                fail(f"{r['symbol']} {r['side']}: the alert's label {r['seed_signal']} is not the "
+                     f"chart's {reading.get('signal')}")
+        else:
+            s = by_seed.get((r["symbol"], r["seed_dt"], r["side"]))
+            ok = s is not None and s.get("signal") == r["seed_signal"]
+            linked.append(dict(symbol=r["symbol"], side=r["side"], seed=r["seed"],
+                               signal=r["seed_signal"], seed_found=s is not None,
+                               label_matches=ok, source="tape"))
+            if s is None:
+                fail(f"{r['symbol']} {r['side']}: the alert's seed is not a setup of that side")
+            elif not ok:
+                fail(f"{r['symbol']} {r['side']}: the alert's label {r['seed_signal']} is not the "
+                     f"setup's {s.get('signal')}")
         # re-run the rule from that seed, up to the alert's own candle
         bars = L.bars_for(r["symbol"])
         hist = [b for b in bars if str(b["dt"]) <= r["entry_dt"]]
@@ -240,7 +297,14 @@ def main():
           f"disjoint {s['disjoint']}")
     for side in ("BUY", "SELL"):
         l = s["labels"][side]
-        print(f"  {side} labels: {l['seeds']} seeds, {len(l['label_side_conflicts'])} of the other side")
+        print(f"  {side} labels: {l['seeds']} tape seeds, "
+              f"{len(l['label_side_conflicts'])} of the other side, "
+              f"{s['chart']['per_side'][side]} chart readings")
+    if s["chart"]["readings"]:
+        print(f'  chart readings: {s["chart"]["readings"]} on '
+              f'{", ".join(s["overridden_symbols"])} — '
+              f'{len(s["chart"]["unmatched"])} unmatched, '
+              f'{len(s["chart"]["tape_seeds_left_on_overridden"])} tape seeds left')
     print(f"alerts: {report['rows']['BUY']} BUY / {report['rows']['SELL']} SELL · "
           f"each re-run from its own seed, each on the raw bars: "
           f"{report['conditions']['all_hold']}/{report['conditions']['alerts']} hold")

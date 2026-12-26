@@ -4,43 +4,50 @@
  "seeds": {
   "state_setups": 245,
   "state_fno_setups": 167,
-  "sweep_BUY": 58,
+  "sweep_BUY": 56,
   "sweep_SELL": 109,
+  "chart_readings": 2,
+  "overridden_symbols": [
+   "SONACOMS",
+   "VMM"
+  ],
   "union_is_engine": true,
   "disjoint": true,
   "missing": [],
   "invented": [],
   "labels": {
    "BUY": {
-    "seeds": 58,
+    "seeds": 56,
     "label_side_conflicts": []
    },
    "SELL": {
     "seeds": 109,
     "label_side_conflicts": []
    }
+  },
+  "chart": {
+   "readings": 2,
+   "per_side": {
+    "BUY": 1,
+    "SELL": 1
+   },
+   "unmatched": [],
+   "tape_seeds_left_on_overridden": []
   }
  },
  "rows": {
-  "BUY": 2,
+  "BUY": 1,
   "SELL": 6
  },
  "links": [
   {
-   "symbol": "VMM",
-   "side": "BUY",
-   "seed": "10:20",
-   "signal": "BUY-EX12",
-   "seed_found": true,
-   "label_matches": true
-  },
-  {
    "symbol": "SONACOMS",
    "side": "BUY",
-   "seed": "10:10",
+   "seed": "10:15",
    "signal": "BUY-EX",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "chart"
   },
   {
    "symbol": "DMART",
@@ -48,7 +55,8 @@
    "seed": "10:00",
    "signal": "SELL-EX1",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   },
   {
    "symbol": "LTM",
@@ -56,7 +64,8 @@
    "seed": "09:30",
    "signal": "SELL-EX3",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   },
   {
    "symbol": "MARUTI",
@@ -64,7 +73,8 @@
    "seed": "10:15",
    "signal": "SELL-EX1",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   },
   {
    "symbol": "MCX",
@@ -72,7 +82,8 @@
    "seed": "10:40",
    "signal": "NORMAL SELL",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   },
   {
    "symbol": "AMBER",
@@ -80,7 +91,8 @@
    "seed": "10:15",
    "signal": "NORMAL SELL",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   },
   {
    "symbol": "MARICO",
@@ -88,23 +100,24 @@
    "seed": "10:45",
    "signal": "SELL-EX1",
    "seed_found": true,
-   "label_matches": true
+   "label_matches": true,
+   "source": "tape"
   }
  ],
  "conditions": {
-  "alerts": 8,
+  "alerts": 7,
   "by_side": {
-   "BUY": 2,
+   "BUY": 1,
    "SELL": 6
   },
-  "all_hold": 8,
+  "all_hold": 7,
   "failures": []
  },
  "mirror": {
   "BUY_seen_as_SELL": {
-   "alerts_when_seen_as_the_other_side": 2,
-   "of_this_side": 2,
-   "matched": 2,
+   "alerts_when_seen_as_the_other_side": 1,
+   "of_this_side": 1,
+   "matched": 1,
    "only_in_reflection": [],
    "only_in_original": [],
    "worst_level_gap_bps": 0.5625
@@ -138,8 +151,8 @@
  },
  "refusals": {
   "BUY": {
-   "seeds": 58,
-   "alerts": 2,
+   "seeds": 57,
+   "alerts": 1,
    "reasons": {
     "candle closes past the window end": 5,
     "entry before the 10:30 window": 14,
@@ -150,11 +163,12 @@
    }
   },
   "SELL": {
-   "seeds": 109,
+   "seeds": 110,
    "alerts": 6,
    "reasons": {
     "candle closes past the window end": 23,
     "entry before the 10:30 window": 7,
+    "no candidate reclaim after the seed": 1,
     "target too close for the stop": 29,
     "the close is on the wrong side of VWAP": 1,
     "the pullback leg is too short": 3,

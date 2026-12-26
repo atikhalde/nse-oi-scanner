@@ -7,6 +7,7 @@
     "seed": "10:00",
     "seed_signal": "SELL-EX1",
     "seed_dt": "2026-12-24T10:00:00+05:30",
+    "seed_source": "tape",
     "dip": "10:30",
     "entry": "10:35",
     "entry_dt": "2026-12-24T10:35:00+05:30",
@@ -37,6 +38,7 @@
     "seed": "09:30",
     "seed_signal": "SELL-EX3",
     "seed_dt": "2026-12-24T09:30:00+05:30",
+    "seed_source": "tape",
     "dip": "10:50",
     "entry": "10:55",
     "entry_dt": "2026-12-24T10:55:00+05:30",
@@ -67,6 +69,7 @@
     "seed": "10:15",
     "seed_signal": "SELL-EX1",
     "seed_dt": "2026-12-24T10:15:00+05:30",
+    "seed_source": "tape",
     "dip": "11:10",
     "entry": "11:15",
     "entry_dt": "2026-12-24T11:15:00+05:30",
@@ -97,6 +100,7 @@
     "seed": "10:40",
     "seed_signal": "NORMAL SELL",
     "seed_dt": "2026-12-24T10:40:00+05:30",
+    "seed_source": "tape",
     "dip": "11:10",
     "entry": "11:15",
     "entry_dt": "2026-12-24T11:15:00+05:30",
@@ -127,6 +131,7 @@
     "seed": "10:15",
     "seed_signal": "NORMAL SELL",
     "seed_dt": "2026-12-24T10:15:00+05:30",
+    "seed_source": "tape",
     "dip": "11:20",
     "entry": "11:25",
     "entry_dt": "2026-12-24T11:25:00+05:30",
@@ -157,6 +162,7 @@
     "seed": "10:45",
     "seed_signal": "SELL-EX1",
     "seed_dt": "2026-12-24T10:45:00+05:30",
+    "seed_source": "tape",
     "dip": "11:20",
     "entry": "11:25",
     "entry_dt": "2026-12-24T11:25:00+05:30",
@@ -188,7 +194,8 @@
    "the reclaim was not the candle right after the dip": 40,
    "target too close for the stop": 29,
    "the close is on the wrong side of VWAP": 1,
-   "the pullback leg is too short": 3
+   "the pullback leg is too short": 3,
+   "no candidate reclaim after the seed": 1
   },
   "summary": {
    "n": 6,
@@ -212,7 +219,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "ASIANPAINT",
@@ -221,7 +229,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "BAJAJ-AUTO",
@@ -230,7 +239,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 69
+    "candidates": 69,
+    "seed_source": "tape"
    },
    {
     "symbol": "BIOCON",
@@ -239,7 +249,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 63
+    "candidates": 63,
+    "seed_source": "tape"
    },
    {
     "symbol": "COFORGE",
@@ -248,7 +259,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 57
+    "candidates": 57,
+    "seed_source": "tape"
    },
    {
     "symbol": "ETERNAL",
@@ -257,7 +269,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 59
+    "candidates": 59,
+    "seed_source": "tape"
    },
    {
     "symbol": "FORCEMOT",
@@ -266,7 +279,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "HINDUNILVR",
@@ -275,7 +289,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "IDFCFIRSTB",
@@ -284,7 +299,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "LTM",
@@ -293,6 +309,7 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "10:55",
     "dip": "10:50",
     "exit": "11:50",
@@ -307,7 +324,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the close is on the wrong side of VWAP",
-    "candidates": 53
+    "candidates": 53,
+    "seed_source": "tape"
    },
    {
     "symbol": "MARICO",
@@ -316,7 +334,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 63
+    "candidates": 63,
+    "seed_source": "tape"
    },
    {
     "symbol": "MPHASIS",
@@ -325,7 +344,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "NAVINFLUOR",
@@ -334,7 +354,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 68
+    "candidates": 68,
+    "seed_source": "tape"
    },
    {
     "symbol": "NESTLEIND",
@@ -343,7 +364,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 63
+    "candidates": 63,
+    "seed_source": "tape"
    },
    {
     "symbol": "OFSS",
@@ -352,7 +374,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "PERSISTENT",
@@ -361,7 +384,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "PGEL",
@@ -370,7 +394,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "CROMPTON",
@@ -379,7 +404,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "LT",
@@ -388,7 +414,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 39
+    "candidates": 39,
+    "seed_source": "tape"
    },
    {
     "symbol": "SUPREMEIND",
@@ -397,7 +424,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 59
+    "candidates": 59,
+    "seed_source": "tape"
    },
    {
     "symbol": "ADANIPORTS",
@@ -406,7 +434,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 43
+    "candidates": 43,
+    "seed_source": "tape"
    },
    {
     "symbol": "ALKEM",
@@ -415,7 +444,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 52
+    "candidates": 52,
+    "seed_source": "tape"
    },
    {
     "symbol": "BAJAJFINSV",
@@ -424,7 +454,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "BAJAJHLDNG",
@@ -433,7 +464,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 39
+    "candidates": 39,
+    "seed_source": "tape"
    },
    {
     "symbol": "DRREDDY",
@@ -442,7 +474,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "GODREJCP",
@@ -451,7 +484,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "HAL",
@@ -460,7 +494,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "MAHABANK",
@@ -469,7 +504,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 59
+    "candidates": 59,
+    "seed_source": "tape"
    },
    {
     "symbol": "MOTHERSON",
@@ -478,7 +514,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 55
+    "candidates": 55,
+    "seed_source": "tape"
    },
    {
     "symbol": "SRF",
@@ -487,7 +524,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "ASTRAL",
@@ -496,7 +534,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 57
+    "candidates": 57,
+    "seed_source": "tape"
    },
    {
     "symbol": "BHARATFORG",
@@ -505,7 +544,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "BHARTIARTL",
@@ -514,7 +554,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 44
+    "candidates": 44,
+    "seed_source": "tape"
    },
    {
     "symbol": "CIPLA",
@@ -523,7 +564,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 54
+    "candidates": 54,
+    "seed_source": "tape"
    },
    {
     "symbol": "DIVISLAB",
@@ -532,7 +574,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 63
+    "candidates": 63,
+    "seed_source": "tape"
    },
    {
     "symbol": "HAVELLS",
@@ -541,7 +584,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "HCLTECH",
@@ -550,7 +594,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "INDUSTOWER",
@@ -559,7 +604,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 48
+    "candidates": 48,
+    "seed_source": "tape"
    },
    {
     "symbol": "INFY",
@@ -568,7 +614,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "ITC",
@@ -577,7 +624,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 52
+    "candidates": 52,
+    "seed_source": "tape"
    },
    {
     "symbol": "SUNPHARMA",
@@ -586,7 +634,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "TCS",
@@ -595,7 +644,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "TECHM",
@@ -604,7 +654,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 40
+    "candidates": 40,
+    "seed_source": "tape"
    },
    {
     "symbol": "TITAN",
@@ -613,7 +664,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "TORNTPHARM",
@@ -622,7 +674,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "WIPRO",
@@ -631,7 +684,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 39
+    "candidates": 39,
+    "seed_source": "tape"
    },
    {
     "symbol": "ZYDUSLIFE",
@@ -640,7 +694,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 63
+    "candidates": 63,
+    "seed_source": "tape"
    },
    {
     "symbol": "GLENMARK",
@@ -649,7 +704,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "NHPC",
@@ -658,7 +714,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 43
+    "candidates": 43,
+    "seed_source": "tape"
    },
    {
     "symbol": "SIEMENS",
@@ -667,7 +724,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 32
+    "candidates": 32,
+    "seed_source": "tape"
    },
    {
     "symbol": "AMBUJACEM",
@@ -676,7 +734,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 47
+    "candidates": 47,
+    "seed_source": "tape"
    },
    {
     "symbol": "BRITANNIA",
@@ -685,7 +744,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "JSWENERGY",
@@ -694,7 +754,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 52
+    "candidates": 52,
+    "seed_source": "tape"
    },
    {
     "symbol": "KFINTECH",
@@ -703,7 +764,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 30
+    "candidates": 30,
+    "seed_source": "tape"
    },
    {
     "symbol": "MAZDOCK",
@@ -712,7 +774,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 57
+    "candidates": 57,
+    "seed_source": "tape"
    },
    {
     "symbol": "NBCC",
@@ -721,7 +784,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "TATAPOWER",
@@ -730,7 +794,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "ULTRACEMCO",
@@ -739,7 +804,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 47
+    "candidates": 47,
+    "seed_source": "tape"
    },
    {
     "symbol": "BDL",
@@ -748,7 +814,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "CONCOR",
@@ -757,7 +824,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 47
+    "candidates": 47,
+    "seed_source": "tape"
    },
    {
     "symbol": "DMART",
@@ -766,6 +834,7 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "10:35",
     "dip": "10:30",
     "exit": "11:45",
@@ -780,7 +849,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "HYUNDAI",
@@ -789,7 +859,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "INDHOTEL",
@@ -798,7 +869,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "LODHA",
@@ -807,7 +879,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 44
+    "candidates": 44,
+    "seed_source": "tape"
    },
    {
     "symbol": "M&M",
@@ -816,7 +889,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the pullback leg is too short",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "OBEROIRLTY",
@@ -825,7 +899,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 52
+    "candidates": 52,
+    "seed_source": "tape"
    },
    {
     "symbol": "SOLARINDS",
@@ -834,7 +909,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "TMPV",
@@ -843,7 +919,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 42
+    "candidates": 42,
+    "seed_source": "tape"
    },
    {
     "symbol": "UPL",
@@ -852,7 +929,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "PAGEIND",
@@ -861,7 +939,8 @@
     "seed_dt": "2026-12-24T10:05:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "HDFCBANK",
@@ -870,7 +949,8 @@
     "seed_dt": "2026-12-24T10:10:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 43
+    "candidates": 43,
+    "seed_source": "tape"
    },
    {
     "symbol": "VOLTAS",
@@ -879,7 +959,8 @@
     "seed_dt": "2026-12-24T10:10:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "AMBER",
@@ -888,6 +969,7 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "11:25",
     "dip": "11:20",
     "exit": "15:25",
@@ -902,7 +984,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "BAJFINANCE",
@@ -911,7 +994,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "COCHINSHIP",
@@ -920,7 +1004,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "DABUR",
@@ -929,7 +1014,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 57
+    "candidates": 57,
+    "seed_source": "tape"
    },
    {
     "symbol": "GMRAIRPORT",
@@ -938,7 +1024,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "the pullback leg is too short",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "MARUTI",
@@ -947,6 +1034,7 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "11:15",
     "dip": "11:10",
     "exit": "13:30",
@@ -961,7 +1049,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 35
+    "candidates": 35,
+    "seed_source": "tape"
    },
    {
     "symbol": "SBIN",
@@ -970,7 +1059,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "TATACONSUM",
@@ -979,7 +1069,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "TVSMOTOR",
@@ -988,7 +1079,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 42
+    "candidates": 42,
+    "seed_source": "tape"
    },
    {
     "symbol": "BDL",
@@ -997,7 +1089,8 @@
     "seed_dt": "2026-12-24T10:25:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "HDFCAMC",
@@ -1006,7 +1099,8 @@
     "seed_dt": "2026-12-24T10:25:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "UPL",
@@ -1015,7 +1109,8 @@
     "seed_dt": "2026-12-24T10:25:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "BEL",
@@ -1024,7 +1119,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 47
+    "candidates": 47,
+    "seed_source": "tape"
    },
    {
     "symbol": "EICHERMOT",
@@ -1033,7 +1129,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 56
+    "candidates": 56,
+    "seed_source": "tape"
    },
    {
     "symbol": "JIOFIN",
@@ -1042,7 +1139,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 40
+    "candidates": 40,
+    "seed_source": "tape"
    },
    {
     "symbol": "OIL",
@@ -1051,7 +1149,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 36
+    "candidates": 36,
+    "seed_source": "tape"
    },
    {
     "symbol": "ONGC",
@@ -1060,7 +1159,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 32
+    "candidates": 32,
+    "seed_source": "tape"
    },
    {
     "symbol": "POLYCAB",
@@ -1069,7 +1169,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "CGPOWER",
@@ -1078,7 +1179,8 @@
     "seed_dt": "2026-12-24T10:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 24
+    "candidates": 24,
+    "seed_source": "tape"
    },
    {
     "symbol": "GVT&D",
@@ -1087,7 +1189,8 @@
     "seed_dt": "2026-12-24T10:35:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 39
+    "candidates": 39,
+    "seed_source": "tape"
    },
    {
     "symbol": "MCX",
@@ -1096,6 +1199,7 @@
     "seed_dt": "2026-12-24T10:40:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "11:15",
     "dip": "11:10",
     "exit": "13:00",
@@ -1110,7 +1214,8 @@
     "seed_dt": "2026-12-24T10:40:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 46
+    "candidates": 46,
+    "seed_source": "tape"
    },
    {
     "symbol": "BHEL",
@@ -1119,7 +1224,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 39
+    "candidates": 39,
+    "seed_source": "tape"
    },
    {
     "symbol": "CUMMINSIND",
@@ -1128,7 +1234,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 44
+    "candidates": 44,
+    "seed_source": "tape"
    },
    {
     "symbol": "ENRIN",
@@ -1137,7 +1244,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 40
+    "candidates": 40,
+    "seed_source": "tape"
    },
    {
     "symbol": "MARICO",
@@ -1146,6 +1254,7 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "alert",
     "candidates": 1,
+    "seed_source": "tape",
     "entry": "11:25",
     "dip": "11:20",
     "exit": "15:25",
@@ -1160,7 +1269,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "SHREECEM",
@@ -1169,7 +1279,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "TIINDIA",
@@ -1178,7 +1289,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 48
+    "candidates": 48,
+    "seed_source": "tape"
    },
    {
     "symbol": "ASHOKLEY",
@@ -1187,7 +1299,8 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "KPITTECH",
@@ -1196,7 +1309,8 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 47
+    "candidates": 47,
+    "seed_source": "tape"
    },
    {
     "symbol": "POWERINDIA",
@@ -1205,7 +1319,8 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 40
+    "candidates": 40,
+    "seed_source": "tape"
    },
    {
     "symbol": "SOLARINDS",
@@ -1214,48 +1329,30 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "the pullback leg is too short",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
+   },
+   {
+    "symbol": "VMM",
+    "signal": "SELL-EX15",
+    "seed": "11:15",
+    "seed_dt": "2026-12-24T11:15:00+05:30",
+    "outcome": "refused",
+    "reason": "no candidate reclaim after the seed",
+    "candidates": 0,
+    "seed_source": "chart"
    }
   ]
  },
  "BUY": {
   "rows": [
    {
-    "symbol": "VMM",
-    "side": "BUY",
-    "seed": "10:20",
-    "seed_signal": "BUY-EX12",
-    "seed_dt": "2026-12-24T10:20:00+05:30",
-    "dip": "10:50",
-    "entry": "10:55",
-    "entry_dt": "2026-12-24T10:55:00+05:30",
-    "dip_dt": "2026-12-24T10:50:00+05:30",
-    "px": 86.19999694824219,
-    "sl": 85.55349697113037,
-    "target": 86.846496925354,
-    "risk_pct": 0.7499999999999993,
-    "rr": 2.474164324827046,
-    "leg_min": 30.0,
-    "natural_risk_pct": 0.35635185352694504,
-    "flow": true,
-    "exit": "11:20",
-    "exit_px": 85.55,
-    "exit_why": "SL",
-    "exit_r": -1.0,
-    "net_r": -1.2027753454273542,
-    "cost_r": 0.2027753454273542,
-    "mfe_r": 0.47951306877566074,
-    "mae_r": -5.398295417365369,
-    "hold_min": 25.0,
-    "qty": 1160,
-    "risk": 0.6464999771118158
-   },
-   {
     "symbol": "SONACOMS",
     "side": "BUY",
-    "seed": "10:10",
+    "seed": "10:15",
     "seed_signal": "BUY-EX",
-    "seed_dt": "2026-12-24T10:10:00+05:30",
+    "seed_dt": "2026-12-24T10:15:00+05:30",
+    "seed_source": "chart",
     "dip": "10:55",
     "entry": "11:00",
     "entry_dt": "2026-12-24T11:00:00+05:30",
@@ -1265,7 +1362,7 @@
     "target": 984.5290122985839,
     "risk_pct": 0.7499999999999907,
     "rr": 1.2108097740347739,
-    "leg_min": 45.0,
+    "leg_min": 40.0,
     "natural_risk_pct": 0.4394859355876689,
     "flow": true,
     "exit": "15:25",
@@ -1290,16 +1387,15 @@
    "the pullback leg is too short": 1
   },
   "summary": {
-   "n": 2,
+   "n": 1,
    "wins": 0,
    "win_pct": 0.0,
-   "gross": -0.8718114435087058,
-   "net": -1.054905237556487,
-   "total_net": -2.109810475112974,
-   "mfe": 0.529700588618265,
-   "mae": -3.1630573626617022,
+   "gross": -0.7436228870174115,
+   "net": -0.9070351296856197,
+   "total_net": -0.9070351296856197,
+   "mfe": 0.5798881084608692,
+   "mae": -0.9278193079580351,
    "exits": {
-    "SL": 1,
     "EOD": 1
    }
   },
@@ -1311,7 +1407,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "ADANIENT",
@@ -1320,7 +1417,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the close is on the wrong side of VWAP",
-    "candidates": 53
+    "candidates": 53,
+    "seed_source": "tape"
    },
    {
     "symbol": "ADANIGREEN",
@@ -1329,7 +1427,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "ADANIPORTS",
@@ -1338,7 +1437,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "ADANIPOWER",
@@ -1347,7 +1447,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 66
+    "candidates": 66,
+    "seed_source": "tape"
    },
    {
     "symbol": "BANKBARODA",
@@ -1356,7 +1457,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the close is on the wrong side of VWAP",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "DLF",
@@ -1365,7 +1467,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "FEDERALBNK",
@@ -1374,7 +1477,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "GAIL",
@@ -1383,7 +1487,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 67
+    "candidates": 67,
+    "seed_source": "tape"
    },
    {
     "symbol": "HDFCLIFE",
@@ -1392,7 +1497,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "KOTAKBANK",
@@ -1401,7 +1507,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 68
+    "candidates": 68,
+    "seed_source": "tape"
    },
    {
     "symbol": "LICHSGFIN",
@@ -1410,7 +1517,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 38
+    "candidates": 38,
+    "seed_source": "tape"
    },
    {
     "symbol": "MANAPPURAM",
@@ -1419,7 +1527,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 59
+    "candidates": 59,
+    "seed_source": "tape"
    },
    {
     "symbol": "NTPC",
@@ -1428,7 +1537,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "PRESTIGE",
@@ -1437,7 +1547,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 65
+    "candidates": 65,
+    "seed_source": "tape"
    },
    {
     "symbol": "SAIL",
@@ -1446,7 +1557,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "TATAPOWER",
@@ -1455,7 +1567,8 @@
     "seed_dt": "2026-12-24T09:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "AMBUJACEM",
@@ -1464,7 +1577,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 48
+    "candidates": 48,
+    "seed_source": "tape"
    },
    {
     "symbol": "CHOLAFIN",
@@ -1473,7 +1587,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "COROMANDEL",
@@ -1482,7 +1597,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 51
+    "candidates": 51,
+    "seed_source": "tape"
    },
    {
     "symbol": "HDFCAMC",
@@ -1491,7 +1607,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 65
+    "candidates": 65,
+    "seed_source": "tape"
    },
    {
     "symbol": "HYUNDAI",
@@ -1500,7 +1617,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the close is on the wrong side of VWAP",
-    "candidates": 59
+    "candidates": 59,
+    "seed_source": "tape"
    },
    {
     "symbol": "INDUSTOWER",
@@ -1509,7 +1627,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "INOXWIND",
@@ -1518,7 +1637,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 54
+    "candidates": 54,
+    "seed_source": "tape"
    },
    {
     "symbol": "MUTHOOTFIN",
@@ -1527,7 +1647,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "NYKAA",
@@ -1536,7 +1657,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "POLYCAB",
@@ -1545,7 +1667,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 65
+    "candidates": 65,
+    "seed_source": "tape"
    },
    {
     "symbol": "RBLBANK",
@@ -1554,7 +1677,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 58
+    "candidates": 58,
+    "seed_source": "tape"
    },
    {
     "symbol": "SBICARD",
@@ -1563,7 +1687,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "VEDL",
@@ -1572,7 +1697,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "YESBANK",
@@ -1581,7 +1707,8 @@
     "seed_dt": "2026-12-24T09:35:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "GVT&D",
@@ -1590,7 +1717,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "KPITTECH",
@@ -1599,7 +1727,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 49
+    "candidates": 49,
+    "seed_source": "tape"
    },
    {
     "symbol": "POWERINDIA",
@@ -1608,7 +1737,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "the close is on the wrong side of VWAP",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "SWIGGY",
@@ -1617,7 +1747,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "TRENT",
@@ -1626,7 +1757,8 @@
     "seed_dt": "2026-12-24T09:40:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 66
+    "candidates": 66,
+    "seed_source": "tape"
    },
    {
     "symbol": "CROMPTON",
@@ -1635,7 +1767,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "ICICIGI",
@@ -1644,7 +1777,8 @@
     "seed_dt": "2026-12-24T09:45:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 52
+    "candidates": 52,
+    "seed_source": "tape"
    },
    {
     "symbol": "DELHIVERY",
@@ -1653,7 +1787,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "NATIONALUM",
@@ -1662,7 +1797,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "NYKAA",
@@ -1671,7 +1807,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 62
+    "candidates": 62,
+    "seed_source": "tape"
    },
    {
     "symbol": "VBL",
@@ -1680,7 +1817,8 @@
     "seed_dt": "2026-12-24T09:50:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 64
+    "candidates": 64,
+    "seed_source": "tape"
    },
    {
     "symbol": "ANGELONE",
@@ -1689,7 +1827,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 50
+    "candidates": 50,
+    "seed_source": "tape"
    },
    {
     "symbol": "IEX",
@@ -1698,7 +1837,8 @@
     "seed_dt": "2026-12-24T09:55:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 53
+    "candidates": 53,
+    "seed_source": "tape"
    },
    {
     "symbol": "NAVINFLUOR",
@@ -1707,7 +1847,8 @@
     "seed_dt": "2026-12-24T10:00:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 42
+    "candidates": 42,
+    "seed_source": "tape"
    },
    {
     "symbol": "APLAPOLLO",
@@ -1716,7 +1857,8 @@
     "seed_dt": "2026-12-24T10:05:00+05:30",
     "outcome": "refused",
     "reason": "entry before the 10:30 window",
-    "candidates": 61
+    "candidates": 61,
+    "seed_source": "tape"
    },
    {
     "symbol": "ABB",
@@ -1725,7 +1867,8 @@
     "seed_dt": "2026-12-24T10:10:00+05:30",
     "outcome": "refused",
     "reason": "the pullback leg is too short",
-    "candidates": 60
+    "candidates": 60,
+    "seed_source": "tape"
    },
    {
     "symbol": "COALINDIA",
@@ -1734,21 +1877,8 @@
     "seed_dt": "2026-12-24T10:10:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 54
-   },
-   {
-    "symbol": "SONACOMS",
-    "signal": "BUY-EX",
-    "seed": "10:10",
-    "seed_dt": "2026-12-24T10:10:00+05:30",
-    "outcome": "alert",
-    "candidates": 1,
-    "entry": "11:00",
-    "dip": "10:55",
-    "exit": "15:25",
-    "exit_why": "EOD",
-    "exit_r": -0.7436228870174115,
-    "net_r": -0.9070351296856197
+    "candidates": 54,
+    "seed_source": "tape"
    },
    {
     "symbol": "LTF",
@@ -1757,21 +1887,8 @@
     "seed_dt": "2026-12-24T10:15:00+05:30",
     "outcome": "refused",
     "reason": "target too close for the stop",
-    "candidates": 53
-   },
-   {
-    "symbol": "VMM",
-    "signal": "BUY-EX12",
-    "seed": "10:20",
-    "seed_dt": "2026-12-24T10:20:00+05:30",
-    "outcome": "alert",
-    "candidates": 1,
-    "entry": "10:55",
-    "dip": "10:50",
-    "exit": "11:20",
-    "exit_why": "SL",
-    "exit_r": -1.0,
-    "net_r": -1.2027753454273542
+    "candidates": 53,
+    "seed_source": "tape"
    },
    {
     "symbol": "ATHERENERG",
@@ -1780,7 +1897,8 @@
     "seed_dt": "2026-12-24T10:25:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 17
+    "candidates": 17,
+    "seed_source": "tape"
    },
    {
     "symbol": "LAURUSLABS",
@@ -1789,7 +1907,8 @@
     "seed_dt": "2026-12-24T10:25:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 42
+    "candidates": 42,
+    "seed_source": "tape"
    },
    {
     "symbol": "JINDALSTEL",
@@ -1798,7 +1917,8 @@
     "seed_dt": "2026-12-24T10:30:00+05:30",
     "outcome": "refused",
     "reason": "the reclaim was not the candle right after the dip",
-    "candidates": 29
+    "candidates": 29,
+    "seed_source": "tape"
    },
    {
     "symbol": "INDIGO",
@@ -1807,7 +1927,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 45
+    "candidates": 45,
+    "seed_source": "tape"
    },
    {
     "symbol": "LUPIN",
@@ -1816,7 +1937,8 @@
     "seed_dt": "2026-12-24T10:45:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 26
+    "candidates": 26,
+    "seed_source": "tape"
    },
    {
     "symbol": "UNIONBANK",
@@ -1825,7 +1947,8 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 48
+    "candidates": 48,
+    "seed_source": "tape"
    },
    {
     "symbol": "YESBANK",
@@ -1834,18 +1957,85 @@
     "seed_dt": "2026-12-24T10:50:00+05:30",
     "outcome": "refused",
     "reason": "candle closes past the window end",
-    "candidates": 36
+    "candidates": 36,
+    "seed_source": "tape"
+   },
+   {
+    "symbol": "SONACOMS",
+    "signal": "BUY-EX",
+    "seed": "10:15",
+    "seed_dt": "2026-12-24T10:15:00+05:30",
+    "outcome": "alert",
+    "candidates": 1,
+    "seed_source": "chart",
+    "entry": "11:00",
+    "dip": "10:55",
+    "exit": "15:25",
+    "exit_why": "EOD",
+    "exit_r": -0.7436228870174115,
+    "net_r": -0.9070351296856197
    }
   ]
  },
  "meta": {
   "session": "2026-12-24",
   "symbols": 147,
+  "chart_seeds": {
+   "file": "analysis/m16-chart-seeds-2026-12-24.json",
+   "session": "2026-12-24",
+   "observed": "2026-12-26",
+   "source": "the app's 5-minute chart for 2026-12-24, read by the user and reported in chat (2026-12-26)",
+   "why": "state16.json holds ONE code per bar - the scanner table cell the old runner seeded from - and it threw the painted set away. On these two symbols the chart paints a different label or a different candle, so the chart's reading replaces the tape's row for that symbol. Every other symbol keeps the tape's seed.",
+   "used": [
+    {
+     "symbol": "VMM",
+     "side": "SELL",
+     "signal": "SELL-EX15",
+     "seed": "11:15",
+     "tape": {
+      "side": "BUY",
+      "signal": "BUY-EX12",
+      "bar": "2026-12-24T10:20:00+05:30"
+     },
+     "note": "the chart paints no BUY on VMM at all that day; its only label is SELL-EX15 at 11:15"
+    },
+    {
+     "symbol": "SONACOMS",
+     "side": "BUY",
+     "signal": "BUY-EX",
+     "seed": "10:15",
+     "tape": {
+      "side": "BUY",
+      "signal": "BUY-EX",
+      "bar": "2026-12-24T10:10:00+05:30"
+     },
+     "note": "same label, one candle later on the chart"
+    }
+   ],
+   "replaced_symbols": [
+    "SONACOMS",
+    "VMM"
+   ],
+   "tape_seeds_replaced": [
+    {
+     "symbol": "SONACOMS",
+     "side": "BUY",
+     "signal": "BUY-EX",
+     "seed": "10:10"
+    },
+    {
+     "symbol": "VMM",
+     "side": "BUY",
+     "signal": "BUY-EX12",
+     "seed": "10:20"
+    }
+   ]
+  },
   "seeds": "state16.json setups (the engine's own signals)",
   "seed_source": "state16.json -> setups[].signal_bar",
   "seed_count": {
-   "SELL": 109,
-   "BUY": 58
+   "SELL": 110,
+   "BUY": 57
   },
   "seed_signals": {
    "BUY-EX": 29,
@@ -1863,7 +2053,8 @@
    "NORMAL SELL": 26,
    "BUY-REVERSAL1": 3,
    "SELL-EX19": 1,
-   "BUY-EX12": 3
+   "BUY-EX12": 2,
+   "SELL-EX15": 1
   },
   "control_hit": 3,
   "known": [
