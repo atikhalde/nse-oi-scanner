@@ -373,12 +373,12 @@ class EndToEndTests(unittest.TestCase):
 
     SYMBOL = "DMART"          # a real F&O name: the alert only trades F&O
 
-    def run_alert(self, flag, series=None, symbol=None):
+    def run_alert(self, flag, series=None, symbol=None, side=None):
         os.environ["M16_OPT_PULLBACK"] = "1" if flag else "0"
         sym = symbol or self.SYMBOL
         st = model.fresh_state(self.DAY)
         st["mode"] = "offline_replay"
-        st["setups"]["k"] = dict(self.live.setup(self.side, "09:25"), symbol=sym)
+        st["setups"]["k"] = dict(self.live.setup(side or self.side, "09:25"), symbol=sym)
         for b in (series or self.series()):
             st.setdefault("audit_bars", {}).setdefault(sym, {})[b["dt"]] = dict(b)
             now = model.stamp(b["dt"]) + pd.Timedelta(minutes=5, seconds=30)
@@ -425,6 +425,77 @@ class EndToEndTests(unittest.TestCase):
         self.assertAlmostEqual(blob["target"], ev["price"] + (ev["price"] - blob["sl"]),
                                places=4)                     # exactly 1R
         self.assertEqual(blob["dip"]["bar"][11:16], "10:55")
+
+    def lagging_vwap_series(self):
+        """A BUY reclaim that closes UNDER its own candle's VWAP.
+
+        Heavy morning volume around 100.9 pins the session VWAP near 100.6, a
+        dip presses to 99.80 at 10:30, and the 10:35 reclaim closes 100.30 --
+        above EMA9, through the dip high, but 0.3 under the VWAP. Afterwards
+        five huge low-volume-price candles at 99.90 (never under 99.80, so the
+        leg is not re-pressed) drag the CUMULATIVE VWAP down to about 99.95,
+        i.e. under the 10:35 close. Read against a later candle's VWAP the
+        reclaim looks legal; read against its own, it is not.
+        """
+        b = self.live.bar
+        d = self.DAY
+        bars = [b("09:15", 100.90, 100.80, 100.70, day=d, high=101.00, low=100.70, volume=200000),
+                b("09:20", 100.85, 100.80, 100.75, day=d, high=101.00, low=100.75, volume=200000),
+                b("09:25", 100.80, 100.80, 100.78, day=d, high=100.95, low=100.70, volume=200000),
+                b("09:30", 100.50, 101.00, 101.10, day=d, high=101.00, low=100.40,
+                  volume=50000)]                       # the seed: close below EMA9
+        hh, mm, close = 9, 35, 100.25
+        while (hh, mm) <= (10, 25):
+            bars.append(b(f"{hh:02d}:{mm:02d}", close, 100.60, 100.70, day=d,
+                          high=max(close + 0.05, 100.35), low=min(close - 0.10, 100.00),
+                          volume=20000))
+            close -= 0.02
+            mm += 5
+            if mm == 60:
+                hh, mm = hh + 1, 0
+        bars.append(b("10:30", 99.85, 100.30, 100.40, day=d, high=99.95, low=99.80,
+                      volume=30000))                   # the dip: the leg's low
+        bars.append(b("10:35", 100.30, 100.25, 100.35, day=d, high=100.35, low=100.10,
+                      volume=30000))                   # the reclaim, under its own VWAP
+        for hhmm in ("10:40", "10:45", "10:50", "10:55", "11:00"):
+            bars.append(b(hhmm, 99.90, 100.25, 100.30, day=d, high=99.95, low=99.82,
+                          volume=2000000))                 # drags the cumulative VWAP down
+        return bars
+
+    def test_a_reclaim_is_measured_against_its_own_candle_vwap(self):
+        """The VWAP test must be causal, not the VWAP of whichever candle is running.
+
+        evaluate() walks the whole morning every time it is called, so a
+        candidate closed earlier can be re-examined minutes later. Passing the
+        VWAP taken at the CURRENT candle let such a candidate through on a
+        later, friendlier VWAP and then emitted the alert against a back-dated
+        bar -- exactly the three phantom BUY seats (ABB 11:05, HYUNDAI 10:35,
+        POWERINDIA 10:30) that the 2026-12-26 seed audit found. The candidate
+        here is on the wrong side of its own VWAP and must stay rejected no
+        matter how far the morning runs.
+        """
+        series = self.lagging_vwap_series()
+        st = self.run_alert(True, series=series, side="BUY")
+        self.assertEqual([e for e in st["events"] if e["kind"] == opt.KIND], [])
+        # The premise: the reclaim fails its own candle's VWAP, but a later
+        # candle's VWAP would have passed it.
+        hist = [b for b in series if b["dt"] <= f"{self.DAY}T10:35:00+05:30"]
+        own = model.session_vwap({"audit_bars": {self.SYMBOL: {b["dt"]: b for b in hist}}},
+                                 self.SYMBOL, model.stamp(f"{self.DAY}T10:35:00"))
+        later = model.session_vwap({"audit_bars": {self.SYMBOL: {b["dt"]: b for b in series}}},
+                                   self.SYMBOL, model.stamp(f"{self.DAY}T11:00:00"))
+        self.assertGreater(own, 100.30)
+        self.assertLess(later, 100.30)
+
+    def test_the_recorded_reclaim_vwap_is_the_candidates(self):
+        """The audit field must carry the VWAP the candidate itself cleared."""
+        st = self.run_alert(True)
+        setup = st["setups"]["k"]
+        reclaim = model.stamp(setup["po_hit"]["entry_bar"])
+        expect = model.session_vwap(st, self.SYMBOL, reclaim)
+        self.assertAlmostEqual(setup["po_reclaim_vwap"], expect, places=4)
+        ev = next(e for e in st["events"] if e["kind"] == opt.KIND)
+        self.assertAlmostEqual(ev["opt_pullback"]["vwap"], expect, places=4)
 
     def test_only_one_optimized_alert_per_symbol_per_day(self):
         st = self.run_alert(True)
