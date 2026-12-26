@@ -31,8 +31,9 @@ volume + ema9/ema10/ema15 per symbol), the day's `setups`, `events` and
 Trade model (the user's rules, not the engine's)
 ------------------------------------------------
     entry   the reclaim candle's close (the engine's own entry price)
-    stop    BUY  dip candle LOW  * (1 - 0.0002)
-            SELL dip candle HIGH * (1 + 0.0002)
+    stop    BUY  swing LOW  * (1 - 0.0002)   -- lowest LOW from the seed bar to
+            SELL swing HIGH * (1 + 0.0002)     the dip bar (the whole pullback leg,
+                                               not just the dip candle)
     target  BUY  highest HIGH from the seed to the dip candle ("where the dip
                  started")
             SELL lowest LOW over the same window
@@ -433,13 +434,15 @@ def build_windows(row, bars):
     if sign > 0:
         tgt = max(num(b[1]) for t, b in swing if num(b[1]) is not None)
         tgt_local = max(num(b[1]) for t, b in local if num(b[1]) is not None)
+        stop_ext = min(num(b[2]) for t, b in swing if num(b[2]) is not None)
     else:
         tgt = min(num(b[2]) for t, b in swing if num(b[2]) is not None)
         tgt_local = min(num(b[2]) for t, b in local if num(b[2]) is not None)
+        stop_ext = max(num(b[1]) for t, b in swing if num(b[1]) is not None)
     after = [(t, dt, b) for t, dt, b in bars if t > stamp(row["reclaim_bar"])]
     dip_bar = next((b for t, dt, b in bars if dt == row["dip_bar"]), None)
     return dict(target=tgt, target_local=tgt_local, after=after, dip_bar=dip_bar,
-                entry=entry, sign=sign)
+                entry=entry, sign=sign, stop_ext=stop_ext)
 
 
 def sl_level(mode, row, w):
@@ -450,8 +453,10 @@ def sl_level(mode, row, w):
     if w["dip_bar"]:
         dip_lo = num(w["dip_bar"][2]) if dip_lo is None else dip_lo
         dip_hi = num(w["dip_bar"][1]) if dip_hi is None else dip_hi
-    ext = dip_lo if sign > 0 else dip_hi
-    base = ext * (1 - SL_BUFFER * sign) if sign > 0 else ext * (1 + SL_BUFFER)
+    ext = w.get("stop_ext")
+    if ext is None:                     # bar missing: fall back to the dip candle
+        ext = dip_lo if sign > 0 else dip_hi
+    base = ext * (1 - SL_BUFFER) if sign > 0 else ext * (1 + SL_BUFFER)
     if mode == "base":
         return base
     if mode.startswith("buf_"):
@@ -463,8 +468,8 @@ def sl_level(mode, row, w):
         # wider of the two = further from entry
         return min(base, floor) if sign > 0 else max(base, floor)
     if mode == "range":
-        rng = (dip_hi - dip_lo) if sign > 0 else (dip_hi - dip_lo)
-        return (dip_lo - rng) if sign > 0 else (dip_hi + rng)
+        rng = abs((dip_hi or ext) - (dip_lo or ext))
+        return (ext - rng) if sign > 0 else (ext + rng)
     return base
 
 
@@ -756,6 +761,7 @@ def void_candidates(day):
 # ---------------------------------------------------------------------------
 EXCLUDED: list = []
 VOIDED: list = []
+DROPPED: list = []      # entry candle already closed through the swing target
 
 
 def build():
@@ -822,6 +828,9 @@ def build():
             row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
+            if row["exit_why"] == "target_behind_entry":
+                _drop(row)               # entry candle already past the target
+                continue
             rows.append(row)
             day_rows.append(row)
         for v in void_candidates(day):
@@ -835,6 +844,9 @@ def build():
                 v["gates_all"] = f"single-dip rule: {v['dip_candles']} candles beyond the EMA"
                 _finalise(v, day, bars_by_sym)
                 v.update(simulate(v, v["_win"]))
+                if v.get("exit_why") == "target_behind_entry":
+                    _drop(v)
+                    continue
             VOIDED.append(v)
         for c in candidates:
             if c["outcome"] == "reclaim_ok":
@@ -853,6 +865,9 @@ def build():
             row["group"] = "F&O" if row["is_fno"] else "NON-F&O"
             _finalise(row, day, bars_by_sym)
             row.update(simulate(row, row["_win"]))
+            if row["exit_why"] == "target_behind_entry":
+                _drop(row)               # entry candle already past the target
+                continue
             rows.append(row)
             day_rows.append(row)
         # scope decision: this run is the F&O book only, so the non-F&O names
@@ -875,6 +890,18 @@ def build():
             setups=len(day["setups"] or {}),
         ))
     return days, rows, selfcheck, day_stats
+
+
+def _drop(row):
+    """Record a candidate the entry candle already closed past — never traded."""
+    DROPPED.append(dict(date=row["date"], symbol=row["symbol"], side=row["side"],
+                        kind=row.get("kind"), gate=row.get("gate"),
+                        signal=row.get("signal"), entry_time=hhmm(row["reclaim_bar"]),
+                        entry=num(row.get("entry")), sl=num(row.get("sl")),
+                        target=num(row.get("target")),
+                        is_fno=row.get("is_fno"),
+                        detail=("the entry candle closed already through the swing "
+                                "target, so the move the trade was for had happened")))
 
 
 def _finalise(row, day, bars_by_sym):
@@ -1025,6 +1052,12 @@ def main():
             recorded=sum(x["recorded"] for x in EXCLUDED),
             filtered=sum(x["filtered"] for x in EXCLUDED),
             by_day=EXCLUDED),
+        dropped_target_ahead=dict(
+            n=sum(1 for d in DROPPED if d["is_fno"]),
+            n_all=len(DROPPED),
+            rows=sorted([d for d in DROPPED if d["is_fno"]], key=lambda d: (d["date"], d["symbol"])),
+            note=("the entry candle closed already through the swing target, so the move the "
+                  "trade was for had already happened — dropped, not scored")),
         cost_sensitivity=cost_sensitivity(rows),
         friction=friction_math(rows),
         subgroups=subgroup_table(rows),
