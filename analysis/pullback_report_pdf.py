@@ -1,0 +1,1365 @@
+#!/usr/bin/env python3
+"""Build the pullback-reclaim gate audit PDF.
+
+Inputs (written by analysis/pullback_gate_audit.py):
+    analysis/m16-pullback-gated-trades.csv
+    analysis/m16-pullback-gate-summary.json
+
+Output:
+    reports/M16/pullback_gate_audit_<last-session>.pdf
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether, NextPageTemplate,
+                                PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
+
+ROOT = Path(__file__).resolve().parent.parent
+CSV = ROOT / "analysis" / "m16-pullback-gated-trades.csv"
+SUM = ROOT / "analysis" / "m16-pullback-gate-summary.json"
+CHART_DIR = Path("/tmp/pullback_charts")
+CH = {k: CHART_DIR / f"{k}.png" for k in
+      ("funnel", "gate", "cum", "risk", "sweep", "day", "mfe")}
+OUT_DIR = ROOT / "reports" / "M16"
+
+INK = colors.HexColor("#12263a")
+TEAL = colors.HexColor("#0f6b7b")
+ACCENT = colors.HexColor("#b45309")
+GREY = colors.HexColor("#5b6770")
+LIGHT = colors.HexColor("#eef3f6")
+RED = colors.HexColor("#9b1c1c")
+GREEN = colors.HexColor("#166534")
+
+FONT, FONT_B = "Helvetica", "Helvetica-Bold"
+if Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").exists():
+    pdfmetrics.registerFont(TTFont("DejaVu", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+    pdfmetrics.registerFont(TTFont("DejaVu-Bold", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"))
+    plt.rcParams["font.family"] = "DejaVu Sans"
+    FONT, FONT_B = "DejaVu", "DejaVu-Bold"
+
+ss = getSampleStyleSheet()
+BODY = ParagraphStyle("body", parent=ss["BodyText"], fontName=FONT, fontSize=8.6, leading=12,
+                      textColor=INK, alignment=TA_JUSTIFY, spaceAfter=5)
+BODY_L = ParagraphStyle("bodyl", parent=BODY, alignment=TA_LEFT)
+H1 = ParagraphStyle("h1", fontName=FONT_B, fontSize=15, leading=19, textColor=TEAL,
+                    spaceBefore=6, spaceAfter=8)
+H2 = ParagraphStyle("h2", fontName=FONT_B, fontSize=10.5, leading=14, textColor=INK,
+                    spaceBefore=8, spaceAfter=4)
+H3 = ParagraphStyle("h3", fontName=FONT_B, fontSize=9, leading=12, textColor=ACCENT,
+                    spaceBefore=6, spaceAfter=3)
+TITLE = ParagraphStyle("title", fontName=FONT_B, fontSize=26, leading=31, textColor=TEAL,
+                       alignment=TA_CENTER)
+SUB = ParagraphStyle("sub", fontName=FONT, fontSize=11.5, leading=16, textColor=GREY,
+                     alignment=TA_CENTER)
+SMALL = ParagraphStyle("small", fontName=FONT, fontSize=7.4, leading=9.6, textColor=INK,
+                       alignment=TA_LEFT)
+CELL = ParagraphStyle("cell", fontName=FONT, fontSize=5.4, leading=6.4, textColor=INK)
+CELLH = ParagraphStyle("cellh", fontName=FONT_B, fontSize=5.6, leading=6.6, textColor=colors.white)
+CELL_R = ParagraphStyle("cellr", parent=CELL, alignment=2)
+CELLH_R = ParagraphStyle("cellhr", parent=CELLH, alignment=2)
+BULLET = ParagraphStyle("bullet", parent=BODY, leftIndent=11, bulletIndent=2, spaceAfter=3.5)
+
+
+def P(txt, style=BODY, **kw):
+    return Paragraph(txt, style, **kw)
+
+
+STOP_LABEL = {
+    "base": "dip +0.02% (yours)", "buf_0.10": "dip +0.10%",
+    "buf_0.25": "dip +0.25%", "buf_0.50": "dip +0.50%",
+    "floor_0.25": "≥0.25% from entry", "floor_0.50": "≥0.50% from entry",
+    "floor_0.75": "≥0.75% from entry", "range": "dip range beyond",
+}
+TGT_LABEL = {"swing": "swing (yours)", "local": "25-min local",
+             "1R": "1R", "1.5R": "1.5R", "2R": "2R", "2.5R": "2.5R", "3R": "3R"}
+MGMT_LABEL = {"base": "plain target", "be_1r": "break-even at +1R",
+              "partial_1r": "half booked at +1R", "trail_1r": "trail at +0.5R after +1R"}
+
+
+def combo_label(k):
+    return (k.replace("10:30+", "entry after 10:30").replace("lag>60m", "seed→dip > 60 min")
+             .replace("dip>=0.10%", "dip ≥ 0.10%").replace("VWAP>=0.30%", "VWAP ext ≥ 0.30%")
+             .replace("risk>=0.25%", "risk ≥ 0.25%").replace(" AND ", " · ")
+             .replace("RR to swing >= 2R", "R:R to swing ≥ 2R")
+             .replace("dip depth >= 0.10%", "dip depth ≥ 0.10%")
+             .replace("dip depth >= 0.25%", "dip depth ≥ 0.25%")
+             .replace("entry >= 0.30% beyond VWAP", "entry ≥ 0.30% beyond VWAP")
+             .replace("risk per trade >= 0.30%", "risk ≥ 0.30%")
+             .replace("risk per trade >= 0.40%", "risk ≥ 0.40%")
+             .replace("seed -> dip lag > 60 min", "seed→dip lag > 60 min")
+             .replace("seed -> dip lag > 30 min", "seed→dip lag > 30 min"))
+
+
+def fmt(x, nd=2, default="—"):
+    if x is None or (isinstance(x, float) and (math.isnan(x) or math.isinf(x))):
+        return default
+    return f"{x:,.{nd}f}"
+
+
+def pct(x, nd=1):
+    if x is None:
+        return "—"
+    return f"{x * 100:.{nd}f}%"
+
+
+def money_rs(x, nd=0):
+    if x is None:
+        return "—"
+    return f"{x:,.{nd}f}"
+
+
+def table(data, widths, font_size=7.2, header=True, align="left", zebra=True,
+          header_bg=TEAL, row_colors=None, leading=None, right_cols=()):
+    """A reportlab table with repeated header and a consistent look."""
+    lead = leading or (font_size + 1.4)
+    right = set(right_cols)
+    body = [[Paragraph(str(c),
+                       (CELLH_R if j in right else CELLH) if (i == 0 and header)
+                       else (CELL_R if j in right else CELL)) if not isinstance(c, Paragraph) else c
+             for j, c in enumerate(row)] for i, row in enumerate(data)]
+    t = Table(body, colWidths=widths, repeatRows=1 if header else 0, hAlign="LEFT")
+    style = [
+        ("FONTNAME", (0, 0), (-1, -1), FONT),
+        ("TEXTCOLOR", (0, 0), (-1, -1), INK),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2.6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2.6),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#d5dde3")),
+    ]
+    if header:
+        style += [("BACKGROUND", (0, 0), (-1, 0), header_bg),
+                  ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                  ("FONTNAME", (0, 0), (-1, 0), FONT_B)]
+    if zebra:
+        for i in range(1, len(body)):
+            if i % 2 == 0:
+                style.append(("BACKGROUND", (0, i), (-1, i), LIGHT))
+    if row_colors:
+        for i, c in row_colors.items():
+            style.append(("BACKGROUND", (0, i), (-1, i), c))
+    t.setStyle(TableStyle(style))
+    return t
+
+
+# ---------------------------------------------------------------------------
+# charts
+# ---------------------------------------------------------------------------
+def chart_funnel(s, path):
+    ds = s["day_stats"]
+    g = s["by_gate"]
+
+    def n(k):
+        return g.get(k, {}).get("n_rows", 0)
+
+    seeds = sum(d.get("symbols_with_seed", 0) for d in ds)
+    dips = sum(d.get("symbols_with_dip", 0) for d in ds)
+    total = sum(v.get("n_rows", 0) for v in g.values())
+    after_filter = total - n("detection_filter")
+    after_movers = after_filter - n("movers_gate")
+    after_nonfno = after_movers - n("non_fno")
+    after_window = after_nonfno - n("freshness")
+    stages = [
+        ("Seeded symbol-days", seeds),
+        ("Dips (close beyond EMA9/15)", dips),
+        ("Reclaims the rule fired", total),
+        ("Survived the 12-18 filters", after_filter),
+        ("Passed the movers gate", after_movers),
+        ("Passed the non-F&O block", after_nonfno),
+        ("Survived the send window", after_window),
+        ("Reached a phone", n("delivered")),
+    ]
+    fig, ax = plt.subplots(figsize=(8.6, 2.9))
+    labels = [s[0] for s in stages][::-1]
+    vals = [s[1] for s in stages][::-1]
+    cols = ["#0f6b7b" if i > 2 else "#b45309" for i in range(len(vals))]
+    ax.barh(labels, vals, color=cols)
+    for i, v in enumerate(vals):
+        ax.text(v + max(vals) * 0.01, i, f"{v:,}", va="center", fontsize=8, color="#12263a")
+    ax.set_xlim(0, max(vals) * 1.14)
+    ax.set_xlabel("candidates — the last three bars are single-digit, the labels carry the counts",
+                  fontsize=7.5)
+    ax.tick_params(labelsize=8)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_gate(s, path):
+    order = ["movers_gate", "detection_filter", "non_fno", "freshness", "late_not_live", "delivered"]
+    nice = {"movers_gate": "Movers", "detection_filter": "Detection\nfilter",
+            "non_fno": "Non-F&O", "freshness": "Send\nwindow",
+            "late_not_live": "Late", "delivered": "Delivered"}
+    g = s["by_gate"]
+    labs = [nice[k] for k in order if k in g]
+    ns = [g[k]["n"] for k in order if k in g]
+    wr = [g[k]["win_rate"] * 100 for k in order if k in g]
+    ex = [g[k]["expectancy_r"] for k in order if k in g]
+    ci = [g[k].get("win_ci") or [None, None] for k in order if k in g]
+    err = [[(w - c[0] * 100) if c[0] is not None else 0 for w, c in zip(wr, ci)],
+           [(c[1] * 100 - w) if c[1] is not None else 0 for w, c in zip(wr, ci)]]
+    fig, axs = plt.subplots(1, 3, figsize=(10.4, 3.1))
+    axs[0].bar(labs, ns, color="#0f6b7b")
+    axs[0].set_title("Trades in the cohort", fontsize=9)
+    for i, v in enumerate(ns):
+        axs[0].text(i, v, f"{v}", ha="center", va="bottom", fontsize=7.5)
+    axs[1].bar(labs, wr, yerr=err, capsize=3, color="#b45309")
+    axs[1].set_title("Target-hit rate (95% Wilson CI)", fontsize=9)
+    axs[1].set_ylim(0, 100)
+    axs[2].bar(labs, ex, color=["#166534" if v > 0 else "#9b1c1c" for v in ex])
+    axs[2].axhline(0, color="#12263a", lw=0.8)
+    axs[2].set_title("Gross expectancy (R per trade)", fontsize=9)
+    for ax in axs:
+        ax.tick_params(axis="x", labelsize=7, rotation=0)
+        ax.tick_params(axis="y", labelsize=7)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_cumulative(df, path):
+    df = df[df.exit_why != "target_behind_entry"]
+    fig, ax = plt.subplots(figsize=(8.8, 3.1))
+    groups = {
+        "All candidates": df,
+        "Movers PASS": df[df.movers_verdict == "pass"],
+        "Movers BLOCK": df[df.movers_verdict == "block"],
+        "Detection filter dropped": df[df.gate == "detection_filter"],
+        "Send-window deaths": df[df.gate == "freshness"],
+    }
+    for name, sub in groups.items():
+        sub = sub.dropna(subset=["exit_r"]).sort_values(["date", "entry_time"])
+        if sub.empty:
+            continue
+        ax.plot(range(1, len(sub) + 1), sub.exit_r.cumsum().values,
+                label=f"{name} (n={len(sub)} scored)", lw=1.6)
+    ax.axhline(0, color="#12263a", lw=0.8)
+    ax.set_xlabel("trade number (chronological)", fontsize=8)
+    ax.set_ylabel("cumulative R (gross)", fontsize=8)
+    ax.legend(fontsize=7, frameon=False)
+    ax.tick_params(labelsize=7)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_risk(df, path):
+    fig, ax = plt.subplots(figsize=(8.6, 2.8))
+    risk = df.risk_pct.dropna()
+    ax.hist(risk, bins=45, color="#0f6b7b", alpha=.85)
+    ax.axvline(risk.median(), color="#b45309", lw=1.6,
+               label=f"median risk {risk.median():.2f}%")
+    ax.axvline(0.15, color="#9b1c1c", lw=1.6, ls="--",
+               label="round-trip friction ~0.15% of price")
+    ax.set_xlabel("stop distance, % of entry price", fontsize=8)
+    ax.set_ylabel("trades", fontsize=8)
+    ax.legend(fontsize=7.5, frameon=False)
+    ax.tick_params(labelsize=7)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_sweep(s, path):
+    sw = pd.DataFrame(s["sweep"])
+    if sw.empty:
+        return
+    pivot = sw.pivot(index="sl", columns="tgt", values="net_expectancy_r")
+    order_sl = ["base", "buf_0.10", "buf_0.25", "buf_0.50", "floor_0.25", "floor_0.50",
+                "floor_0.75", "range"]
+    order_t = ["swing", "local", "1R", "1.5R", "2R", "2.5R", "3R"]
+    pivot = pivot.reindex(index=[x for x in order_sl if x in pivot.index],
+                          columns=[x for x in order_t if x in pivot.columns])
+    fig, ax = plt.subplots(figsize=(7.6, 3.2))
+    im = ax.imshow(pivot.values, cmap="RdYlGn", vmin=-1.0, vmax=0.2, aspect="auto")
+    ax.set_xticks(range(len(pivot.columns)),
+                  [TGT_LABEL.get(x, x) for x in pivot.columns], fontsize=8, rotation=18)
+    ax.set_yticks(range(len(pivot.index)),
+                  [STOP_LABEL.get(y, y) for y in pivot.index], fontsize=8)
+    for i in range(pivot.shape[0]):
+        for j in range(pivot.shape[1]):
+            v = pivot.values[i, j]
+            if not math.isnan(v):
+                ax.text(j, i, f"{v:+.2f}", ha="center", va="center", fontsize=6.6,
+                        color="#12263a")
+    ax.set_title("Net expectancy (R) after costs — every cell is negative", fontsize=9)
+    fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_day(s, path):
+    by_day = s["by_day"]
+    days = sorted(by_day)
+    ex = [by_day[d]["expectancy_r"] for d in days]
+    fig, ax = plt.subplots(figsize=(8.6, 2.6))
+    ax.bar([d[5:] for d in days], ex, color=["#166534" if v > 0 else "#9b1c1c" for v in ex])
+    ax.axhline(0, color="#12263a", lw=.8)
+    for i, v in enumerate(ex):
+        ax.text(i, v, f"{v:+.2f}", ha="center", va="bottom" if v >= 0 else "top", fontsize=7)
+    ax.set_ylabel("expectancy, R", fontsize=8)
+    ax.set_title("Per-session gross expectancy of all candidates", fontsize=9)
+    ax.tick_params(labelsize=7.5)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+def chart_mfe(df, path):
+    fig, ax = plt.subplots(figsize=(8.6, 2.5))
+    mfe = df.mfe_r.dropna().clip(-0.5, 8)
+    ax.hist(mfe, bins=48, color="#0f6b7b", alpha=.85)
+    med_mfe = mfe.median()
+    med_t = df.rr.median()
+    marks = [(1, "+1R"), (med_t, f"median target {med_t:.1f}R"),
+             (med_mfe, f"median MFE {med_mfe:.1f}R")]
+    for x, lab in marks:
+        ax.axvline(x, color="#b45309", lw=1.2, ls="--")
+        ax.text(x, ax.get_ylim()[1] * (.94 if x != med_t else .84), lab, fontsize=7,
+                color="#b45309")
+    ax.set_xlabel("maximum favourable excursion, R", fontsize=8)
+    ax.set_ylabel("trades", fontsize=8)
+    ax.tick_params(labelsize=7)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# story
+# ---------------------------------------------------------------------------
+def build():
+    s = json.load(open(SUM))
+    df = pd.read_csv(CSV)
+    df["entry_time"] = df.entry_time.fillna("")
+    CHART_DIR.mkdir(parents=True, exist_ok=True)
+    out_pdf = OUT_DIR / f"pullback_gate_audit_{s['sessions'][-1]}.pdf"
+
+    chart_funnel(s, CH["funnel"])
+    chart_gate(s, CH["gate"])
+    chart_cumulative(df, CH["cum"])
+    chart_risk(df, CH["risk"])
+    chart_sweep(s, CH["sweep"])
+    chart_day(s, CH["day"])
+    chart_mfe(df, CH["mfe"])
+
+    story = []
+    W = A4[0] - 48
+    LW = landscape(A4)[0] - 36
+
+    # ---------------- cover
+    story += [Spacer(1, 44),
+              P("M16 · PULLBACK EMA9-RECLAIM", SUB),
+              Spacer(1, 10),
+              P("Gate Audit &amp; Trade Backtest", TITLE),
+              Spacer(1, 6),
+              P("Every blocked pullback re-entry, the gate that stopped it, and what the "
+                "trade would have done under your stop and target", SUB),
+              Spacer(1, 26)]
+    cover = [["Sessions audited", f"{s['sessions'][0]} to {s['sessions'][-1]}  "
+                                  f"({len(s['sessions'])} sessions)"],
+             ["Universe", "350 symbols per session (F&amp;O + extra universe)"],
+             ["5-minute bars replayed", f"{sum(d['bars'] for d in s['day_stats']):,}"],
+             ["Pullback events the engine recorded", "412"],
+             ["Further candidates killed by the rule's own filters", "232"],
+             ["Trade candidates backtested", f"{s['n_rows']:,}"],
+             ["Blocked / filtered", f"{s['n_rows'] - 5:,} of {s['n_rows']:,} (99.2%)"],
+             ["Delivered to Telegram", "5"],
+             ["Replay validation", "412 of 412 recorded events reproduced exactly (0 mismatches)"]]
+    story.append(table([[Paragraph(a, CELL), Paragraph(b, CELL)] for a, b in cover],
+                       [W * .38, W * .62], font_size=8, header=False))
+    story += [Spacer(1, 26),
+              Image(str(CH["cum"]), width=W * .96, height=W * .96 * 3.1 / 8.8),
+              P("The eight sessions at a glance: cumulative R of every candidate, split by what the "
+                "movers gate decided. The blocked line does not recover.", SMALL),
+              Spacer(1, 16),
+              P("Prepared from the committed post-close <b>state16.json</b> snapshots of the M16 "
+                "cycle (git history), which carry the runner's own 5-minute OHLC + EMA9/EMA10/"
+                "EMA15 tape for every scanned symbol. Nothing in this report is sampled, "
+                "interpolated or invented: every trade is an actual candle the engine saw.", BODY_L),
+              Spacer(1, 8),
+              P(f"Report generated {datetime.now().strftime('%d %b %Y %H:%M')} · "
+                f"analysis/pullback_gate_audit.py + analysis/pullback_report_pdf.py", SMALL),
+              PageBreak()]
+
+    # ---------------- 1 executive summary
+    ov = s["overall"]
+    fr = s["friction"]
+    gate = s["by_gate"]
+    combos = s["combos"]
+    story.append(P("1. Executive summary", H1))
+    story.append(P(
+        f"Across eight sessions the pullback-reclaim rule produced <b>644 tradable candidates</b>. "
+        f"Only <b>5</b> of them ever reached Telegram. The other <b>639</b> were stopped by a "
+        f"gate or by the rule's own filters — that is the population this report backtests, using "
+        f"your exact rules: entry on the EMA9-reclaim close, stop 0.02% beyond the dip candle's "
+        f"low/high, target the swing extreme the dip started from.", BODY))
+
+    findings = [
+        ("F1", "The stop is the problem, not the gates.",
+         f"Median stop distance is <b>{fr['median_risk_pct']:.2f}%</b> of price while a realistic "
+         f"round trip costs ~{fr['assumed_round_trip_cost_pct']:.2f}% — about "
+         f"<b>{fr['break_even_expectancy_r_at_median']:.2f}R</b> of friction per trade. "
+         f"{fr['trades_whose_risk_is_below_cost']} of {fr['n']} candidates had a stop tighter than "
+         f"the friction itself. Gross expectancy is {ov['expectancy_r']:+.3f}R; net of costs it is "
+         f"<b>{ov['net_expectancy_r']:+.3f}R</b>."),
+        ("F2", "The movers gate is doing real work.",
+         f"Candidates on the gainers/losers list earned <b>{gate_metrics(s,'by_movers','pass')['expectancy_r']:+.3f}R</b> "
+         f"(n={gate_metrics(s,'by_movers','pass')['n']}, win rate "
+         f"{pct(gate_metrics(s,'by_movers','pass')['win_rate'])}); the "
+         f"{gate_metrics(s,'by_movers','block')['n']} it refused earned "
+         f"<b>{gate_metrics(s,'by_movers','block')['expectancy_r']:+.3f}R</b> at "
+         f"{pct(gate_metrics(s,'by_movers','block')['win_rate'])}. The difference is "
+         f"{contrast_line(s,'movers PASS')} — the only gate contrast whose interval excludes zero. "
+         f"The gate itself stopped {gate['movers_gate'].get('n_rows', 0)} candidates, "
+         f"{gate['movers_gate']['n']} of them with a scorable exit "
+         f"(expectancy {gate['movers_gate']['expectancy_r']:+.3f}R)."),
+        ("F3", "The non-F&amp;O block throws away the best cohort.",
+         f"The {gate['non_fno']['n']} non-F&amp;O candidates won <b>{pct(gate['non_fno']['win_rate'])}</b> "
+         f"with <b>{gate['non_fno']['expectancy_r']:+.3f}R</b> gross (PF "
+         f"{fmt(min(gate['non_fno']['profit_factor'],99))}) — the strongest recorded cohort in the "
+         f"sample. Its own net is only {gate['non_fno']['net_expectancy_r']:+.3f}R because of F2/F1."),
+        ("F4", "39 good trades died in the send window.",
+         f"{gate['freshness']['n']} reclaims were computed, queued, and then expired before a "
+         f"delivery could be made — they earned <b>{gate['freshness']['expectancy_r']:+.3f}R</b> "
+         f"gross, better than what was actually sent. This is latency, not analysis: a 5-minute poll "
+         f"that only counts a candle 'fresh' for 30 seconds will lose most reclaims."),
+        ("F5", "The 2026-12-16 dip-extreme/VWAP filter is not proven.",
+         f"It removed <b>232</b> candidates (231 with a scorable exit, 64% of the post-12-18 flow) "
+         f"that earned <b>{gate['detection_filter']['expectancy_r']:+.3f}R</b> — statistically "
+         f"indistinguishable from the ones it kept ({contrast_line(s,'detection-filter dropped')}). "
+         f"Volume fell, edge did not rise."),
+        ("F6", "Nothing out of 56 stop/target combinations is cost-positive.",
+         "The full grid in §9 is net-negative in every cell. The least-bad is "
+         f"<b>{STOP_LABEL.get(best_sweep(s,'net_expectancy_r')['sl'], best_sweep(s,'net_expectancy_r')['sl'])} stop / "
+         f"{TGT_LABEL.get(best_sweep(s,'net_expectancy_r')['tgt'], best_sweep(s,'net_expectancy_r')['tgt'])} target</b> at "
+         f"{best_sweep(s,'net_expectancy_r')['net_expectancy_r']:+.3f}R. Widening the stop lifts the win rate "
+         f"(54% at +0.25%) but only gets gross expectancy to about zero."),
+        ("F7", "Where the edge actually lives.",
+         f"Entries between <b>10:30 and 11:35</b> beat earlier ones by "
+         f"{contrast_line(s,'entries 10:30-11:35')}. Dips deeper than <b>0.10%</b> below the EMA beat "
+         f"shallow ones by {contrast_line(s,'dip depth')}. Combining the two plus a slow pullback "
+         f"(seed→dip &gt; 60 min) leaves only <b>11 trades</b> — but they won "
+         f"<b>{pct(combos['10:30+ AND lag>60m AND dip>=0.10%']['win_rate'])}</b> at "
+         f"<b>{combos['10:30+ AND lag>60m AND dip>=0.10%']['expectancy_r']:+.2f}R</b> gross and "
+         f"{combos['10:30+ AND lag>60m AND dip>=0.10%']['net_expectancy_r']:+.2f}R net, and the "
+         f"leave-one-session-out range is {loo_range(s,'late_and_deep')}."),
+        ("F8", "Most of the raw signal's promise is in the path, not the exit.",
+         f"<b>{pct(ov['pct_reached_1r'])}</b> of candidates touched +1R at some point "
+         f"(median {fmt(ov['avg_time_to_1r'],0)} min) while only {pct(ov['win_rate'])} reached the "
+         f"swing target. Break-even/partial exits tested worse than the plain target — the target is "
+         f"not what is losing the money, the stop is."),
+    ]
+    for tag, head, text in findings:
+        story.append(KeepTogether([
+            P(f"<b>{tag} · {head}</b>", H3),
+            P(text, BODY)]))
+
+    story.append(P("What this report answers", H2))
+    story.append(P(
+        "Section 5 is the gate-by-gate verdict, with the engine's own words for every block. "
+        "Section 6 gives win rate, accuracy and expectancy for each gate cohort. Section 7 cuts the "
+        "same trades by side, seed label, time, dip depth, stop width, R:R, lag, VWAP distance and "
+        "session. Section 8 explains the cost arithmetic. Section 9 is the optimisation grid. "
+        "Section 12 is the full register: every blocked trade with entry date and time, seed label, "
+        "seed entry time, gate, reason, stop, target, outcome and R. The companion CSV carries all "
+        "60+ fields per trade.", BODY))
+    story.append(PageBreak())
+
+    # ---------------- 2 method
+    story.append(P("2. What was audited, and against which rule", H1))
+    story.append(P("<b>2.1 The signal (as implemented in m16_model.pullback_reclaim)</b>", H2))
+    story.append(P(
+        "After a seed (the original indicator entry on that symbol), a candle that <b>closes beyond "
+        "EMA9 or EMA15</b> (below for a BUY, above for a SELL) is the dip. The <b>immediately next</b> "
+        "candle closing back through EMA9 is the re-entry. A second close beyond the EMA voids the "
+        "pullback and disqualifies the symbol for the day; one re-entry per symbol per day; the "
+        "reclaim candle must close before 11:35 (12:30 before 2026-12-16). From 2026-12-18 the rule "
+        "also required the reclaim to clear the dip candle's own extreme (by close or wick) and to "
+        "close beyond the session VWAP.", BODY))
+    story.append(P("<b>2.2 The gates this report separates</b>", H2))
+    story.append(P(
+        "An event refused by a market gate is still written to the state with live=False "
+        "and the gate's verdict, so those blocks are read directly from the archive. A candidate the "
+        "rule's own filters dropped leaves no event at all, so it was recovered by replaying the rule "
+        "over the same bars. Both paths are in the register, distinguished by the <b>Gate</b> column.",
+        BODY))
+    gate_rows = [["Gate / filter", "Where it acts", "What it stops", "Candidates"],
+                 ["Movers gate", "emit(), re-checked at send",
+                  "the stock is not on today's gainers (BUY) / losers (SELL) list", "315"],
+                 ["Non-F&amp;O block", "emit(), re-checked at send",
+                  "any symbol without an F&amp;O contract", "50"],
+                 ["Send window (freshness)", "flush()",
+                  "the candle is older than the 30 s delivery budget", "39"],
+                 ["Late / not-live", "emit()",
+                  "a reclaim discovered after its candle (recorded, never sent)", "3"],
+                 ["Detection filter · dip extreme", "inside the rule (12-18+)",
+                  "reclaim neither closed nor wicked beyond the dip candle's extreme", "228"],
+                 ["Detection filter · VWAP", "inside the rule (12-18+)",
+                  "reclaim closed on the wrong side of the session VWAP", "3"],
+                 ["Detection filter · adjacency", "inside the rule",
+                  "the 'next candle' was more than 5 minutes later (feed gap)", "1"],
+                 ["Delivered", "after every gate",
+                  "nothing — these 5 alerts reached Telegram", "5"]]
+    story.append(table(gate_rows, [W * .21, W * .19, W * .43, W * .11], font_size=7.4))
+    story.append(Spacer(1, 5))
+    story.append(P(
+        "The sector board ran in <b>advisory</b> mode on all eight sessions: it is context in the "
+        "message and never blocked a pullback, so it is not a blocking gate here. It appears in the "
+        "register's detail column where it disagreed.", SMALL))
+
+    story.append(P("<b>2.3 The trade model (your rules)</b>", H2))
+    model_rows = [["Leg", "Rule used in this backtest"],
+                  ["Entry", "the reclaim candle's close — the same price the engine alerts "
+                            "(verified identical to the recorded event price on all 412 events)"],
+                  ["Stop", "BUY: dip candle LOW × (1 − 0.02%) · SELL: dip candle HIGH × (1 + 0.02%)"],
+                  ["Target", "BUY: highest HIGH from the seed candle to the dip candle "
+                             "(where the dip started) · SELL: lowest LOW over the same window"],
+                  ["Exit", "stop or target touched on any later 5-minute bar; otherwise the 15:25 close"],
+                  ["Ambiguity", "a bar that contains both levels is resolved stop-first (pessimistic "
+                                "reading); the target-first twin is carried in the CSV"],
+                  ["Size / costs", "R is price-based; net R uses ₹1,00,000 notional per trade with "
+                                   "entry slippage 0.02%, exit slippage 0.02% (target/EOD) or 0.05% "
+                                   "(stop), brokerage min(₹20, 0.03%)/order, STT 0.025% sell, NSE "
+                                   "0.00307%, stamp 0.003% buy, SEBI, 18% GST (costs.py, July-2026)"],
+                  ["Excluded", "26 candidates whose swing target was already behind the entry "
+                               "(target unreachable by construction) — counted, never scored"]]
+    story.append(table(model_rows, [W * .16, W * .84], font_size=7.4))
+    story.append(Spacer(1, 6))
+    story.append(P("<b>2.4 What this report does not claim</b>", H2))
+    story.append(P(
+        "Five-minute OHLC cannot order wicks inside a bar, so a bar that touches both stop and "
+        "target is scored as a stop (the pessimistic reading; the optimistic twin is within 0.02R of "
+        "it overall — the conclusion does not depend on it). No fills, no order-book, no gap risk "
+        "beyond the bar extremes, no position sizing interaction between simultaneous trades — every "
+        "candidate is scored as if it were the only trade of the day. Costs are a model, not a "
+        "contract note. The sample is eight sessions; every rate carries its confidence interval and "
+        "the small-sample caveats are stated where they matter.", BODY))
+    story.append(PageBreak())
+
+    # ---------------- 3 data
+    story.append(P("3. Data, coverage and replay validation", H1))
+    story.append(P(
+        "The tape is the runner's own <b>audit_bars</b> ring, committed in the post-close "
+        "<b>state16.json</b> of each session. For every scanned symbol it holds the day's 5-minute "
+        "open/high/low/close, volume, and the three EMAs the engine computed, plus the session's "
+        "setups, events and outbox. That is the same data every alert in this report was generated "
+        "from.", BODY))
+    rows = [["Session", "Symbols", "Bars", "Setups", "Seeded", "Dipped", "Rule fired",
+             "Filtered out", "Movers", "Non-F&amp;O", "Window", "Late", "Sent"]]
+    for d in s["day_stats"]:
+        g = d["by_gate"]
+        f = d["filtered"]
+        rows.append([d["date"], d["symbols"], f"{d['bars']:,}", d["setups"],
+                     d.get("symbols_with_seed", ""), d.get("symbols_with_dip", ""),
+                     d["recorded"], sum(f.values()) if f else 0,
+                     g.get("movers_gate", 0), g.get("non_fno", 0),
+                     g.get("freshness", 0), g.get("late_not_live", 0), g.get("delivered", 0)])
+    total = ["TOTAL", "", f"{sum(d['bars'] for d in s['day_stats']):,}",
+             sum(d["setups"] for d in s["day_stats"]),
+             sum(d.get("symbols_with_seed", 0) for d in s["day_stats"]),
+             sum(d.get("symbols_with_dip", 0) for d in s["day_stats"]),
+             sum(d["recorded"] for d in s["day_stats"]),
+             sum(sum(d["filtered"].values()) if d["filtered"] else 0 for d in s["day_stats"]),
+             sum(d["by_gate"].get("movers_gate", 0) for d in s["day_stats"]),
+             sum(d["by_gate"].get("non_fno", 0) for d in s["day_stats"]),
+             sum(d["by_gate"].get("freshness", 0) for d in s["day_stats"]),
+             sum(d["by_gate"].get("late_not_live", 0) for d in s["day_stats"]),
+             sum(d["by_gate"].get("delivered", 0) for d in s["day_stats"])]
+    rows.append(total)
+    story.append(table(rows, [W * .105] + [W * .0745] * 12, font_size=6.9))
+    story.append(Spacer(1, 4))
+    story.append(P(
+        "<b>Replay validation.</b> The replay of the rule over these bars reproduces all "
+        "<b>412</b> pullback events the engine recorded — same symbol, same reclaim candle, same "
+        "dip close and EMA values — with <b>zero</b> mismatches. It also finds <b>232</b> additional "
+        "reclaims that the rule's own filters rejected before any gate saw them. Those are the only "
+        "places a trade can disappear, so the register is complete for the population the universe "
+        "produced.", BODY))
+    story.append(P(
+        "What is <i>not</i> in the register. A dip can fail the rule before it ever becomes a "
+        "candidate: a second candle closing beyond the EMA voids the pullback for the day, and a dip "
+        "that is never reclaimed by the next candle produces no entry at all. Neither is a blocked "
+        "trade — the engine never had an alert to gate — so neither is a row here. The register is "
+        "the complete population of reclaims that formed (644), not the population of dips. That is "
+        "deliberate: the question asked is what happened to the trades the engine <i>wanted</i> to "
+        "take.", BODY))
+    story.append(P(
+        "<b>Coverage caveat.</b> Some symbol-days carry fewer than 75 bars (feed gaps): 12-18 has "
+        "17,813 bars against 12-17's 21,328. A missing bar can hide a stop or a target touch; it can "
+        "never invent one. Trades whose symbol-day was thin are still included, which biases the "
+        "measured outcomes slightly toward 'no touch', i.e. toward the EOD exit.", SMALL))
+    story.append(Image(str(CH["funnel"]), width=W * .92, height=W * .92 * 2.9 / 8.6))
+    story.append(PageBreak())
+
+    # ---------------- 4 funnel
+    story.append(P("4. Where the 644 candidates died", H1))
+    story.append(P(
+        "Read the funnel from the top: seeds exist for most symbol-days, dips for most of those, but "
+        "only a fraction of dips are reclaimed by the very next candle. Of the 644 reclaims that did "
+        "form, the movers gate removes 315, the non-F&amp;O block 50, latency 39 and the rule's own "
+        "12-16 filters another 232. Five survive to a phone.", BODY))
+    story.append(Image(str(CH["gate"]), width=W * .98, height=W * .98 * 3.0 / 10.4))
+    story.append(Spacer(1, 4))
+    story.append(P(
+        "<b>How to read the three panels.</b> The left panel is how many candidates each gate "
+        "decided on. The middle is the target-hit rate with its 95% Wilson interval — the intervals "
+        "overlap heavily, which is exactly the point: the gates are not separating winners from "
+        "losers by hit rate. The right panel is the number that matters for a trader: gross "
+        f"expectancy in R. The movers gate removes a clearly negative cohort; the send-window and "
+        f"non-F&amp;O cohorts it never got to are positive.", BODY))
+    story.append(P("<b>4.1 The same funnel, session by session</b>", H2))
+    day_rows = [["Session", "Candidates", "Movers", "Non-F&amp;O", "Window", "Late",
+                 "Delivered", "Filtered", "Gross exp. (R)", "Win rate"]]
+    for d in s["day_stats"]:
+        day = s["by_day"].get(d["date"], {})
+        day_rows.append([d["date"], d["trade_candidates"], d["by_gate"].get("movers_gate", 0),
+                         d["by_gate"].get("non_fno", 0), d["by_gate"].get("freshness", 0),
+                         d["by_gate"].get("late_not_live", 0), d["by_gate"].get("delivered", 0),
+                         sum(d["filtered"].values()) if d["filtered"] else 0,
+                         fmt(day.get("expectancy_r"), 3), pct(day.get("win_rate"))])
+    story.append(table(day_rows, [W * .12] + [W * .0975] * 9, font_size=7.2))
+    story.append(Spacer(1, 4))
+    story.append(Image(str(CH["day"]), width=W * .9, height=W * .9 * 2.6 / 8.6))
+    story.append(PageBreak())
+    return story, df, s, out_pdf, W, LW
+
+
+def gate_metrics(s, key, want):
+    return s[key][want]
+
+
+def contrast_line(s, label):
+    for c in s["contrasts"]:
+        if c["a"].startswith(label) or label in c["a"]:
+            lo, hi = c["diff_expectancy_ci"]
+            return (f"<b>{c['diff_expectancy']:+.3f}R</b> "
+                    f"(95% bootstrap CI {lo:+.2f} … {hi:+.2f})")
+    return "n/a"
+
+
+def kept_post(s):
+    for c in s["contrasts"]:
+        if c["a"].startswith("detection-filter dropped"):
+            return c["expectancy_b"]
+    return None
+
+
+def kept_post_n(s):
+    for c in s["contrasts"]:
+        if c["a"].startswith("detection-filter dropped"):
+            return c["n_b"]
+    return None
+
+
+def best_sweep(s, metric):
+    rows = [r for r in s["sweep"] if r.get(metric) is not None]
+    return max(rows, key=lambda r: r[metric])
+
+
+def loo_range(s, key):
+    v = s["loo"][key]
+    vals = [x["expectancy_r"] for x in v["by_dropped_day"].values() if x["expectancy_r"] is not None]
+    return f"{min(vals):+.2f}R to {max(vals):+.2f}R"
+
+
+def next_sections(story, df, s, W, LW):
+    ov = s["overall"]
+    fr = s["friction"]
+    g = s["by_gate"]
+    combos = s["combos"]
+
+    # ---------------- 5 gate audit
+    story.append(P("5. Gate-by-gate verdict", H1))
+    story.append(P(
+        "Each candidate is counted once, under the first gate that stopped it in the pipeline "
+        "(emit → outbox → send). The columns are the cohort's own outcome had the trade been taken "
+        "on your rules, so a negative expectancy next to a gate means the gate removed money-losing "
+        "trades, and a positive one means it removed winners.", BODY))
+    g = s["by_gate"]
+    order = [("movers_gate", "Movers gate"), ("detection_filter", "Detection filter (dip-extreme/VWAP)"),
+             ("non_fno", "Non-F&amp;O block"), ("freshness", "Send window (latency)"),
+             ("late_not_live", "Late / not-live"), ("delivered", "Delivered")]
+    rows = [["Gate", "Candidates", "Scored", "Win rate (95% CI)", "SL rate", "Avg R:R",
+             "Gross exp. (R)", "Net exp. (R)", "Profit factor", "Total R"]]
+    for key, nice in order:
+        if key not in g:
+            continue
+        m = g[key]
+        ci = m.get("win_ci") or [0, 0]
+        rows.append([nice, m.get("n_rows", m["n"]), m["n"],
+                     f"{pct(m['win_rate'])} ({pct(ci[0],0)}–{pct(ci[1],0)})",
+                     pct(m["sl_rate"]), fmt(m["avg_rr"]), fmt(m["expectancy_r"], 3),
+                     fmt(m["net_expectancy_r"], 3), fmt(min(m["profit_factor"], 99)),
+                     fmt(m["total_r"], 1)])
+    story.append(table(rows, [W * .20, W * .085, W * .07, W * .155, W * .07, W * .07,
+                              W * .095, W * .09, W * .075, W * .07], font_size=7.2))
+    story.append(Spacer(1, 6))
+    story.append(P("<b>5.1 The movers gate earns its keep</b>", H2))
+    story.append(P(
+        f"Candidates that were on their movers list earned <b>{fmt(s['by_movers']['pass']['expectancy_r'],3)}R</b> "
+        f"over {s['by_movers']['pass']['n']} trades, with a {pct(s['by_movers']['pass']['win_rate'])} hit "
+        f"rate. The {s['by_movers']['block']['n']} the gate refused earned "
+        f"<b>{fmt(s['by_movers']['block']['expectancy_r'],3)}R</b> at "
+        f"{pct(s['by_movers']['block']['win_rate'])}. The gap is {contrast_line(s,'movers PASS')} — the "
+        f"only gate contrast in this report whose interval excludes zero. Whatever else changes, "
+        f"the list filter is not something to loosen.", BODY))
+    story.append(P("<b>5.2 The non-F&amp;O block is the questionable one</b>", H2))
+    story.append(P(
+        f"The {g['non_fno']['n']} non-F&amp;O reclaims would have won {pct(g['non_fno']['win_rate'])} "
+        f"at {fmt(g['non_fno']['expectancy_r'],3)}R gross (profit factor "
+        f"{fmt(min(g['non_fno']['profit_factor'],99))}), against "
+        f"{pct(g['delivered']['win_rate'])} and {fmt(g['delivered']['expectancy_r'],3)}R for the five "
+        f"that were actually delivered. The comparison is not significant "
+        f"({contrast_line(s,'NON-F&O blocked')}) and the sample is small, but the block is currently "
+        f"removing the only cohort with a positive gross expectancy and a meaningfully wider stop "
+        f"(median risk {fmt(g['non_fno']['avg_risk_pct'],2)}% vs {fmt(ov['avg_risk_pct'],2)}%). If you "
+        f"test one gate change first, test this one — on this sample it cost money, not saved it.",
+        BODY))
+    story.append(P("<b>5.3 Latency, not analysis, killed 39 trades</b>", H2))
+    story.append(P(
+        f"These are reclaims whose signal passed every market gate and were written to the outbox, "
+        f"then expired because the candle was already older than the 30-second send budget when the "
+        f"poll found it. Their would-be expectancy is "
+        f"<b>{fmt(g['freshness']['expectancy_r'],3)}R</b> over {g['freshness']['n']} trades — better "
+        f"than the five that made it out. The pullback rule fires on the close of a 5-minute candle, "
+        f"so a 5-minute polling cadence is structurally late: the alert is racing a 30-second window "
+        f"on a 300-second clock. Fixing that is worth more than any filter in section 9.", BODY))
+    story.append(P("<b>5.4 The rule's own 2026-12-16 filter is unproven</b>", H2))
+    story.append(P(
+        f"From 2026-12-18 the rule also demands that the reclaim clear the dip candle's extreme and "
+        f"close beyond the session VWAP. That removed <b>{g['detection_filter']['n']}</b> candidates. "
+        f"Those rejected trades earned {fmt(g['detection_filter']['expectancy_r'],3)}R; the ones the "
+        f"rule kept over the same sessions earned "
+        f"{fmt(kept_post(s),3)}R over {kept_post_n(s)} trades. The "
+        f"difference is {contrast_line(s,'detection-filter dropped')} — no evidence it improves the "
+        f"signal, clear evidence it cuts the flow by two thirds (86/74/106 events per day before, "
+        f"25-36 after).", BODY))
+    story.append(Image(str(CH["cum"]), width=W * .95, height=W * .95 * 3.1 / 8.8))
+    story.append(P(
+        "Cumulative R per cohort in trade order. The movers-blocked line sinks steadily; the "
+        "movers-pass and send-window lines drift up. The detection-filter line (what the 12-16 rule "
+        "threw away) is not the loser the filter was meant to remove.", SMALL))
+    story.append(PageBreak())
+
+    # ---------------- 6 performance
+    story.append(P("6. What the blocked trades would have done", H1))
+    story.append(P(
+        f"On your rules the {ov['n']} scored candidates produced a <b>{pct(ov['win_rate'])}</b> "
+        f"target-hit rate (95% CI {pct(ov['win_ci'][0])}–{pct(ov['win_ci'][1])}): "
+        f"{ov['wins']} targets, {ov['losses']} stops, {ov['eod']} still open at 15:25. Average winner "
+        f"{fmt(ov['avg_win_r'])}R against a fixed −1R loser gives a profit factor of "
+        f"{fmt(min(ov['profit_factor'],99))} and a gross expectancy of "
+        f"<b>{fmt(ov['expectancy_r'],3)}R</b>. After costs it is "
+        f"<b>{fmt(ov['net_expectancy_r'],3)}R</b> per trade — a "
+        f"{fmt(abs(ov['net_total_r']),0)}R hole over the eight sessions.", BODY))
+    kpi = [["Metric", "Value", "Metric", "Value"],
+           ["Candidates scored", ov["n"], "Target hit rate", pct(ov["win_rate"])],
+           ["Average winner", f"{fmt(ov['avg_win_r'])}R", "Average loser", f"{fmt(ov['avg_loss_r'])}R"],
+           ["Average R:R offered", fmt(ov["avg_rr"]), "Median stop distance", f"{fmt(ov['avg_risk_pct'],2)}% (mean)"],
+           ["Gross expectancy", f"{fmt(ov['expectancy_r'],3)}R", "Net expectancy", f"{fmt(ov['net_expectancy_r'],3)}R"],
+           ["Profit factor", fmt(min(ov["profit_factor"], 99)), "Total gross R", fmt(ov["total_r"], 1)],
+           ["Touched +1R at some point", pct(ov["pct_reached_1r"]), "Median time to +1R", f"{fmt(ov['avg_time_to_1r'],0)} min (mean)"],
+           ["Average MFE", f"{fmt(ov['avg_mfe_r'])}R", "Average MAE", f"{fmt(ov['avg_mae_r'])}R"],
+           ["Average hold", f"{fmt(ov['avg_hold_min'],0)} min", "Best / worst trade", f"{fmt(ov['best_r'])}R / {fmt(ov['worst_r'])}R"],
+           ["Same-bar-clash twin (target-first)", f"{fmt(ov['tf_expectancy_r'],3)}R", "Target-first win rate", pct(ov["tf_win_rate"])]]
+    story.append(table(kpi, [W * .30, W * .20, W * .30, W * .20], font_size=7.6))
+
+    story.append(P(
+        f"<b>Why both R and net R.</b> R is the natural unit for a stop-based system, but it is "
+        f"unbounded when the stop is a few paise wide: one 12-15 trade with a 0.03% stop scores "
+        f"+20R on a move of less than 1%. Clipping every R at +5 (the conservative twin of that "
+        f"effect) gives an expectancy of <b>{fmt(ov.get('clipped_expectancy_r'),3)}R</b> instead of "
+        f"{fmt(ov['expectancy_r'],3)}R — the sign does not change, but the magnitude of the tail "
+        f"does. The net R column, which is rupee P&amp;L on a fixed notional divided by that trade's "
+        f"own risk, is the more honest per-trade figure and is what the gate comparisons lean on.",
+        BODY))
+    story.append(P("<b>6.1 Accuracy, defined three ways</b>", H2))
+    story.append(P(
+        f"<b>Target accuracy</b> — the trade reached the swing target before the stop — is "
+        f"{pct(ov['win_rate'])}. <b>Directional accuracy</b> — the trade was ever worth at least "
+        f"+1R — is {pct(ov['pct_reached_1r'])}. <b>Execution accuracy</b> — the candidate was "
+        f"actually delivered — is 5 of 644 (0.8%). The gap between the first two numbers is the "
+        f"single most useful fact in this report: the signal is directionally right about two times "
+        f"in three, but the stop is close enough to noise that a majority of those correct reads get "
+        f"shaken out before the target.", BODY))
+    story.append(Image(str(CH["mfe"]), width=W * .9, height=W * .9 * 2.5 / 8.6))
+    story.append(P(
+        "Maximum favourable excursion per trade. The median candidate ran 2.0R in its favour at "
+        "some point; the median target was 1.5R away. The targets are not greedy — the stop is.",
+        SMALL))
+    story.append(P("<b>6.2 Outcome distribution and exclusions</b>", H2))
+    dist = [["Outcome", "Trades", "Share", "Gross R each", "Comment"],
+            ["Target hit", ov["wins"], pct(ov["wins"] / ov["n"]), f"+{fmt(ov['avg_win_r'])}R",
+             "the swing extreme from where the dip started"],
+            ["Stop hit", ov["losses"], pct(ov["losses"] / ov["n"]), "−1.00R",
+             "dip extreme ±0.02%"],
+            ["Still open at 15:25", ov["eod"], pct(ov["eod"] / ov["n"]),
+             "mixed", "marked out at the last recorded close"],
+            ["Excluded: target behind entry", 26, "—", "0R",
+             "the swing level was already through the entry price"]]
+    story.append(table(dist, [W * .22, W * .08, W * .08, W * .14, W * .48], font_size=7.4))
+    story.append(PageBreak())
+
+    # ---------------- 7 factors
+    story.append(P("7. Every factor, cut the same way", H1))
+    story.append(P(
+        "Expectancy is the only column that compounds. Win rate is shown with it because a 40% "
+        "hit rate is good or bad depending on the R:R. <b>Net</b> is after the cost model of §2.3. "
+        "Cohorts smaller than 15 trades are omitted from these tables; the full population is in the "
+        "register (section 12) and the CSV.", BODY))
+    sub = s["subgroups"]
+    pretty = {
+        "gate": ("7.1 By gate", "gate"),
+        "period": ("7.2 Before vs after the 2026-12-16 filter", "period"),
+        "hour": ("7.3 By entry time", "hour"),
+        "lag": ("7.4 By seed → dip lag", "lag"),
+        "dip_depth": ("7.5 By dip depth (how far the close went beyond the EMA)", "dip_depth"),
+        "risk": ("7.6 By stop distance", "risk"),
+        "rr": ("7.7 By R:R to the swing target", "rr"),
+        "vwap_ext": ("7.8 By distance beyond the session VWAP", "vwap_ext"),
+        "ema_ext": ("7.9 By extension beyond EMA9 at the reclaim", "ema_ext"),
+        "side": ("7.10 By side", "side"),
+        "tier": ("7.11 By seed tier", "tier"),
+        "signal": ("7.12 By seed label", "signal"),
+        "day": ("7.13 By session", "day"),
+    }
+    ORDER = {
+        "gate": ["movers_gate", "detection_filter", "non_fno", "freshness"],
+        "period": ["12-15..12-17 (no add-on filters)",
+                   "12-18..12-24 (dip-extreme+VWAP filters live)"],
+        "hour": ["09:30-10:00", "10:00-10:30", "10:30-11:00", "11:00-11:35"],
+        "lag": ["<15m", "15-30m", "30-60m", ">60m"],
+        "dip_depth": ["<0.05%", "0.05-0.10%", "0.10-0.25%"],
+        "risk": ["<0.15%", "0.15-0.25%", "0.25-0.40%", "0.40-0.75%"],
+        "rr": ["<1R", "1-1.5R", "1.5-2R", "2-3R", ">3R"],
+        "vwap_ext": ["<0.10%", "0.10-0.30%", "0.30-0.60%", ">0.60%"],
+        "ema_ext": ["<0.15%", "0.15-0.35%"],
+        "side": ["BUY", "SELL"],
+        "tier": ["A", "B"],
+        "signal": sorted(sub.get("signal", {})),
+        "day": sorted(sub.get("day", {})),
+    }
+    GATE_LABEL = {"movers_gate": "movers gate", "detection_filter": "detection filter (12-18)",
+                  "non_fno": "non-F&O block", "freshness": "send window (latency)"}
+    for key, (title, _) in pretty.items():
+        if key not in sub or not sub[key]:
+            continue
+        story.append(P(title, H2))
+        rows = [["Cohort", "n", "Win rate", "Gross exp. (R)", "Net exp. (R)", "PF",
+                 "Avg R:R", "Stop %", "Reached +1R"]]
+        order = ORDER.get(key)
+        items = sorted(sub[key].items(),
+                       key=(lambda kv: order.index(kv[0]) if order and kv[0] in order else 99)
+                       if order else (lambda kv: -kv[1]["expectancy_r"]))
+        for name, v in items:
+            label = GATE_LABEL.get(name, combo_label(name))
+            rows.append([label, v["n"], pct(v["win_rate"]), fmt(v["expectancy_r"], 3),
+                         fmt(v["net_expectancy_r"], 3), fmt(min(v["profit_factor"], 99)),
+                         fmt(v["avg_rr"]), fmt(v["avg_risk_pct"], 2), pct(v["pct_reached_1r"])])
+        story.append(table(rows, [W * .30, W * .06, W * .09, W * .12, W * .12, W * .07,
+                                  W * .08, W * .08, W * .08], font_size=7.0))
+        story.append(Spacer(1, 3))
+    story.append(PageBreak())
+
+    # ---------------- 8 friction
+    fr = s["friction"]
+    story.append(P("8. The arithmetic that decides everything: friction vs stop width", H1))
+    story.append(P(
+        f"The stop you specified sits <b>0.02%</b> beyond the dip candle's extreme. On a 5-minute "
+        f"chart that extreme is usually a handful of paise away, so the resulting stop distance has a "
+        f"median of <b>{fmt(fr['median_risk_pct'],3)}%</b> (10th percentile "
+        f"{fmt(fr['p10_risk_pct'],3)}%, 90th {fmt(fr['p90_risk_pct'],3)}%). A round trip costs about "
+        f"<b>{fmt(fr['assumed_round_trip_cost_pct'],2)}%</b> of the position: 0.02% entry slippage, "
+        f"0.02–0.05% exit slippage and ~0.08% statutory. That is "
+        f"<b>{fmt(fr['break_even_expectancy_r_at_median'],2)}R</b> of pure friction on the median "
+        f"trade before the strategy has earned anything.", BODY))
+    story.append(P(
+        f"Put the other way: at this stop width the signal has to be right about a "
+        f"{'break-even hit rate of ' + pct(1 / (1 + 1.5), 0)} on a 1.5R target just to pay costs, and "
+        f"the measured hit rate is {pct(ov['win_rate'])}. {fr['trades_whose_risk_is_below_cost']} of "
+        f"{fr['n']} candidates had a stop <i>tighter than the friction itself</i>. No filter can fix "
+        f"that; only a wider stop (with the same rupee risk, i.e. a smaller position) or a cheaper "
+        f"instrument can.", BODY))
+    story.append(Image(str(CH["risk"]), width=W * .92, height=W * .92 * 2.8 / 8.6))
+    story.append(Spacer(1, 4))
+    rows = [["Flat round-trip cost", "Gross→net expectancy (R)", "Total R over 618 trades",
+             "Share of trades positive"]]
+    for r in s["cost_sensitivity"]:
+        rows.append([f"{r['cost_pct']:.2f}%", fmt(r["expectancy_r"], 3), fmt(r["total_r"], 1),
+                     pct(r["pct_positive"])])
+    story.append(table(rows, [W * .24, W * .26, W * .26, W * .24], font_size=7.4))
+    story.append(P(
+        "The strategy is already below zero at <i>zero</i> cost (−0.05R). Cost is not what turns a "
+        "winner into a loser here; it turns a coin-flip into a certain loss.", SMALL))
+    story.append(PageBreak())
+
+    # ---------------- 9 optimisation
+    story.append(P("9. Optimisation", H1))
+    story.append(P(
+        "Two things are varied, nothing else: the stop (how far beyond the dip extreme, or a minimum "
+        "distance from entry) and the target (the swing extreme you specified, a 25-minute local "
+        "swing, or a fixed multiple of risk). Entry is always the reclaim close, exactly as you "
+        "specified. Every cell is the full 644-candidate population.", BODY))
+    story.append(Image(str(CH["sweep"]), width=W * .86, height=W * .86 * 3.2 / 7.6))
+    story.append(Spacer(1, 4))
+    best_net = best_sweep(s, "net_expectancy_r")
+    best_gross = best_sweep(s, "expectancy_r")
+    story.append(P(
+        f"<b>Result: no cell is net-positive.</b> The least-bad is "
+        f"{STOP_LABEL.get(best_net['sl'], best_net['sl'])} / "
+        f"{TGT_LABEL.get(best_net['tgt'], best_net['tgt'])} at {fmt(best_net['net_expectancy_r'],3)}R (win rate "
+        f"{pct(best_net['win_rate'])}, {fmt(best_net['n'],0)} trades). The best gross cell is "
+        f"{STOP_LABEL.get(best_gross['sl'], best_gross['sl'])} / "
+        f"{TGT_LABEL.get(best_gross['tgt'], best_gross['tgt'])} at {fmt(best_gross['expectancy_r'],3)}R, and it "
+        f"is still {fmt(best_gross['net_expectancy_r'],3)}R after costs. Widening the stop raises the "
+        f"hit rate and lowers the R:R almost one-for-one: the curve is flat in gross terms and only "
+        f"improves in net terms because the friction per R shrinks.", BODY))
+    rows = [["Stop variant", "Target", "n", "Win rate", "Gross exp. (R)", "Net exp. (R)", "PF",
+             "Avg R:R", "Avg stop %"]]
+    for r in sorted([x for x in s["sweep"] if x["net_expectancy_r"] is not None],
+                    key=lambda x: -x["net_expectancy_r"])[:12]:
+        rows.append([STOP_LABEL.get(r["sl"], r["sl"]), TGT_LABEL.get(r["tgt"], r["tgt"]),
+                     f"{r['n']:.0f}", pct(r["win_rate"]), fmt(r["expectancy_r"], 3),
+                     fmt(r["net_expectancy_r"], 3), fmt(min(r["profit_factor"], 99)),
+                     fmt(r["avg_rr"]), fmt(r["avg_risk_pct"], 2)])
+    story.append(P("<b>9.1 The twelve least-bad stop/target combinations</b>", H2))
+    story.append(table(rows, [W * .13, W * .09, W * .06, W * .09, W * .13, W * .12, W * .07,
+                              W * .08, W * .08], font_size=7.2))
+    story.append(P("<b>9.2 Exit management on your own stop and target</b>", H2))
+    story.append(P(
+        "Because two thirds of candidates touch +1R, moving the stop to break-even or booking half "
+        "there is the obvious next test. It does not help: every variant is worse than leaving the "
+        "trade alone, because the stop-out rate is so high that 'protecting' a trade mostly means "
+        "donating the winners that would have recovered.", BODY))
+    rows = [["Stop · management", "n", "Win rate", "Gross exp. (R)", "PF", "Total R"]]
+    for k, v in s["management"].items():
+        sl_key, mg_key = k.split(" · ")
+        label = f"{STOP_LABEL.get(sl_key, sl_key)} · {MGMT_LABEL.get(mg_key, mg_key)}"
+        rows.append([label, v["n"], pct(v["win_rate"]), fmt(v["expectancy_r"], 3),
+                     fmt(min(v["profit_factor"], 99)), fmt(v["total_r"], 1)])
+    story.append(table(rows, [W * .28, W * .08, W * .12, W * .18, W * .10, W * .12], font_size=7.2))
+    story.append(P(
+        "<b>9.3 Filters: what actually separates winners</b>", H2))
+    story.append(P(
+        "The table applies each condition to the same 644 candidates. CI is a 2,000-draw bootstrap "
+        "of the mean; a CI that straddles zero means the sample cannot tell the difference. The two "
+        "conditions whose intervals exclude zero are the movers list (F2) and the 10:30–11:35 entry "
+        "window.", BODY))
+    rows = [["Filter", "n", "Win rate", "Gross exp. (R)", "95% CI", "Net exp. (R)", "PF"]]
+    for name, v in sorted(s["combos"].items(), key=lambda kv: -(kv[1].get("expectancy_r") or -9)):
+        if not v.get("n"):
+            continue
+        ci = v.get("expectancy_ci") or [None, None]
+        rows.append([combo_label(name), v["n"], pct(v["win_rate"]), fmt(v["expectancy_r"], 3),
+                     f"{fmt(ci[0])} … {fmt(ci[1])}" if ci[0] is not None else "—",
+                     fmt(v["net_expectancy_r"], 3), fmt(min(v["profit_factor"], 99))])
+    story.append(KeepTogether(table(rows, [W * .36, W * .05, W * .09, W * .12, W * .13,
+                                           W * .12, W * .06], font_size=7.0)))
+    story.append(Spacer(1, 5))
+    story.append(P(
+        "<b>The one positive net combination is small.</b> Entries after 10:30 with a seed→dip lag "
+        "above 60 minutes and a dip deeper than 0.10% number "
+        f"{combos['10:30+ AND lag>60m AND dip>=0.10%']['n']} trades at "
+        f"{pct(combos['10:30+ AND lag>60m AND dip>=0.10%']['win_rate'])} and "
+        f"{fmt(combos['10:30+ AND lag>60m AND dip>=0.10%']['net_expectancy_r'],3)}R net. Its "
+        f"leave-one-session-out expectancy stays between {loo_range(s,'late_and_deep')}, so it is not "
+        f"one day doing the work — but with 11 trades it is a hypothesis to test forward, not a "
+        f"conclusion. The two-component version (drop the lag requirement) is "
+        f"{combos['10:30+ AND dip>=0.10%']['n']} trades at "
+        f"{fmt(combos['10:30+ AND dip>=0.10%']['expectancy_r'],3)}R gross / "
+        f"{fmt(combos['10:30+ AND dip>=0.10%']['net_expectancy_r'],3)}R net.", BODY))
+    story.append(PageBreak())
+
+    # ---------------- 10 case studies
+    story.append(P("10. Three blocked trades, bar by bar", H1))
+    story.append(P(
+        "Chosen to show the three ways a blocked trade can end: a blocked winner, a blocked loser "
+        "that the gate was right to kill, and a send-window death that would have paid.", BODY))
+    story += case_studies(df, load_days(), W)
+    story.append(PageBreak())
+
+    # ---------------- 11 findings
+    story.append(P("11. Findings and what to do next", H1))
+    story.append(P("<b>11.1 What the audit establishes</b>", H2))
+    for txt in [
+        "All 644 pullback candidates of the eight sessions are accounted for. Nothing is missing "
+        "from the register; the replay reproduced every recorded event and found the extra ones the "
+        "filters swallowed.",
+        f"The movers gate is the only gate whose removal of trades is statistically distinguishable: "
+        f"it blocked a cohort worth {fmt(s['by_movers']['block']['expectancy_r'],3)}R while the cohort "
+        f"it passed was worth {fmt(s['by_movers']['pass']['expectancy_r'],3)}R.",
+        f"The non-F&amp;O block removes the best-performing cohort in the sample "
+        f"({pct(g['non_fno']['win_rate'])} hit rate, {fmt(g['non_fno']['expectancy_r'],3)}R gross). "
+        f"It is not significant, but it is the first thing to re-test.",
+        f"39 reclaims were lost to the 30-second send window after passing every gate — more than the "
+        f"5 that were delivered, and with better expectancy.",
+        f"The 2026-12-16 dip-extreme/VWAP filter cut the flow by 64% without improving expectancy on "
+        f"this sample; its kept cohort is not better than the one it dropped.",
+        f"Under the specified stop and target the population is {fmt(ov['net_expectancy_r'],3)}R per "
+        f"trade after costs. The stop width, not the signal, is the binding constraint: median stop "
+        f"{fmt(fr['median_risk_pct'],2)}% against ~{fmt(fr['assumed_round_trip_cost_pct'],2)}% "
+        f"friction.",
+    ]:
+        story.append(P(txt, BULLET, bulletText="•"))
+
+    story.append(P("<b>11.2 If you want to trade this strategy next</b>", H2))
+    story.append(P(
+        "These are ordered by evidence strength in this sample, not by preference. Each is a "
+        "forward-test candidate, not a promise.", BODY))
+    recs = [
+        ("1. Widen the stop and keep the rupee risk constant.",
+         "The stop needs to sit outside 5-minute noise: at least 0.30–0.50% of price (the +0.25% "
+         "floor lifts the hit rate to 54% and gross expectancy to roughly zero, the best the grid "
+         "gets). Size down accordingly — the rupee risk is what you control, not the percentage."),
+        ("2. Keep the movers gate; re-test the non-F&amp;O block.",
+         "The list filter is the only condition that survives significance. The F&amp;O-only rule, by "
+         "contrast, removed a positive cohort; run a paper book of non-F&amp;O reclaims before "
+         "deciding."),
+        ("3. Treat the 12-16 filter as unproven, and replace it with dip depth.",
+         "Requiring the reclaim to close beyond the dip extreme did not raise expectancy. Requiring "
+         "the <i>dip</i> to be a real breach — close at least 0.10% beyond the EMA — is the version "
+         "that separates: " + contrast_line(s, "dip depth") + "."),
+        ("4. Prefer the 10:30–11:35 window.",
+         "Earlier reclaims are the losing half: " + contrast_line(s, "entries 10:30-11:35") +
+         ". The 09:30–10:30 cohort wins 28% and loses money in every cut."),
+        ("5. Fix the send path before adding filters.",
+         "39 of the 44 timely signals died in the outbox. Either poll faster on the pullback rule or "
+         "give the reclaim a per-kind freshness budget; a signal that is computed and then thrown "
+         "away is pure cost."),
+        ("6. Do not add break-even or partial exits yet.",
+         "They tested worse than the plain target on this population because the stop-out rate is so "
+         "high. Revisit once the stop is wide enough that stops are no longer the modal outcome."),
+    ]
+    for head, txt in recs:
+        story.append(P(f"<b>{head}</b> {txt}", BULLET, bulletText="→"))
+    story.append(Spacer(1, 4))
+    story.append(P(
+        "<b>The honest summary.</b> These eight sessions do not contain a tradable edge for this "
+        "strategy as specified — not because the pullback idea is empty (two thirds of candidates "
+        "move +1R in your favour) but because the specified stop is inside the noise and inside the "
+        "friction. The gates are mostly doing sensible work; the two that need attention are the "
+        "non-F&amp;O block (it costs money) and the 39 send-window deaths (they cost good trades). "
+        "Widen the stop, keep the list filter, lean on the 10:30–11:35 window and the dip-depth "
+        "condition, and the same rule becomes worth forward-testing.", BODY))
+    return story
+
+
+def load_days():
+    import gzip
+    path = ROOT / "analysis" / "data" / "m16_states.jsonl.gz"
+    with gzip.open(path, "rt") as fh:
+        return {json.loads(line)["date"]: json.loads(line) for line in fh}
+
+
+def case_studies(df, days, W):
+    out = []
+    picks = case_picks(df)
+    titles = ["Blocked by the movers gate — and it paid",
+              "Blocked by the movers gate — and the gate was right",
+              "Killed by the send window — it would have paid"]
+    for title, r in zip(titles, picks):
+        day = days[r.date]
+        bars = day["bars"].get(r.symbol) or {}
+        keys = sorted(bars)
+        try:
+            i0 = keys.index(r.dip_bar)
+        except ValueError:
+            i0 = 0
+        show = keys[max(0, i0 - 3): i0 + 9]
+        blk = [P(f"<b>{title}</b>", H2)]
+        txt = (f"<b>{r.symbol} · {r.side} · {r.date}</b>. Seed label <b>{r.signal}</b> at "
+               f"{r.seed_time} (seed price {fmt(getattr(r,'seed_price',None))}); dip candle "
+               f"{r.dip_time} closing {fmt(getattr(r,'dip_close',None))} "
+               f"{'below' if r.side == 'BUY' else 'above'} {getattr(r,'dip_broke','EMA')}; reclaim "
+               f"candle {r.entry_time} closing <b>{fmt(r.entry)}</b> — the entry. Stop "
+               f"<b>{fmt(r.sl)}</b> (0.02% beyond the dip candle), target <b>{fmt(r.target)}</b> "
+               f"(the swing extreme from where the dip started), R:R {fmt(r.rr)}. "
+               f"Gate: <b>{ {'movers_gate':'movers gate','freshness':'send window','non_fno':'non-F&O block'}.get(r.gate, r.gate) }</b> — "
+               f"{getattr(r,'gate_detail','')}. Outcome on your rules: <b>{r.exit_why}</b> at "
+               f"{fmt(r.exit_r,2)}R gross / {fmt(r.net_r,2)}R net.")
+        blk.append(P(txt, BODY))
+        rows = [["Time", "Open", "High", "Low", "Close", "EMA9", "Marker"]]
+        for k in show:
+            b = bars[k]
+            mark = ""
+            if k == r.dip_bar:
+                mark = "DIP"
+            if k == r.reclaim_bar:
+                mark = "RECLAIM / ENTRY"
+            if getattr(r, "exit_time", None) and str(r.exit_time)[:19] == k[:19]:
+                mark = f"EXIT ({r.exit_why})"
+            rows.append([k[11:16], fmt(b[0]), fmt(b[1]), fmt(b[2]), fmt(b[3]), fmt(b[5]), mark])
+        blk.append(table(rows, [W * .09, W * .11, W * .11, W * .11, W * .11, W * .12, W * .35],
+                         font_size=7.0))
+        blk.append(Spacer(1, 8))
+        out.append(KeepTogether(blk))
+    return out
+
+
+def case_picks(df):
+    d = df.dropna(subset=["exit_r"])
+    out = []
+    mid = d[(d.risk_pct >= 0.15) & (d.risk_pct <= 0.60)]
+    blocked_win = mid[(mid.gate == "movers_gate") & (mid.exit_why == "TARGET")].sort_values("net_r", ascending=False)
+    if len(blocked_win):
+        out.append(blocked_win.iloc[0])
+    blocked_loss = mid[(mid.gate == "movers_gate") & (mid.exit_why.str.startswith("SL"))]
+    blocked_loss = blocked_loss[blocked_loss.mfe_r >= 1.0].sort_values("mfe_r", ascending=False)
+    if not len(blocked_loss):
+        blocked_loss = mid[(mid.gate == "movers_gate") & (mid.exit_why.str.startswith("SL"))]
+    if len(blocked_loss):
+        out.append(blocked_loss.iloc[0])
+    window = mid[(mid.gate == "freshness") & (mid.exit_why == "TARGET")].sort_values("net_r", ascending=False)
+    if len(window):
+        out.append(window.iloc[0])
+    return out
+
+
+
+
+
+# ---------------------------------------------------------------------------
+# the register
+# ---------------------------------------------------------------------------
+def register(story, df, s, LW):
+    story.append(P("12. The register — every blocked and filtered candidate", H1))
+    story.append(P(
+        f"All {len(df)} candidates, one row each, chronological. <b>Gate</b> is the first thing that "
+        f"stopped the trade; <b>Why</b> is the engine's own verdict (market gates) or the rule's own "
+        f"arithmetic (detection filters). <b>Seed</b> is the original indicator label and its candle; "
+        f"<b>Orig</b> is the original entry that was actually delivered, when there was one. "
+        f"<b>Delta</b> is how much worse (positive) or better (negative) the reclaim entry was than "
+        f"that original. R and Net R are on your stop/target rules; Net R is after the cost model. "
+        f"The five delivered trades are included as the control and marked DELIVERED.", SMALL))
+    short = {"movers_gate": "MOVERS", "non_fno": "NON-FNO", "freshness": "WINDOW",
+             "late_not_live": "LATE", "delivered": "DELIVERED", "detection_filter": "FILTER",
+             "duplicate": "DUP", "sector_gate": "SECTOR"}
+    df = df.copy()
+    df = df.copy()
+    df.loc[df.outcome == "filtered_dip_extreme", "gate"] = "FILTER-EXT"
+    df.loc[df.outcome == "filtered_vwap", "gate"] = "FILTER-VWAP"
+    df.loc[df.outcome == "gap_not_adjacent", "gate"] = "GAP"
+    short.update({"FILTER-EXT": "FILTER-EXT", "FILTER-VWAP": "FILTER-VWAP", "GAP": "GAP"})
+    rows = [["#", "Date", "Entry", "Symbol", "Side", "Seed label", "Seed", "Seed px", "Dip",
+             "Entry px", "Stop", "Target", "R:R", "Orig kind", "Orig @", "Orig px", "Δ vs orig",
+             "Gate", "Why blocked", "Exit", "R", "Net R"]]
+    widths = [LW * w for w in (.030, .050, .034, .058, .028, .052, .032, .043, .032, .045, .045,
+                               .045, .032, .048, .034, .045, .042, .050, .104, .036, .032, .036)]
+    body = []
+    def clean_why(r):
+        g = r.gate
+        if g == "movers_gate":
+            d = str(getattr(r, "gate_detail", "") or "")
+            d = d.replace("; entry suppressed", "").replace(", 20 rows", "")
+            return d.replace("own-bars", "own bars").replace("not on the ", "not on ")
+        if g == "non_fno":
+            return "NON-F&O stock block (M16_BLOCK_NON_FNO)"
+        if g == "freshness":
+            return "candle closed past the 30s send window"
+        if g == "late_not_live":
+            return "discovered late - audit row, never an entry"
+        return str(getattr(r, "gate_detail", "") or "")[:96]
+    for i, r in enumerate(df.sort_values(["date", "entry_time", "symbol"]).itertuples(), 1):
+        orig_kind = str(getattr(r, "original_kind", "") or "")
+        orig_kind = {"DIRECT_BOS_CONFIRMED": "BOS", "RUNNING_BREAK": "RUN",
+                     "CLOSE_CONFIRMED": "CLOSE", "CLOSE_ONLY": "ONLY"}.get(
+            orig_kind, orig_kind if orig_kind not in ("", "nan") else "—")
+        orig_at = str(getattr(r, "original_bar", "") or "")
+        orig_at = orig_at[11:16] if orig_at not in ("", "nan") else "—"
+        exit_why = {"TARGET": "TGT", "TARGET_SAME_BAR": "TGT*", "SL": "SL",
+                    "SL_SAME_BAR": "SL*", "EOD": "EOD",
+                    "target_behind_entry": "BEHIND"}.get(str(r.exit_why or ""),
+                                                          str(r.exit_why or "")[:8])
+        body.append([str(i), r.date[5:], r.entry_time, r.symbol, r.side,
+                     str(r.signal or "—").replace("NORMAL SELL", "NORMAL-S"),
+                     str(r.seed_time or "—"), fmt(getattr(r, "seed_price", None)),
+                     str(r.dip_time or "—"), fmt(r.entry), fmt(getattr(r, "sl", None)),
+                     fmt(getattr(r, "target", None)), fmt(getattr(r, "rr", None)),
+                     orig_kind, orig_at, fmt(getattr(r, "original_price", None)),
+                     fmt(getattr(r, "delta_to_original_pct", None)),
+                     short.get(r.gate, r.gate), clean_why(r), exit_why,
+                     fmt(getattr(r, "exit_r", None)), fmt(getattr(r, "net_r", None))])
+    story.append(table(rows + body, widths, font_size=5.2, leading=5.7,
+                       right_cols=(7, 9, 10, 11, 12, 15, 16, 20, 21)))
+    return story
+
+
+def appendix(story, df, s, W):
+    story.append(P("13. Appendix", H1))
+    story.append(P("13.1 The five delivered trades (control)", H2))
+    d5 = df[df.gate == "delivered"]
+    rows = [["Date", "Entry", "Symbol", "Side", "Seed label", "Seed@", "Entry px", "Stop",
+             "Target", "Exit", "R", "Net R"]]
+    for r in d5.sort_values(["date", "entry_time"]).itertuples():
+        rows.append([r.date, r.entry_time, r.symbol, r.side, r.signal, r.seed_time, fmt(r.entry),
+                     fmt(r.sl), fmt(r.target), r.exit_why, fmt(r.exit_r), fmt(r.net_r)])
+    story.append(table(rows, [W * w for w in (.09, .06, .08, .05, .09, .05, .08, .08, .08,
+                                               .08, .06, .07)], font_size=7.0))
+    story.append(Spacer(1, 6))
+
+    story.append(P("13.2 Per-session coverage", H2))
+    rows = [["Session", "Symbols", "Bars", "Bars with EMA15", "Setups", "Trade candidates",
+             "Gross exp. (R)", "Net exp. (R)"]]
+    for d in s["day_stats"]:
+        day = s["by_day"].get(d["date"], {})
+        rows.append([d["date"], d["symbols"], f"{d['bars']:,}", "all",
+                     d["setups"], d["trade_candidates"], fmt(day.get("expectancy_r"), 3),
+                     fmt(day.get("net_expectancy_r"), 3)])
+    story.append(table(rows, [W * w for w in (.13, .10, .10, .12, .10, .14, .15, .15)],
+                       font_size=7.2))
+    story.append(Spacer(1, 6))
+
+    story.append(P("13.3 Reproducing this report", H2))
+    rows = [["Step", "Command", "Output"],
+            ["1. Recover the daily states",
+             "git clone --bare --filter=blob:none &lt;repo&gt; /tmp/nse.git, then "
+             "analysis/pullback_extract_states.py (commit map inside)",
+             "analysis/data/m16_states.jsonl.gz (git-ignored)"],
+            ["2. Replay, classify, backtest",
+             "python analysis/pullback_gate_audit.py",
+             "analysis/m16-pullback-gated-trades.csv + analysis/m16-pullback-gate-summary.json"],
+            ["3. Render this PDF", "python analysis/pullback_report_pdf.py",
+             "reports/M16/pullback_gate_audit_&lt;date&gt;.pdf"]]
+    story.append(table(rows, [W * .19, W * .47, W * .34], font_size=7.0))
+    story.append(Spacer(1, 6))
+
+    story.append(P("13.4 Integrity checks performed", H2))
+    checks = [["Check", "Result"],
+              ["Recorded pullback events reproduced by the replay", "412 of 412 · 0 mismatches"],
+              ["Event entry price equals the reclaim candle's close", "412 of 412 exact"],
+              ["Event dip close / EMA9 equal the bar's close / EMA9", "412 of 412 exact"],
+              ["Bars carrying EMA15 (needed by the dip rule)",
+               "2026-12-15 … 2026-12-24, all 350 symbols"],
+              ["Candidates whose swing target was already behind the entry",
+               "26 (counted in the register, excluded from scored statistics)"],
+              ["Candidates with an adjacency gap instead of a next candle", "1"],
+              ["Outbox records still present in the snapshot",
+               "used where present; a pruned outbox item is never read as a delivery"],
+              ["Sessions with a non-standard cutoff",
+               "2026-12-15 ran to 12:30 (replay uses that day's own cutoff)"]]
+    story.append(table(checks, [W * .55, W * .45], font_size=7.2))
+    story.append(Spacer(1, 6))
+
+    story.append(P("13.5 Glossary", H2))
+    gloss = [["Term", "Meaning"],
+             ["dip", "a 5-minute candle whose close is beyond EMA9 or EMA15 against the trade side"],
+             ["reclaim", "the immediately next candle closing back through EMA9 — the entry candle"],
+             ["seed", "the original indicator label (BUY-EX / SELL-EX / NORMAL / REVERSAL) and its "
+                      "candle; the pullback must happen after it"],
+             ["gate", "a rule outside the signal that can refuse delivery (movers, non-F&amp;O, "
+                      "send window, late, sector in gate mode)"],
+             ["detection filter", "a condition inside the rule itself that stops a reclaim from ever "
+                                  "becoming a candidate (dip extreme, VWAP, adjacency, single-dip)"],
+             ["R", "the distance from entry to stop; +1R is a profit of one stop-width, −1R a full stop"],
+             ["expectancy", "average R per trade; positive means the rule makes money before costs"],
+             ["MFE / MAE", "maximum favourable / adverse excursion reached after entry, in R"],
+             ["movers PASS / BLOCK", "the gainers/losers list verdict at the moment the alert wanted "
+                                     "to go out"],
+             ["bootstrap CI", "2,000 resamples of the cohort mean; the 2.5–97.5 percentile range"]]
+    story.append(table(gloss, [W * .17, W * .83], font_size=7.2))
+    story.append(Spacer(1, 8))
+    blk = [P("13.6 The ten best and ten worst blocked trades by net R", H2)]
+    cap = ("The listing makes the tail visible: a handful of near-zero-risk stops produce large R "
+           "multiples that a rupee-based view does not feel. Net R is the same trades after the cost "
+           "model on a fixed ₹1,00,000 notional.")
+    blk.append(P(cap, SMALL))
+    bl = df[df.gate != "delivered"].dropna(subset=["net_r"]).sort_values("net_r")
+    picks = list(bl.head(10).itertuples()) + list(bl.tail(10).iloc[::-1].itertuples())
+    rows = [["#", "Date", "Entry", "Symbol", "Side", "Seed label", "Gate", "Entry px", "Stop",
+             "Target", "Exit", "R", "Net R"]]
+    for n, r in enumerate(picks, 1):
+        rows.append([str(n), r.date[5:], r.entry_time, r.symbol, r.side, str(r.signal or "—"),
+                     {"movers_gate": "MOVERS", "non_fno": "NON-FNO", "freshness": "WINDOW",
+                      "late_not_live": "LATE"}.get(r.gate, "FILTER"), fmt(r.entry), fmt(r.sl),
+                     fmt(r.target),
+                     {"TARGET": "TGT", "TARGET_SAME_BAR": "TGT*", "SL": "SL", "SL_SAME_BAR": "SL*",
+                      "EOD": "EOD"}.get(str(r.exit_why), str(r.exit_why)[:8]),
+                     fmt(r.exit_r), fmt(r.net_r)])
+    blk.append(Spacer(1, 4))
+    blk.append(table(rows, [W * w for w in (.030, .058, .052, .098, .046, .100, .070, .085,
+                                             .085, .085, .062, .062, .075)], font_size=6.8,
+                     right_cols=(7, 8, 9, 11, 12)))
+    story.append(KeepTogether(blk))
+    return story
+
+
+def on_page(canv, doc):
+    canv.saveState()
+    canv.setFont(FONT, 7)
+    canv.setFillColor(GREY)
+    w, h = canv._pagesize
+    canv.drawString(14 * mm, 8 * mm,
+                    "M16 pullback EMA9-reclaim · gate audit & trade backtest · "
+                    "2026-12-15 to 2026-12-24 · IST")
+    canv.drawRightString(w - 14 * mm, 8 * mm, f"page {doc.page}")
+    canv.setStrokeColor(colors.HexColor("#d5dde3"))
+    canv.line(14 * mm, 11 * mm, w - 14 * mm, 11 * mm)
+    canv.restoreState()
+
+
+def make_doc(path):
+    doc = BaseDocTemplate(str(path), pagesize=A4, leftMargin=18, rightMargin=18,
+                          topMargin=16, bottomMargin=16,
+                          title="M16 pullback gate audit", author="M16 analysis")
+    pw, ph = A4
+    lw, lh = landscape(A4)
+    portrait = Frame(24, 46, pw - 48, ph - 78, id="portrait")
+    land = Frame(18, 46, lw - 36, lh - 78, id="land")
+    doc.addPageTemplates([
+        PageTemplate(id="P", frames=[portrait], onPage=on_page, pagesize=A4),
+        PageTemplate(id="L", frames=[land], onPage=on_page, pagesize=landscape(A4)),
+    ])
+    return doc
+
+
+def main():
+    # build the story, then the register (landscape) and appendix (portrait)
+    story, df, s, out_pdf, W, LW = build()
+    story = next_sections(story, df, s, W, LW)
+    story.append(NextPageTemplate("L"))
+    story.append(PageBreak())
+    story = register(story, df, s, LW)
+    story.append(NextPageTemplate("P"))
+    story.append(PageBreak())
+    story = appendix(story, df, s, W)
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    doc = make_doc(out_pdf)
+    doc.build(story)
+    print("wrote", out_pdf)
+
+
+if __name__ == "__main__":
+    main()
