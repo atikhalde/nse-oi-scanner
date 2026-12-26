@@ -713,10 +713,11 @@ def buy_sweep():
                  str(meta["symbols"]) + " symbols in the F&amp;O universe — the other " +
                  str(meta.get("dropped_non_fno", 0)) + " names on the tape have no F&amp;O contract and "
                  "are excluded, exactly as the live alert excludes them (check 0, §3), so every row "
-                 "below is a stock the alert can actually trade. Instead of the 45 seeds the engine "
-                 "recorded that day, every candle from 09:15 to 11:00 was offered to the same "
-                 "<i>decide()</i> the live state machine calls, once per side, on identical bars. That "
-                 "is a superset of any one day's alert list — which is what makes it a fair "
+                 "below is a stock the alert can actually trade. The seeds are the engine's own: the "
+                 + str(meta["seed_count"]["BUY"] + meta["seed_count"]["SELL"]) + " setups it recorded that "
+                 "day (state16.json → setups[]), each run through the same <i>decide()</i> the live state "
+                 "machine calls, once per completed candle, on identical bars, once per side. Nothing is "
+                 "invented and nothing on the chart is assumed — which is what makes it a fair "
                  "side-by-side: same tape, same seeds, same rule, only the sign differs.", BODY))
     out.append(P("The SELL pass is the control. It has to find the three rows §13 details, at the same "
                  "entries, stops and targets; it finds them " + f"{meta['control_hit']}/3" + ", to the "
@@ -752,7 +753,6 @@ def buy_sweep():
     out.append(P("Entry is the candle's close, stop and target are the module's 0.75% floor and 1R, "
                  "the exit walks the real bars after the entry. The three rows §13 details — DMART, "
                  "LTM, MCX — are in this table at the same prices.", TINY))
-    out.append(PageBreak())
     out.append(P("The " + str(bv["n"]) + " BUY alerts — the half the replay could not itemise", H2))
     out.append(side_table(buy))
     out.append(P("Entry is the candle's close, as the rule takes it; stop and target are the module's "
@@ -763,16 +763,18 @@ def buy_sweep():
     out.append(P("Where the candidates died, both sides", H2))
     srej, brej = sell["rejects"], buy["rejects"]
     stot, btot = sum(srej.values()), sum(brej.values())
-    rows = [["reason the candidate was refused", "SELL", "% of " + f"{stot:,}", "BUY", "% of " + f"{btot:,}"]]
+    rows = [["reason the seed was refused, first refusal", "SELL", "% of " + f"{stot:,}", "BUY",
+             "% of " + f"{btot:,}"]]
     for reason in sorted(set(srej) | set(brej), key=lambda k: -(srej.get(k, 0) + brej.get(k, 0))):
         a, b = srej.get(reason, 0), brej.get(reason, 0)
         rows.append([reason, f"{a:,}", f"{a / stot * 100:.1f}%", f"{b:,}", f"{b / btot * 100:.1f}%"])
     out.append(tbl(rows, [92 * mm, 18 * mm, 22 * mm, 18 * mm, 24 * mm], align_right={1, 2, 3, 4}))
     out.append(Spacer(1, 2 * mm))
     out.extend(bullets([
-        "<b>The BUY path fires on real bars.</b> " + str(bv["n"]) + " BUY alerts with real entries, "
-        "stops, targets and exits. The 2026-12-24 replay produced none because none of that day's 12 "
-        "BUY seeds passed the filters — not because the long side is missing from the code.",
+        "<b>The BUY path fires on real bars.</b> " + str(bv["n"]) + " BUY alerts from "
+        + str(meta["seed_count"]["BUY"]) + " of the engine's own long seeds, with real entries, stops, "
+        "targets and exits. The 2026-12-24 replay produced none — not because the long side is missing "
+        "from the code, but because the seeds it recorded did not convert.",
         "<b>It is the weaker half, and both samples say so.</b> " + f"{bv['win_pct']:.1f}%" +
         " positive against " + f"{sv['win_pct']:.1f}%" + " for SELL here; " + f"{bv['net']:+.3f}" +
         "R net against " + f"{sv['net']:+.3f}" + "R. The replay's 8 BUY alerts came out at 37.5% "
@@ -781,9 +783,10 @@ def buy_sweep():
         f"{sv['win_pct']:.1f}% positive, {sv['total_net']:+.2f}R total — the same ring as the 26 "
         "replay alerts (65.4%, +5.89R). Widening the seeds adds rows, it does not add edge.",
         "<b>What neither table replaces.</b> These are not the 8 replay alerts and they are not "
-        "trades the alert would have sent: the seeds are every candle, not the engine's mover seeds. "
-        "They are the same rule on the same tape with a wider lens. The 8 replay rows still need "
-        "the <i>state16-*.json</i> dumps for 2026-12-15 … 12-23.",
+        "trades the alert would have sent: the sweep models the rule, not the clock, so a signal "
+        "discovered after the live path had moved on is still counted. They are the same rule on the "
+        "same tape with the engine's own seeds. The 8 replay rows still need the "
+        "<i>state16-*.json</i> dumps for 2026-12-15 … 12-23.",
     ], SMALL))
     return out
 

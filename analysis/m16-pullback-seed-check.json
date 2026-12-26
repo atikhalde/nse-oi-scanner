@@ -1,0 +1,178 @@
+{
+ "session": "2026-12-24",
+ "setups": 245,
+ "fails": [],
+ "seed_sides": {
+  "BUY": 93,
+  "SELL": 152
+ },
+ "seed_labels": {
+  "BUY BUY-EX": 50,
+  "BUY BUY-EX11": 10,
+  "BUY BUY-EX12": 4,
+  "BUY BUY-EX17": 9,
+  "BUY BUY-EX6": 4,
+  "BUY BUY-REVERSAL1": 3,
+  "BUY BUY-REVERSAL2": 1,
+  "BUY BUY-REVERSAL3": 8,
+  "BUY BUY-REVERSAL9": 4,
+  "SELL NORMAL SELL": 31,
+  "SELL SELL-EX1": 40,
+  "SELL SELL-EX12": 6,
+  "SELL SELL-EX19": 2,
+  "SELL SELL-EX2": 9,
+  "SELL SELL-EX3": 9,
+  "SELL SELL-EX5": 30,
+  "SELL SELL-EX6": 2,
+  "SELL SELL-EX8": 23
+ },
+ "label_side_conflicts": [],
+ "symbols_with_both_sides": [
+  "ADANIPORTS",
+  "AIAENG",
+  "AMBUJACEM",
+  "ASTRAMICRO",
+  "BIKAJI",
+  "CROMPTON",
+  "GLAND",
+  "GVT&D",
+  "HDFCAMC",
+  "HUDCO",
+  "HYUNDAI",
+  "INDUSTOWER",
+  "KPITTECH",
+  "LUPIN",
+  "MSTCLTD",
+  "NAVINFLUOR",
+  "POLYCAB",
+  "POWERINDIA",
+  "TATAPOWER"
+ ],
+ "events": {
+  "total": 25,
+  "BUY": 10,
+  "SELL": 15
+ },
+ "event_seed_integrity": {
+  "events": 25,
+  "mismatches": []
+ },
+ "replay": {
+  "candidates": 231,
+  "fires": 25,
+  "fires_BUY": 10,
+  "fires_SELL": 15,
+  "per_side": {
+   "BUY": {
+    "fires": 10,
+    "refused": 80,
+    "reasons": {
+     "void_second_dip": 66,
+     "filtered_dip_extreme": 14
+    }
+   },
+   "SELL": {
+    "fires": 15,
+    "refused": 126,
+    "reasons": {
+     "filtered_dip_extreme": 34,
+     "void_second_dip": 89,
+     "cutoff": 3
+    }
+   }
+  }
+ },
+ "match": {
+  "recorded": 25,
+  "rediscovered": 25,
+  "missing": [],
+  "extra": []
+ },
+ "symbols_firing_both_sides": [],
+ "geometry": {
+  "SELL": {
+   "fires": 15,
+   "dip_broke_ema": 15,
+   "adjacent": 15,
+   "reclaim_beyond_ema9": 15,
+   "clears_dip_extreme": 15,
+   "vwap_ok": 15
+  },
+  "BUY": {
+   "fires": 10,
+   "dip_broke_ema": 10,
+   "adjacent": 10,
+   "reclaim_beyond_ema9": 10,
+   "clears_dip_extreme": 10,
+   "vwap_ok": 10
+  }
+ },
+ "mirror": {
+  "reflected_fires": 25,
+  "same": 25,
+  "only_in_reflection": [],
+  "only_in_original": [],
+  "worst_level_gap_rs": 0.0
+ },
+ "fno": {
+  "fires": 15,
+  "BUY": 4,
+  "SELL": 11,
+  "non_fno_dropped": 10,
+  "per_side": {
+   "BUY": {
+    "seeds": 58,
+    "candidates": 57,
+    "fires": 4,
+    "refused": 53,
+    "reasons": {
+     "void_second_dip": 44,
+     "filtered_dip_extreme": 9
+    },
+    "seats_fired": 4,
+    "seeds_with_a_candidate": 49
+   },
+   "SELL": {
+    "seeds": 109,
+    "candidates": 98,
+    "fires": 11,
+    "refused": 87,
+    "reasons": {
+     "filtered_dip_extreme": 25,
+     "void_second_dip": 60,
+     "cutoff": 2
+    },
+    "seats_fired": 11,
+    "seeds_with_a_candidate": 82
+   }
+  }
+ },
+ "csv": {
+  "rows": 45,
+  "fno_fires": 15,
+  "itemised": 14,
+  "missing": [
+   [
+    "SUNPHARMA",
+    "SELL",
+    "11:10"
+   ]
+  ],
+  "their_kind": {
+   "ANANDRATHI": "recorded",
+   "ASIANPAINT": "recorded",
+   "KOTAKBANK": "recorded",
+   "NYKAA": "recorded",
+   "PRESTIGE": "recorded",
+   "HINDUNILVR": "recorded",
+   "SBICARD": "recorded",
+   "TCS": "recorded",
+   "MAZDOCK": "recorded",
+   "OBEROIRLTY": "recorded",
+   "JSWENERGY": "recorded",
+   "SOLARINDS": "recorded",
+   "BAJFINANCE": "recorded",
+   "AXISBANK": "recorded"
+  }
+ }
+}

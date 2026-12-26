@@ -1,0 +1,166 @@
+{
+ "session": "2026-12-24",
+ "fails": [],
+ "seeds": {
+  "state_setups": 245,
+  "state_fno_setups": 167,
+  "sweep_BUY": 58,
+  "sweep_SELL": 109,
+  "union_is_engine": true,
+  "disjoint": true,
+  "missing": [],
+  "invented": [],
+  "labels": {
+   "BUY": {
+    "seeds": 58,
+    "label_side_conflicts": []
+   },
+   "SELL": {
+    "seeds": 109,
+    "label_side_conflicts": []
+   }
+  }
+ },
+ "rows": {
+  "BUY": 2,
+  "SELL": 6
+ },
+ "links": [
+  {
+   "symbol": "VMM",
+   "side": "BUY",
+   "seed": "10:20",
+   "signal": "BUY-EX12",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "SONACOMS",
+   "side": "BUY",
+   "seed": "10:10",
+   "signal": "BUY-EX",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "DMART",
+   "side": "SELL",
+   "seed": "10:00",
+   "signal": "SELL-EX1",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "LTM",
+   "side": "SELL",
+   "seed": "09:30",
+   "signal": "SELL-EX3",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "MARUTI",
+   "side": "SELL",
+   "seed": "10:15",
+   "signal": "SELL-EX1",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "MCX",
+   "side": "SELL",
+   "seed": "10:40",
+   "signal": "NORMAL SELL",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "AMBER",
+   "side": "SELL",
+   "seed": "10:15",
+   "signal": "NORMAL SELL",
+   "seed_found": true,
+   "label_matches": true
+  },
+  {
+   "symbol": "MARICO",
+   "side": "SELL",
+   "seed": "10:45",
+   "signal": "SELL-EX1",
+   "seed_found": true,
+   "label_matches": true
+  }
+ ],
+ "conditions": {
+  "alerts": 8,
+  "by_side": {
+   "BUY": 2,
+   "SELL": 6
+  },
+  "all_hold": 8,
+  "failures": []
+ },
+ "mirror": {
+  "BUY_seen_as_SELL": {
+   "alerts_when_seen_as_the_other_side": 2,
+   "of_this_side": 2,
+   "matched": 2,
+   "only_in_reflection": [],
+   "only_in_original": [],
+   "worst_level_gap_bps": 0.5625
+  },
+  "SELL_seen_as_BUY": {
+   "alerts_when_seen_as_the_other_side": 6,
+   "of_this_side": 6,
+   "matched": 6,
+   "only_in_reflection": [],
+   "only_in_original": [],
+   "worst_level_gap_bps": 0.5625
+  }
+ },
+ "control": {
+  "known": [
+   [
+    "DMART",
+    "10:35"
+   ],
+   [
+    "LTM",
+    "10:55"
+   ],
+   [
+    "MCX",
+    "11:15"
+   ]
+  ],
+  "hit": 3,
+  "meta_says": 3
+ },
+ "refusals": {
+  "BUY": {
+   "seeds": 58,
+   "alerts": 2,
+   "reasons": {
+    "candle closes past the window end": 5,
+    "entry before the 10:30 window": 14,
+    "target too close for the stop": 4,
+    "the close is on the wrong side of VWAP": 4,
+    "the pullback leg is too short": 1,
+    "the reclaim was not the candle right after the dip": 28
+   }
+  },
+  "SELL": {
+   "seeds": 109,
+   "alerts": 6,
+   "reasons": {
+    "candle closes past the window end": 23,
+    "entry before the 10:30 window": 7,
+    "target too close for the stop": 29,
+    "the close is on the wrong side of VWAP": 1,
+    "the pullback leg is too short": 3,
+    "the reclaim was not the candle right after the dip": 40
+   }
+  }
+ },
+ "symbols_alerting_both_sides": []
+}

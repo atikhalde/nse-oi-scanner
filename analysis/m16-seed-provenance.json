@@ -1,0 +1,141 @@
+{
+ "fails": [],
+ "source": {
+  "setups": 245,
+  "labels_in_the_map": 36,
+  "by_label": {
+   "SELL-EX1": 40,
+   "SELL-EX8": 23,
+   "BUY-EX": 50,
+   "BUY-EX17": 9,
+   "SELL-EX3": 9,
+   "BUY-EX11": 10,
+   "SELL-EX12": 6,
+   "SELL-EX5": 30,
+   "BUY-REVERSAL3": 8,
+   "SELL-EX6": 2,
+   "BUY-EX6": 4,
+   "SELL-EX2": 9,
+   "BUY-REVERSAL9": 4,
+   "NORMAL SELL": 31,
+   "BUY-REVERSAL1": 3,
+   "SELL-EX19": 2,
+   "BUY-EX12": 4,
+   "BUY-REVERSAL2": 1
+  },
+  "unmapped": [],
+  "side_vs_code": [],
+  "outside_the_seed_window_codes": []
+ },
+ "source_map": {
+  "m16_model.py": {
+   "emit": {
+    "reads_signal_bar": [
+     "setup[\"signal_bar\"]"
+    ],
+    "reads_side": true
+   },
+   "closed_bar": {
+    "reads_signal_bar": [
+     "s[\"signal_bar\"]"
+    ],
+    "reads_side": true
+   },
+   "pullback_reclaim": {
+    "reads_signal_bar": [
+     "s[\"signal_bar\"]"
+    ],
+    "reads_side": true
+   }
+  },
+  "m16_opt_pullback.py": {
+   "evaluate": {
+    "reads_signal_bar": [
+     "s[\"signal_bar\"]"
+    ],
+    "reads_side": true
+   },
+   "_record": {
+    "reads_signal_bar": [
+     "s[\"signal_bar\"]"
+    ],
+    "reads_side": false
+   }
+  }
+ },
+ "events": {
+  "total": 75,
+  "by_kind": {
+   "DIRECT_BOS_CONFIRMED": 30,
+   "PULLBACK_EMA_RECLAIM": 25,
+   "RUNNING_BREAK": 8,
+   "CLOSE_CONFIRMED": 7,
+   "CLOSE_ONLY": 4,
+   "CLOSE_FAILED": 1
+  },
+  "seeds_not_in_the_setup_list": [],
+  "label_mismatches": []
+ },
+ "live_replay": {
+  "fno_symbols": 147,
+  "fires": 8,
+  "BUY": 2,
+  "SELL": 6,
+  "anchor_equals_signal_bar": true,
+  "events": 8,
+  "events_seeded_from_the_setup": true,
+  "same_as_the_sweep": true,
+  "only_live": [],
+  "only_sweep": [],
+  "rows": [
+   [
+    "AMBER",
+    "SELL",
+    "11:25",
+    "11:25"
+   ],
+   [
+    "DMART",
+    "SELL",
+    "10:35",
+    "10:35"
+   ],
+   [
+    "LTM",
+    "SELL",
+    "10:55",
+    "10:55"
+   ],
+   [
+    "MARICO",
+    "SELL",
+    "11:25",
+    "11:25"
+   ],
+   [
+    "MARUTI",
+    "SELL",
+    "11:15",
+    "11:15"
+   ],
+   [
+    "MCX",
+    "SELL",
+    "11:15",
+    "11:15"
+   ],
+   [
+    "SONACOMS",
+    "BUY",
+    "11:00",
+    "11:00"
+   ],
+   [
+    "VMM",
+    "BUY",
+    "10:55",
+    "10:55"
+   ]
+  ]
+ }
+}
