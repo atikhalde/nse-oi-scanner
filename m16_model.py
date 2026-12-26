@@ -78,7 +78,15 @@ ENTRY_KINDS = {"RUNNING_BREAK", "CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CON
 # The pullback-reclaim entry is a SECOND, independent entry alert. It is not a
 # BOS confirmation: it fires when a dip after an original entry is reclaimed.
 PULLBACK_RECLAIM_KIND = "PULLBACK_EMA_RECLAIM"
-ALL_ENTRY_KINDS = ENTRY_KINDS | {PULLBACK_RECLAIM_KIND}
+
+# A SECOND, stricter re-entry (m16_opt_pullback): the same dip/reclaim geometry
+# plus the filters the 2026-12-24 audit showed to carry positive expectancy
+# (10:30-11:35 window, >=30 min leg, R:R >= 1, natural stop <= the 0.75% floor,
+# reclaim on the candle right after the dip) and its own execution (0.75% stop
+# floor, 1R target). It is an ADDITIONAL alert: PULLBACK_RECLAIM_KIND is
+# untouched and still fires. On by default; M16_OPT_PULLBACK=0 silences it.
+OPT_PULLBACK_KIND = "PULLBACK_OPT_RECLAIM"
+ALL_ENTRY_KINDS = ENTRY_KINDS | {PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND}
 
 
 def signal_tier(name):
@@ -297,7 +305,15 @@ def emit(st, setup, kind, bar_time, price, now, live):
     # outside the gainers/losers top-20. Freshness, the sector board, the
     # non-F&O block, the cutoff and every other gate are untouched.
     reversal_label = "REVERSAL" in str(setup.get("signal") or "").upper()
-    if not risk_update and not reversal_label and movers_gate["action"] in {"block", "block_unchecked"}:
+    # The optimized re-entry is exempt from the movers gate on evidence: in the
+    # 2026-12-24 audit the entries the gate BLOCKED outperformed the ones it
+    # passed (+0.059R vs -0.147R), so for that alert the gate is recorded, never
+    # used to suppress. Toggle with M16_OPT_MOVERS_EXEMPT=0.
+    opt_movers_exempt = (kind == OPT_PULLBACK_KIND
+                         and os.getenv("M16_OPT_MOVERS_EXEMPT", "1").strip().lower()
+                         not in {"0", "false", "no", "off"})
+    if (not risk_update and not reversal_label and not opt_movers_exempt
+            and movers_gate["action"] in {"block", "block_unchecked"}):
         # The movers gate blocked this entry: the stock is not on the
         # gainers/losers list at the moment the BOS signal fires. Block the
         # alert permanently — no delayed re-queue later. The event is still
@@ -349,6 +365,40 @@ def emit(st, setup, kind, bar_time, price, now, live):
             vwap=setup.get("pb_reclaim_vwap"),
             reclaim_ext=setup.get("pb_reclaim_ext"),
             anchor_bar=setup.get("pb_anchor_bar"),
+            seed_bar=setup["signal_bar"],
+            original=dict(
+                kind=(original or {}).get("kind") or setup.get("direct_kind"),
+                bar=(original or {}).get("bar") or setup["signal_bar"],
+                price=(original or {}).get("price"),
+                observed=(original or {}).get("observed"),
+                bos=(setup.get("bos") if setup.get("bos") is not None
+                     else (original or {}).get("bos")),
+                pullback=setup.get("pullback") or (original or {}).get("pullback"),
+                seed=setup["signal_bar"],
+                signal=setup["signal"],
+                seed_price=setup.get("signal_price"),
+            ))
+    if kind == OPT_PULLBACK_KIND:
+        # The optimized re-entry carries its own evidence block: the dip it was
+        # measured from, its leg/age, the swing R:R the filter used, the natural
+        # stop against the 0.75% floor, and the execution levels the alert is
+        # for. The alert is defined by these numbers, so they travel with it.
+        hit = setup.get("po_hit") or {}
+        original = latest_entry_event(st, setup["symbol"], setup["side"],
+                                      before=bar_time)
+        event["opt_pullback"] = dict(
+            dip=dict(bar=hit.get("dip_bar"), ext=hit.get("dip_ext"),
+                     close=(setup.get("po_dip_close")), high=hit.get("dip_ext"),
+                     low=hit.get("dip_ext")),
+            ema9=setup.get("po_reclaim_ema9"),
+            ema15=setup.get("po_reclaim_ema15"),
+            vwap=setup.get("po_reclaim_vwap"),
+            leg_min=hit.get("leg_min"), gap_min=hit.get("gap_min"),
+            rr=hit.get("rr"), natural_sl=hit.get("natural_sl"),
+            natural_risk_pct=hit.get("natural_risk_pct"),
+            sl=hit.get("sl"), target=hit.get("target"), risk_pct=hit.get("risk_pct"),
+            floored=hit.get("floored"), target_swing=hit.get("target_swing"),
+            anchor_bar=setup.get("po_anchor_bar"),
             seed_bar=setup["signal_bar"],
             original=dict(
                 kind=(original or {}).get("kind") or setup.get("direct_kind"),
@@ -427,8 +477,8 @@ def duplicate_twin(st, event):
     # FIRST in apply() -- so treating them as twins silently swallowed the BOS
     # entry. Found 2026-12-14 by driving a live-mode pullback and a BOS entry
     # through emit() on one candle and watching the BOS alert disappear.
-    if event['kind'] == PULLBACK_RECLAIM_KIND:
-        twin_kinds = {PULLBACK_RECLAIM_KIND}
+    if event['kind'] in {PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND}:
+        twin_kinds = {event['kind']}
     else:
         twin_kinds = ENTRY_KINDS
     for e in st['events']:
