@@ -5,10 +5,12 @@ The question this answers, in order:
     scanner label -> setup (the seed) -> who reads it
 
 1. **The label.** `master_scanner` evaluates the Pine condition functions on each
-   completed candle and returns `(bar, code, name, context)`; `SCAN_CODE_NAME`
-   turns the code into the label the chart paints (`101 -> BUY-EX`,
-   `201 -> SELL-EX1`, `280 -> NORMAL SELL`, ...).
-2. **The setup.** `m16_runner.apply()` hands every such row to
+   completed candle and returns every label that fires on it - `scan_labels`
+   holds the whole painted set, in the chart's plotshape order, and
+   `SCAN_CODE_NAME` turns each into its code (`101 -> BUY-EX`,
+   `201 -> SELL-EX1`, `280 -> NORMAL SELL`, ...). `scan_code` is that set's
+   priority winner and is kept only as the table cell.
+2. **The setup.** `m16_runner.apply()` hands every painted label of the row to
    `m16_model.seed()`, which rejects code 90/290, anything outside
    `{80, 280, 101..112, 201..220}`, and anything whose bar does not close before
    the 11:00 seed cutoff. What it writes is the seed:

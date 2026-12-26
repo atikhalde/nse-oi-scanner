@@ -145,6 +145,10 @@ def cover(sweep, rows):
         "<i>state16.json → setups[]</i> — and the same seed field (<i>signal_bar</i>) drives "
         "<i>DIRECT_BOS_CONFIRMED</i> and the live <i>PULLBACK_EMA_RECLAIM</i>. Those two entries were "
         "not touched by the fix.",
+        "<b>The seed label is the chart's label.</b> Since <i>2026-12-26</i> the runner seeds every label "
+        "Pine paints on that candle (<i>scan_labels</i>) instead of the single scanner-table code, so a "
+        "setup can no longer carry a label or a bar the chart does not draw. These eight rows are "
+        "unchanged by it — each was already seeded by the setup the tape holds (§7).",
         "<b>Nothing hand-typed.</b> Prices, levels, exits and excursions are read from "
         "<i>analysis/m16-opt-buy-sweep.json</i> and the raw tape; the document is rebuilt by "
         "<i>analysis/opt_trades_report.py</i>.",
@@ -158,7 +162,8 @@ def cover(sweep, rows):
         ["4", "the three long seats the 2026-12-26 fix removed, and the VWAP evidence that removes them"],
         ["5", "where the other 159 seeds went — the refusal each one carries"],
         ["6", "provenance: the files behind every number, and how to rebuild the document"],
-        ["7", "the build-time checks each of the eight rows was recomputed against"],
+        ["7", "the seed label/bar fix: what it moves on the three chart names, and why these eight rows do not move"],
+        ["8", "the build-time checks each of the eight rows was recomputed against"],
     ], [18 * mm, 160 * mm]))
     return out
 
@@ -330,6 +335,57 @@ def provenance():
     return out
 
 
+def label_fix(state, rows):
+    """What the seed label/bar fix moved — and what it left exactly alone."""
+    import m16_painted_seed_recheck as rk
+
+    def seeded(sym, bar=None, painted=()):
+        st = rk.replay(state, sym, bar, list(painted)) if bar else rk.replay(state, sym)
+        out = []
+        for setup in st["setups"].values():
+            if setup["symbol"] != sym:
+                continue
+            if bar and setup["signal_bar"][11:16] != bar:
+                continue
+            out.append(f"{setup['signal']} {setup['signal_bar'][11:16]} "
+                       f"<font name=\"Courier\">{setup['phase']}</font>")
+        return "; ".join(sorted(out)) or "nothing"
+
+    anchored = sum(1 for r in rows if r["seed_setup"])
+    chart = [[sym, ", ".join(labels), bar, seeded(sym), seeded(sym, bar, labels)]
+             for sym, (bar, labels) in rk.CHART.items() if sym in state.get("audit_bars", {})]
+    out = h1("7. The seed label on the chart — fixed 2026-12-26", [
+        P("The seeder used to read <i>scan_code</i>: the scanner TABLE cell, exactly one code per bar, picked "
+          "by the engine's <i>elif</i> order. A chart paints every label whose condition fires, and TRENT's "
+          "chart stacks four of them on one candle. <i>scan_labels</i> has carried that painted set since the "
+          "parity defect was fixed, but the M16 seeder never read it, so a recorded label and candle need not "
+          "be ones the chart draws. <font name=\"Courier\">painted_label_set()</font> now maps the column to "
+          "codes, <font name=\"Courier\">analyze()</font> returns it with the bar, and "
+          "<font name=\"Courier\">apply()</font> seeds every label in it — one setup and one "
+          "<i>signal_audit</i> row each. Same-bar seeds are collapsed for notification by the existing "
+          "<i>emit()</i> rule, so alerts are unchanged.", BODY)])
+    out.append(P(f"<b>The eight alerts above are unchanged by it.</b> This document reads the setups the "
+                 f"engine recorded on 2026-12-24, before the fix, and every one of the {len(rows)} rows is "
+                 "seeded by the setup the tape already holds — the same label on the same candle "
+                 f"({anchored} of {len(rows)} verified at build time). The fix changes what a future session "
+                 "records, not the tape, so no level, exit or R moves.", BODY))
+    out += h2("7.1 What it moves on the three names whose chart disagreed")
+    out.append(P("The recorded candles replayed through the fixed runner, with the chart's own label set on "
+                 "the chart's candle (analysis/m16_painted_seed_recheck.py). A phone screenshot pins the label "
+                 "stack to the five-minute grid, not to a candle, so the script prints the neighbouring "
+                 "candles too — INDUSINDBK puts both seeds in <i>rally</i> at 10:10 and in <i>invalid</i> at "
+                 "10:15.", BODY))
+    out.append(tbl([["symbol", "chart paints", "candle", "the tape recorded", "the fixed runner seeds"],
+                    *chart], [22 * mm, 44 * mm, 14 * mm, 40 * mm, 50 * mm]))
+    out.append(P_("Not fixed here, flagged only: INDUSINDBK's tape holds 21 candles, a healthy feed and no "
+                  "label of any kind, so the port's own flags did not fire where the app painted two. The "
+                  "painted set cannot be validated from a session-only replay at all — the engine frame "
+                  "prepends the multi-day history, and without it even VMM and SONACOMS reproduce zero "
+                  "labels — so that is a condition-parity question for the live history, not a label-map one.",
+                  SMALL))
+    return out
+
+
 def checked(sweep, rows):
     """Recompute each row's numbers from the tape and report what was verified."""
     cfg = opt.config()
@@ -362,7 +418,7 @@ def checked(sweep, rows):
                 checks[name] += 1
             else:
                 bad.append((r["symbol"], name))
-    out = h1("7. Checks this document passed", [
+    out = h1("8. Checks this document passed", [
         P("Each row was recomputed from the tape at build time — the entry against its candle's close, the "
           "stop against the natural stop and the 0.75% floor, the target against 1R, the gross R against "
           "the exit price, the side against the seed setup, and the reclaim against its own candle's VWAP. "
@@ -397,7 +453,7 @@ def build():
     if bad:
         raise SystemExit(f"build-time checks failed: {bad}")
     parts = [cover(sweep, rows), the_table(rows), trade_by_trade(rows), sides(sweep, rows),
-             removed(state, sweep), refusals(sweep), provenance(), verdict]
+             removed(state, sweep), refusals(sweep), provenance(), label_fix(state, rows), verdict]
     # Two chapters get their own page -- the two tables and the trade-by-trade
     # ledger -- and the rest flows, which keeps the document dense.
     story = []

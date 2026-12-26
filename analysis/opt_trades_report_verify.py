@@ -19,6 +19,7 @@ import pypdfium2 as pdfium
 ROOT = Path(__file__).resolve().parent.parent
 PDF = ROOT / "reports" / "M16" / "opt_pullback_trades_2026-12-24.pdf"
 SWEEP = ROOT / "analysis" / "m16-opt-buy-sweep.json"
+STATE = ROOT / "state16.json"
 PAGES = 5
 
 fails: list[str] = []
@@ -90,9 +91,32 @@ def main():
             check(reason in blob, f"refusal {reason!r} is missing")
             check(str(count) in blob, f"refusal count {count} for {reason!r} is missing")
 
-    for token in ("8 of 8", "7. Checks this document passed", "state16.json",
+    for token in ("8 of 8", "8. Checks this document passed", "state16.json",
                   "analysis/m16-seed-provenance.json", "2026-12-26"):
         check(token in blob, f"provenance/check token {token!r} is missing")
+
+    # Chapter 7 (the seed label/bar fix) is re-derived from the tape here, not
+    # trusted from the paragraph that printed it: the chart's label set goes
+    # back through the fixed runner and every seeded label+candle+phase must be
+    # on the page.
+    import m16_painted_seed_recheck as rk
+    tape = json.loads(STATE.read_text())
+    check("7. The seed label on the chart" in blob, "the label-fix chapter is missing")
+    check("is seeded by the setup the tape already holds" in blob,
+          "the label-fix chapter does not state that the eight rows are unchanged")
+    # Table cells wrap, so match these on a whitespace-collapsed copy.
+    flat = " ".join(blob.split())
+    for sym, (bar, labels) in rk.CHART.items():
+        check(sym in flat, f"{sym} is missing from the label-fix chapter")
+        for label in labels:
+            check(label in flat, f"{sym}: chart label {label!r} is missing")
+        for setup in rk.replay(tape, sym, bar, labels)["setups"].values():
+            if setup["symbol"] == sym and setup["signal_bar"][11:16] == bar:
+                token = f'{setup["signal"]} {bar} {setup["phase"]}'
+                check(token in flat, f"{sym}: seeded {token!r} is missing")
+    recorded = {s["symbol"] for s in tape["setups"].values()}
+    check("INDUSINDBK" not in recorded and "nothing" in blob,
+          "INDUSINDBK's empty tape row is not stated")
 
     print(f"pages {len(pages)} · alerts {len(rows)} · checks {checks}")
     if fails:
