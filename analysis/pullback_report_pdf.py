@@ -36,7 +36,7 @@ CSV = ROOT / "analysis" / "m16-pullback-gated-trades.csv"
 SUM = ROOT / "analysis" / "m16-pullback-gate-summary.json"
 CHART_DIR = Path("/tmp/pullback_charts")
 CH = {k: CHART_DIR / f"{k}.png" for k in
-      ("funnel", "gate", "cum", "risk", "sweep", "day", "mfe")}
+      ("funnel", "gate", "cum", "risk", "sweep", "day", "mfe", "void")}
 OUT_DIR = ROOT / "reports" / "M16"
 
 INK = colors.HexColor("#12263a")
@@ -333,6 +333,48 @@ def chart_day(s, path):
     plt.close(fig)
 
 
+def chart_void(s, path):
+    v = s.get("single_dip") or {}
+    by = v.get("by_candles") or {}
+    if not by:
+        return
+    buckets = ["2", "3", "4", "5", "6", "7+"]
+    agg = {b: {"g": [], "n": [], "w": []} for b in buckets}
+    for k, m in by.items():
+        b = k if k in ("2", "3", "4", "5", "6") else "7+"
+        agg[b]["g"].append(m["expectancy_r"] * m["n"])
+        agg[b]["n"].append(m["n"])
+        agg[b]["w"].append(m["win_rate"] * m["n"])
+    xs, g, nn, wr = [], [], [], []
+    for i, b in enumerate(buckets):
+        if not agg[b]["n"]:
+            continue
+        tot = sum(agg[b]["n"])
+        xs.append(f"{b} candle{'s' if b != '1' else ''}")
+        g.append(sum(agg[b]["g"]) / tot)
+        wr.append(sum(agg[b]["w"]) / tot)
+        nn.append(tot)
+    fig, ax = plt.subplots(figsize=(8.4, 2.7))
+    cols = ["#0f6b7b" if x >= 0 else "#9b1c1c" for x in g]
+    ax.bar(xs, g, color=cols)
+    span = max(g) - min(g)
+    for i, (x, n, w) in enumerate(zip(g, nn, wr)):
+        ax.text(i, x + (0.03 * span if x >= 0 else -0.03 * span),
+                f"{x:+.2f}R · n={n} · {w*100:.0f}%",
+                ha="center", va="bottom" if x >= 0 else "top", fontsize=7.4, color="#12263a")
+    ax.set_ylim(min(g) - 0.28 * span, max(g) + 0.22 * span)
+    ax.axhline(0, color="#12263a", lw=0.8)
+    ax.set_ylabel("gross expectancy, R", fontsize=8)
+    ax.set_xlabel("how many consecutive candles stayed beyond the EMA (dip candles)",
+                  fontsize=7.5)
+    ax.tick_params(labelsize=8)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190)
+    plt.close(fig)
+
+
 def chart_mfe(df, path):
     fig, ax = plt.subplots(figsize=(8.6, 2.5))
     mfe = df.mfe_r.dropna().clip(-0.5, 8)
@@ -375,6 +417,7 @@ def build():
     chart_sweep(s, CH["sweep"])
     chart_day(s, CH["day"])
     chart_mfe(df, CH["mfe"])
+    chart_void(s, CH["void"])
 
     story = []
     W = A4[0] - 48
@@ -484,6 +527,14 @@ def build():
          f"(median {fmt(ov['avg_time_to_1r'],0)} min) while only {pct(ov['win_rate'])} reached the "
          f"swing target. Break-even/partial exits tested worse than the plain target — the target is "
          f"not what is losing the money, the stop is."),
+        ("F8", "The day-void rule throws away better trades than it allows.",
+         f"{s['single_dip']['n_refused']} F&amp;O pullbacks were voided because a second candle "
+         f"closed beyond the EMA. The {s['single_dip']['n_with_reclaim']} that reclaimed later won "
+         f"<b>{pct(s['single_dip']['overall']['win_rate'])}</b> at "
+         f"<b>{fmt(s['single_dip']['overall']['expectancy_r'],3)}R</b> gross against "
+         f"{pct(s['overall']['win_rate'])} and {fmt(s['overall']['expectancy_r'],3)}R for the trades "
+         f"the rule allowed. Still {fmt(s['single_dip']['overall']['net_expectancy_r'],3)}R net, so "
+         f"the rule is not the cause of the loss — but it is discarding the better half (§5.5)."),
     ]
     for tag, head, text in findings:
         story.append(KeepTogether([
@@ -534,9 +585,17 @@ def build():
                   "reclaim closed on the wrong side of the session VWAP", "3"],
                  ["Detection filter · adjacency", "inside the rule",
                   "the 'next candle' was more than 5 minutes later (feed gap)", "1"],
+                 ["Day-void rule · 2nd dip", "inside the rule",
+                  "a second candle closed beyond the EMA — symbol disqualified for the day",
+                  str((s.get("single_dip") or {}).get("n_refused", 670))],
                  ["Delivered", "after every gate",
                   "nothing — these 5 alerts reached Telegram", "5"]]
-    story.append(table(gate_rows, [W * .21, W * .19, W * .43, W * .11], font_size=7.4))
+    story.append(table(gate_rows, [W * .21, W * .19, W * .45, W * .10], font_size=7.4))
+    story.append(P(
+        "The last-but-one row is not a gate that blocks a candidate — nothing is ever written for a "
+        "voided day — and its count is F&amp;O only (one per symbol-day), so it does not belong in the "
+        "same column as the others. It is here because it is the single largest block in the "
+        "pipeline, and section 5.5 audits it like one.", SMALL))
     story.append(Spacer(1, 5))
     story.append(P(
         "The sector board ran in <b>advisory</b> mode on all eight sessions: it is context in the "
@@ -616,8 +675,9 @@ def build():
     story.append(P(
         "What is <i>not</i> in the register. A dip can fail the rule before it ever becomes a "
         "candidate: a second candle closing beyond the EMA voids the pullback for the day, and a dip "
-        "that is never reclaimed by the next candle produces no entry at all. Neither is a blocked "
-        "trade — the engine never had an alert to gate — so neither is a row here. The register is "
+        "that is never reclaimed by the next candle produces no entry at all. Neither is a gate "
+        "block, so neither is a row in section 12 — but both are quantified in section 5.5, and the "
+        "voided trade-by-trade list is in <b>analysis/m16-pullback-voided-dips.csv</b>. The register is "
         f"the complete population of F&amp;O reclaims that formed ({s['n_rows']}), not the population "
         "of dips. That is "
         "deliberate: the question asked is what happened to the trades the engine <i>wanted</i> to "
@@ -677,6 +737,26 @@ def contrast_line(s, label):
             return (f"<b>{c['diff_expectancy']:+.3f}R</b> "
                     f"(95% bootstrap CI {lo:+.2f} … {hi:+.2f})")
     return "n/a"
+
+
+def void_rows(s):
+    """Grouped candle-count buckets for the day-void population."""
+    v = s.get("single_dip") or {}
+    by = v.get("by_candles") or {}
+    out = []
+    acc = {"2": [], "3": [], "4": [], "5": [], "6": [], "7+": []}
+    for k, m in by.items():
+        b = k if k in ("2", "3", "4", "5", "6") else "7+"
+        acc[b].append(m)
+    for b, ms in acc.items():
+        if not ms:
+            continue
+        n = sum(m["n"] for m in ms)
+        out.append(dict(label=b, n=n,
+                        win_rate=sum(m["win_rate"] * m["n"] for m in ms) / n,
+                        expectancy_r=sum(m["expectancy_r"] * m["n"] for m in ms) / n,
+                        net_expectancy_r=sum(m["net_expectancy_r"] * m["n"] for m in ms) / n))
+    return out
 
 
 def kept_post(s):
@@ -791,6 +871,52 @@ def next_sections(story, df, s, W, LW):
         "Cumulative R per cohort in trade order. The movers-blocked line sinks steadily; the "
         "movers-pass and send-window lines drift up. The detection-filter line (what the 12-16 rule "
         "threw away) is not the loser the filter was meant to remove.", SMALL))
+    # ---------------- 5.5 the single-dip rule
+    sd = s.get("single_dip") or {}
+    if sd.get("n_refused"):
+        story.append(PageBreak())
+        story.append(P("<b>5.5 The day-void rule: more than one dip candle</b>", H2))
+        story.append(P(
+            f"The engine calls the first candle that closes beyond EMA9/EMA15 the dip and voids "
+            f"the whole day the moment a <i>second</i> candle does the same. That is a separate "
+            f"block from the gates above, and it is the biggest one: it refused "
+            f"<b>{sd['n_refused']}</b> F&amp;O pullbacks in these eight sessions, of which "
+            f"<b>{sd['n_never_reclaimed']}</b> never closed back through EMA9 before the cutoff "
+            f"(nothing to trade) and <b>{sd['n_with_reclaim']}</b> did reclaim later. Those "
+            f"{sd['n_with_reclaim']} are the counterfactual: same entry rule, stop at the extreme of "
+            f"the whole dip sequence plus 0.02%, target the swing extreme from the seed to the last "
+            f"dip candle.", BODY))
+        rows = [["Dip candles", "Trades", "Win rate", "Gross exp. (R)", "Net exp. (R)"]]
+        for b in void_rows(s):
+            label = f"{b['label']} candles" if b["label"] != "7+" else "7 or more"
+            rows.append([label, b["n"], pct(b["win_rate"]), fmt(b["expectancy_r"], 3),
+                         fmt(b["net_expectancy_r"], 3)])
+        ov = sd["overall"]
+        rows.append(["all refusals", ov["n"], pct(ov["win_rate"]), fmt(ov["expectancy_r"], 3),
+                     fmt(ov["net_expectancy_r"], 3)])
+        vr = {b["label"]: b for b in void_rows(s)}
+        story.append(table(rows, [W * .24, W * .14, W * .16, W * .23, W * .23], font_size=7.4))
+        story.append(Spacer(1, 4))
+        story.append(Image(str(CH["void"]), width=W * .9, height=W * .9 * 2.7 / 8.4))
+        cf = sd.get("contrast") or {}
+        story.append(P(
+            f"<b>Verdict: the void is not protecting anything.</b> On the same stop-and-target "
+            f"model those refused trades won {pct(ov['win_rate'])} against "
+            f"{pct(s['overall']['win_rate'])} for the candidates the rule allows, and "
+            f"{fmt(ov['expectancy_r'],3)}R against {fmt(s['overall']['expectancy_r'],3)}R — a "
+            f"{fmt(cf.get('diff_expectancy'), 3)}R advantage "
+            f"(95% bootstrap CI {fmt((cf.get('diff_expectancy_ci') or [None, None])[0])} … "
+            f"{fmt((cf.get('diff_expectancy_ci') or [None, None])[1])}) for the trades it threw "
+            f"away. The advantage is concentrated in pullbacks that last <b>3–4 candles</b> "
+            f"({fmt(vr['3']['expectancy_r'],3)}R and {fmt(vr['4']['expectancy_r'],3)}R gross); by "
+            f"five candles and beyond the "
+            f"sequence is a trend, not a dip, and it loses. The {sd['passed_1218']['n']} that would "
+            f"also have cleared the 12-18 dip-extreme/VWAP filter did better still "
+            f"({fmt(sd['passed_1218']['expectancy_r'],3)}R gross, "
+            f"{pct(sd['passed_1218']['win_rate'])} win rate). None of it survives costs — every "
+            f"bucket is still net-negative, the total is {fmt(ov['net_expectancy_r'],3)}R — so the "
+            f"right reading is not 'turn the rule off' but 'the rule is not the reason the strategy "
+            f"loses money'.", BODY))
     story.append(PageBreak())
 
     # ---------------- 6 performance
@@ -1061,10 +1187,12 @@ def next_sections(story, df, s, W, LW):
          "The stop needs to sit outside 5-minute noise: at least 0.30–0.50% of price (the +0.25% "
          "floor lifts the hit rate to 54% and gross expectancy to roughly zero, the best the grid "
          "gets). Size down accordingly — the rupee risk is what you control, not the percentage."),
-        ("2. Keep the movers gate; re-test the non-F&amp;O block.",
-         "The list filter is the only condition that survives significance. The F&amp;O-only rule, by "
-         "contrast, removed a positive cohort; run a paper book of non-F&amp;O reclaims before "
-         "deciding."),
+        ("2. Keep the movers gate.",
+         "The list filter has the largest cohort gap in the sample ("
+         f"{fmt(s['by_movers']['pass']['expectancy_r'],3)}R passed vs "
+         f"{fmt(s['by_movers']['block']['expectancy_r'],3)}R refused). With the non-F&amp;O names out "
+         "of scope the interval no longer clears zero, so treat it as strong evidence rather than "
+         "proof — but nothing here argues for loosening it."),
         ("3. Treat the 12-16 filter as unproven, and replace it with dip depth.",
          "Requiring the reclaim to close beyond the dip extreme did not raise expectancy. Requiring "
          "the <i>dip</i> to be a real breach — close at least 0.10% beyond the EMA — is the version "
@@ -1076,7 +1204,14 @@ def next_sections(story, df, s, W, LW):
          "39 of the 44 timely signals died in the outbox. Either poll faster on the pullback rule or "
          "give the reclaim a per-kind freshness budget; a signal that is computed and then thrown "
          "away is pure cost."),
-        ("6. Do not add break-even or partial exits yet.",
+        ("6. Re-open the single-dip rule with a wider stop.",
+         f"{s['single_dip']['n_refused']} pullbacks were voided for a second close beyond the EMA; the "
+         f"{s['single_dip']['n_with_reclaim']} that reclaimed later were the better half "
+         f"({pct(s['single_dip']['overall']['win_rate'])} win rate, "
+         f"{fmt(s['single_dip']['overall']['expectancy_r'],3)}R gross), and the 3–4-candle ones best of "
+         f"all. They were still net-negative on this stop, so the test worth running is a second-dip "
+         f"book with the wider stop from (1), not the current one."),
+        ("7. Do not add break-even or partial exits yet.",
          "They tested worse than the plain target on this population because the stop-out rate is so "
          "high. Revisit once the stop is wide enough that stops are no longer the modal outcome."),
     ]
@@ -1087,10 +1222,11 @@ def next_sections(story, df, s, W, LW):
         "<b>The honest summary.</b> These eight sessions do not contain a tradable edge for this "
         "strategy as specified — not because the pullback idea is empty (two thirds of candidates "
         "move +1R in your favour) but because the specified stop is inside the noise and inside the "
-        "friction. The gates are mostly doing sensible work; the two that need attention are the "
-        "non-F&amp;O block (it costs money) and the 39 send-window deaths (they cost good trades). "
-        "Widen the stop, keep the list filter, lean on the 10:30–11:35 window and the dip-depth "
-        "condition, and the same rule becomes worth forward-testing.", BODY))
+        "friction. The gates are mostly doing sensible work, and two of them need attention: the "
+        "39 send-window deaths (they cost good trades) and the single-dip rule, which voids pullbacks "
+        "that then perform better than the ones it lets through. Widen the stop, keep the list "
+        "filter, lean on the 10:30–11:35 window and the dip-depth condition, and give the 3–4-candle "
+        "second-dip case a forward test on the wider stop.", BODY))
     return story
 
 
@@ -1269,7 +1405,9 @@ def appendix(story, df, s, W):
              "python analysis/pullback_gate_audit.py",
              "analysis/m16-pullback-gated-trades.csv + analysis/m16-pullback-gate-summary.json"],
             ["3. Render this PDF", "python analysis/pullback_report_pdf.py",
-             "reports/M16/pullback_gate_audit_&lt;date&gt;.pdf"]]
+             "reports/M16/pullback_gate_audit_&lt;date&gt;.pdf"],
+            ["4. The voided dips (section 5.5)", "written by the same audit script",
+             "analysis/m16-pullback-voided-dips.csv"]]
     story.append(table(rows, [W * .19, W * .47, W * .34], font_size=7.0))
     story.append(Spacer(1, 6))
 
@@ -1330,6 +1468,37 @@ def appendix(story, df, s, W):
                                              .085, .085, .062, .062, .075)], font_size=6.8,
                      right_cols=(7, 8, 9, 11, 12)))
     story.append(KeepTogether(blk))
+
+    story.append(P("13.7 Every pullback the day-void rule refused", H2))
+    story.append(P(
+        "The single-dip rule refuses a pullback as soon as a second candle closes beyond the EMA. "
+        f"Across the eight sessions that is {s['single_dip']['n_refused']} F&amp;O symbol-days: "
+        f"{s['single_dip']['n_with_reclaim']} were reclaimed later (the counterfactual trades of "
+        f"section 5.5) and {s['single_dip']['n_never_reclaimed']} never closed back through EMA9 "
+        "before the cutoff and so had no entry at all. The full case list, one row per refusal with "
+        "the dip start and end, the number of dip candles, the late entry, stop, target, R, net R and "
+        "whether it would also have passed the 12-18 filter, is "
+        "<b>analysis/m16-pullback-voided-dips.csv</b>. Below: the eight best and eight worst of the "
+        "tradeable ones by net R.", BODY))
+    try:
+        vd = pd.read_csv(ROOT / "analysis" / "m16-pullback-voided-dips.csv")
+        vd = vd[vd.outcome == "void_second_dip"].dropna(subset=["net_r"]).sort_values("net_r")
+        picks = list(vd.head(8).itertuples()) + list(vd.tail(8).iloc[::-1].itertuples())
+        rows = [["#", "Date", "Symbol", "Side", "Seed", "Dip start", "Candles", "Entry", "Entry px",
+                 "Stop", "Target", "Exit", "R", "Net R"]]
+        for i, r in enumerate(picks, 1):
+            rows.append([str(i), r.date[5:], r.symbol, r.side, str(r.signal or "—"),
+                         str(r.dip_start_time), str(int(r.dip_candles)), str(r.entry_time),
+                         fmt(r.entry), fmt(r.sl), fmt(r.target),
+                         {"TARGET": "TGT", "TARGET_SAME_BAR": "TGT*", "SL": "SL",
+                          "SL_SAME_BAR": "SL*", "EOD": "EOD"}.get(str(r.exit_why),
+                                                                  str(r.exit_why)[:8]),
+                         fmt(r.exit_r), fmt(r.net_r)])
+        story.append(table(rows, [W * w for w in (.035, .060, .085, .045, .080, .065, .058, .058,
+                                                  .075, .075, .075, .060, .055, .065)],
+                           font_size=6.6, right_cols=(7, 8, 9, 10, 12, 13)))
+    except Exception as exc:                                    # keep the report buildable
+        story.append(P(f"(the voided-dip list could not be rendered: {exc})", SMALL))
     return story
 
 

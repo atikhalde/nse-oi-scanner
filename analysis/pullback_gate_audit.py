@@ -60,6 +60,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "analysis" / "data" / "m16_states.jsonl.gz"
 CSV_OUT = ROOT / "analysis" / "m16-pullback-gated-trades.csv"
 JSON_OUT = ROOT / "analysis" / "m16-pullback-gate-summary.json"
+VOID_CSV = ROOT / "analysis" / "m16-pullback-voided-dips.csv"
 
 CUTOFF = "11:35:00"          # m16_model.pullback_reclaim (12:30 before 2026-12-16)
 SL_BUFFER = 0.0002           # user's stop buffer: 0.02%
@@ -563,6 +564,30 @@ def mean(xs, default=0.0):
     return statistics.fmean(xs) if xs else default
 
 
+def void_summary(voided, population):
+    """What the day-void block did to the trades it refused."""
+    scored = [r for r in voided if r.get("exit_r") is not None
+              and r.get("exit_why") not in {"target_behind_entry", "invalid_stop"}]
+    by_n = {}
+    for r in scored:
+        by_n.setdefault(str(r["dip_candles"]), []).append(r)
+    buckets = {k: metrics(v) for k, v in sorted(by_n.items(), key=lambda kv: int(kv[0]))}
+    passed = [r for r in scored if r.get("passes_1218")]
+    return dict(
+        n_refused=len(voided),
+        n_with_reclaim=len(scored),
+        n_never_reclaimed=sum(1 for r in voided if r.get("entry") is None),
+        by_candles=buckets,
+        overall=metrics(scored),
+        passed_1218=metrics(passed) if passed else dict(n=0),
+        excluded_target_behind=sum(1 for r in voided
+                                   if r.get("exit_why") == "target_behind_entry"),
+        contrast=contrast([r for r in scored], [r for r in population
+                                                if r.get("exit_r") is not None],
+                          "day-void refused", "allowed candidates"),
+    )
+
+
 def metrics(rows):
     done = [r for r in rows if r.get("exit_r") is not None
             and r.get("exit_why") not in {"target_behind_entry", "invalid_stop", "no_bars_after"}]
@@ -614,10 +639,123 @@ def group_metrics(rows, key, min_n=0):
     return out
 
 
+
+
+# ---------------------------------------------------------------------------
+# the single-dip rule: what the day-void blocks
+# ---------------------------------------------------------------------------
+def void_candidates(day):
+    """Every pullback the "one dip per day" rule refuses, with the counterfactual.
+
+    The rule sees a candle close beyond EMA9/EMA15, calls it the dip, and voids
+    the whole day as soon as a *second* candle closes beyond the EMA. This walks
+    the same bars in the engine's own seat order, counts how many consecutive
+    candles stay beyond the EMA (the "dip candles"), and then takes the trade the
+    rule refused: the first candle that closes back beyond EMA9 after the
+    sequence, with the sequence's own extreme as the stop and the seed-to-last
+    dip swing as the target. One sequence per symbol-day, as the engine does.
+    """
+    uses_vwap = day["date"] >= VWAP_FILTER_FROM
+    out = []
+    seats_by_symbol = defaultdict(list)
+    for sid, s in (day["setups"] or {}).items():
+        seats_by_symbol[s["symbol"]].append((sid, s))
+    for symbol, seats in seats_by_symbol.items():
+        bars = ordered_bars(day, symbol)
+        if not bars:
+            continue
+        cutoff_dt = datetime.fromisoformat(
+            day["date"] + "T" + CUTOFF_BY_DAY.get(day["date"], CUTOFF)).replace(
+            tzinfo=bars[0][0].tzinfo)
+        seats.sort(key=lambda kv: (kv[1].get("signal_bar") or "", kv[0]))
+        found = None
+        for sid, s in seats:
+            seed_t = stamp(s["signal_bar"])
+            sign = 1 if s["side"] == "BUY" else -1
+            seq, reclaim, started = [], None, False
+            for t, dt, b in bars:
+                if t <= seed_t:
+                    continue
+                if t + timedelta(minutes=5) >= cutoff_dt:
+                    break
+                c, e9, e15 = num(b[3]), num(b[5]), num(b[7])
+                if None in (c, e9, e15):
+                    continue
+                beyond = (c < e9 or c < e15) if sign > 0 else (c > e9 or c > e15)
+                if beyond:
+                    seq.append((t, b))
+                    started = True
+                    continue
+                if started:
+                    reclaim = (t, b)
+                    break
+            if seq:
+                found = (s, sid, sign, seq, reclaim)
+                break
+        if not found:
+            continue
+        s, sid, sign, seq, reclaim = found
+        if len(seq) < 2:
+            continue                # one dip candle is the normal path, not a block
+        first_t, last_t = seq[0][0], seq[-1][0]
+        highs = [num(b[1]) for _, b in seq if num(b[1]) is not None]
+        lows = [num(b[2]) for _, b in seq if num(b[2]) is not None]
+        row = dict(date=day["date"], symbol=symbol, side=s["side"], seat=sid,
+                   seed_bar=s["signal_bar"], signal=s.get("signal"),
+                   seed_price=num(s.get("signal_price")),
+                   dip_bar=last_t.isoformat(), dip_start_bar=first_t.isoformat(),
+                   dip_candles=len(seq),
+                   dip_high=max(highs) if highs else None,
+                   dip_low=min(lows) if lows else None,
+                   dip_close=num(seq[-1][1][3]),
+                   dip_ema9=num(seq[-1][1][5]), dip_ema15=num(seq[-1][1][7]),
+                   dip_broke="EMA9/EMA15",
+                   reclaim_bar=None, reclaim_close=None)
+        if reclaim is None:
+            row.update(entry=None, outcome="void_never_reclaimed",
+                       detail=(f"{len(seq)} candles beyond the EMA from "
+                               f"{hhmm(first_t.isoformat())}; the day was voided and it never "
+                               f"closed back beyond EMA9 before the cutoff"))
+            out.append(row)
+            continue
+        t, b = reclaim
+        entry = num(b[3])
+        row.update(reclaim_bar=t.isoformat(), reclaim_close=entry, entry=entry,
+                   reclaim_high=num(b[1]), reclaim_low=num(b[2]),
+                   reclaim_ema9=num(b[5]), reclaim_ema15=num(b[7]),
+                   dip_to_reclaim_min=(t - last_t).total_seconds() / 60.0)
+        if uses_vwap:
+            dip_ext = row["dip_high"] if sign > 0 else row["dip_low"]
+            wick = num(b[1]) if sign > 0 else num(b[2])
+            vwap = session_vwap(day, symbol, t)
+            row["vwap"] = vwap
+            clears = None
+            if dip_ext is not None:
+                clears = (entry > dip_ext) if sign > 0 else (entry < dip_ext)
+                if wick is not None:
+                    clears = clears or ((wick > dip_ext) if sign > 0 else (wick < dip_ext))
+            side_ok = None if vwap is None else ((entry > vwap) if sign > 0
+                                                 else (entry < vwap))
+            row["passes_1218"] = bool(clears) and bool(side_ok)
+            row["filter_note"] = (f"{'clears' if clears else 'does not clear'} the dip "
+                                  f"extreme {dip_ext}; VWAP "
+                                  f"{vwap if vwap is None else round(vwap, 2)}")
+        else:
+            row["passes_1218"] = None
+            row["filter_note"] = "no add-on filter on this session"
+        row["outcome"] = "void_second_dip"
+        row["detail"] = (f"{len(seq)} consecutive closes beyond the EMA from "
+                         f"{hhmm(first_t.isoformat())} voided the day; the counterfactual "
+                         f"enters on the reclaim at {hhmm(t.isoformat())}")
+        out.append(row)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # main build
 # ---------------------------------------------------------------------------
 EXCLUDED: list = []
+VOIDED: list = []
 
 
 def build():
@@ -686,6 +824,18 @@ def build():
             row.update(simulate(row, row["_win"]))
             rows.append(row)
             day_rows.append(row)
+        for v in void_candidates(day):
+            v["is_fno"] = v["symbol"].upper() in FNO
+            if not v["is_fno"]:
+                continue
+            if v.get("entry") is not None:
+                v["kind"] = "voided"
+                v["origin"] = "replay_only"
+                v["gate"] = "second_dip_void"
+                v["gates_all"] = f"single-dip rule: {v['dip_candles']} candles beyond the EMA"
+                _finalise(v, day, bars_by_sym)
+                v.update(simulate(v, v["_win"]))
+            VOIDED.append(v)
         for c in candidates:
             if c["outcome"] == "reclaim_ok":
                 if (c["symbol"], c["reclaim_bar"]) not in ev_by_key:
@@ -868,6 +1018,7 @@ def main():
         r["_bars"] = None
     smry = dict(
         sessions=[d["date"] for d in days],
+        single_dip=void_summary(VOIDED, rows),
         scope="F&O only — the non-F&O names the engine blocks are excluded",
         non_fno_excluded=dict(
             n=sum(x["n"] for x in EXCLUDED),
@@ -944,11 +1095,25 @@ def main():
         for r in sorted(rows, key=lambda r: (r["date"], r.get("entry_time") or "",
                                              r["symbol"])):
             w.writerow({k: (round(v, 6) if isinstance(v, float) else v) for k, v in r.items()})
+    for r in VOIDED:
+        r.pop("_win", None)
+    with open(VOID_CSV, "w", newline="") as fh:
+        cols = ["date", "symbol", "side", "signal", "seed_time", "seed_price", "dip_start_time",
+                "dip_time", "dip_candles", "dip_low", "dip_high", "entry_time", "entry", "sl",
+                "target", "rr", "risk_pct", "passes_1218", "filter_note", "outcome", "exit_why",
+                "exit_r", "net_r", "detail"]
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        for r in sorted(VOIDED, key=lambda r: (r["date"], r.get("entry_time") or "", r["symbol"])):
+            r = dict(r)
+            r["dip_start_time"] = hhmm(r.get("dip_start_bar"))
+            r["dip_time"] = hhmm(r.get("dip_bar"))
+            w.writerow({k: (round(v, 6) if isinstance(v, float) else v) for k, v in r.items()})
     JSON_OUT.write_text(json.dumps(smry, indent=1, default=str))
     print(json.dumps({k: {kk: round(vv, 3) if isinstance(vv, float) else vv
                           for kk, vv in v.items() if kk != "win_ci"}
                       for k, v in smry["by_gate"].items()}, indent=1))
-    print("wrote", CSV_OUT, JSON_OUT)
+    print("wrote", CSV_OUT, JSON_OUT, VOID_CSV)
 
 
 def simulate_mgmt(row, w, mgmt="base", sl_mode="base", tgt_mode="swing"):
