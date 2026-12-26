@@ -4283,12 +4283,11 @@ class PaintedLabelSeedTests(unittest.TestCase):
 
     `scan_code` is the scanner TABLE cell: exactly one code per bar, picked by
     the engine's own evaluation order. A chart paints EVERY label whose
-    condition fired. On 2026-12-24 TRENT painted BUY-REVERSAL2 + BUY-REVERSAL3
-    + BUY-EX10 + BUY-EX11 on the 09:35 candle while the cell carried BUY-EX10
-    alone, so the engine grew its BUY-EX11 setup on the 09:40 candle - a bar the
-    chart does not label - and it expired there. NESTLEIND was the same shape on
-    the SELL side (chart SELL-EX5, table SELL-EX1). Seeding the painted set is
-    what m6_runner._choch_painted_seeds already does for CHoCH.
+    condition fired. On 2026-12-24 TRENT's chart stacks BUY-REVERSAL2 +
+    BUY-REVERSAL3 + BUY-EX10 + BUY-EX11 on one candle, while the tape kept a
+    single BUY-EX11 on the 09:40 candle - the day's only setup, expired. NESTLEIND
+    was the same shape on the SELL side (chart SELL-EX5, tape SELL-EX1).
+    Seeding the painted set is what m6_runner._choch_painted_seeds does for CHoCH.
     """
 
     TRENT = ("BUY-REVERSAL2,BUY-REVERSAL3,BUY-EX10,BUY-EX11",

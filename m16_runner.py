@@ -818,12 +818,12 @@ def painted_label_set(row):
 
     Why this exists: ``scan_code`` holds exactly ONE code per bar, chosen by the
     engine's evaluation order, while a chart paints EVERY label whose condition
-    fired. On 2026-12-24 TRENT printed BUY-REVERSAL2 + BUY-REVERSAL3 + BUY-EX10
-    + BUY-EX11 on the 09:35 candle; the table cell carried BUY-EX10 only, so the
-    engine had no BUY-EX11 setup on the bar the chart shows and instead grew one
-    on 09:40 (which then expired). That is the reported defect: the setup's
-    label and bar disagreed with the chart. Seeding the painted set is what
-    ``m6_runner._choch_painted_seeds`` already does for the CHoCH path.
+    fired. On 2026-12-24 TRENT's chart stacks BUY-REVERSAL2 + BUY-REVERSAL3 +
+    BUY-EX10 + BUY-EX11 on one candle, yet the tape kept a single BUY-EX11 on
+    09:40 - the only setup of the day, and it expired. The collapsed cell is the
+    reason a recorded label and bar need not be one the chart draws; seeding the
+    painted set is what ``m6_runner._choch_painted_seeds`` already does for the
+    CHoCH path.
 
     Codes 90/290 (ENTRY BUY/SELL) are measurement-only previews, never Pine
     labels, so they are absent from ``scan_labels``; a bar whose cell carries
