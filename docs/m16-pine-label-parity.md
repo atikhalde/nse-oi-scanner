@@ -224,3 +224,43 @@ both readings, both-sides replacement, the moved candle, untouched symbols,
 purity, the empty-file no-op, the three refusals, and the committed sweep — no
 row keeps a tape seed the chart overrides, VMM has no alert, SONACOMS carries
 the chart's candle.
+
+## The shape of a disagreement, and why `EX` is where it lives (2026-12-24)
+
+`analysis/m16-seed-drift.py` takes every chart reading on record for the session
+— the two in the seed file and the three screenshot stacks — and classifies each
+against the label rows the tape stored for that symbol. The point is that
+"disagrees" is not one thing:
+
+| shape | what it means |
+|---|---|
+| `moved` | the same code on a different candle: nothing about the rule changed, only the stamp |
+| `renumbered` | the same family with a different exception index (`SELL-EX1` → `SELL-EX5`) |
+| `swapped_side` | the chart's label is on the other side from every tape row (VMM) |
+| `other_family` | a family the tape never stored — held open on purpose, because the one-code cell can lose labels |
+| `chart_only` | the symbol has no seed row at all, so absence really is evidence (INDUSINDBK) |
+
+The nine readings on 2026-12-24 come out 0 agreed, 6 EX-family. And where only
+the candle moved, the drift runs **both ways** (`-2`, `-1`, `+1`) — a fixed
+sampling lag can only push one way, so a spread across signs is the signature of
+re-evaluation, not of the engine reading a bar late. That is the user's repaint
+read of the defect, and it is what the data shows.
+
+`EX` is where it lives because a code is chosen by the *index* of the exception
+leg (`BUY-EX`, `BUY-EX6`, `BUY-EX8`, `BUY-EX10`…`BUY-EX13`, `SELL-EX1`…`SELL-EX19`
+in `scanner.SCAN_CODE_NAME`). An index counts what the session has already seen,
+so any re-evaluation that changes the count renumbers the leg without the rule
+having changed at all.
+
+Consequence for the port: the tape stays the honest live record (at 10:10 the
+engine could only know the 10:10 bar) and the chart stays the settled picture
+(which is why the two readings are applied as an overlay). The durable fix is on
+the chart side — draw a label only on a confirmed bar (`barstate.isconfirmed`),
+never on the forming bar, and never renumber one already drawn. `preview` cell
+codes (`ENTRY BUY` 90 / `ENTRY SELL` 290) are excluded from every class, as the
+sweep excludes them from the seeds.
+
+`test_m16_seed_drift.py` (23 tests) pins the vocabulary on synthetic rows, then
+on all nine committed readings: SONACOMS `+1` moved, TRENT EX11 `-1` moved with
+EX10 renumbered beside it, NESTLEIND EX1→EX5 `-2`, VMM the one `swapped_side`,
+INDUSINDBK `chart_only`, and the both-ways spread that rules out a lag.
