@@ -75,6 +75,9 @@ CELLH = ParagraphStyle("cellh", fontName=FONT_B, fontSize=5.6, leading=6.6, text
 CELL_R = ParagraphStyle("cellr", parent=CELL, alignment=2)
 CELLH_R = ParagraphStyle("cellhr", parent=CELLH, alignment=2)
 BULLET = ParagraphStyle("bullet", parent=BODY, leftIndent=11, bulletIndent=2, spaceAfter=3.5)
+REV = ParagraphStyle("rev", fontName=FONT_B, fontSize=9.5, leading=13, textColor=colors.white,
+                     alignment=TA_CENTER, backColor=colors.HexColor("#9b1c1c"),
+                     borderPadding=(4, 6, 4, 6))
 
 
 def P(txt, style=BODY, **kw):
@@ -422,6 +425,7 @@ def build():
     story = []
     W = A4[0] - 48
     LW = landscape(A4)[0] - 36
+    drop = s.get("dropped_target_ahead") or {"n": 0, "rows": []}
 
     # ---------------- cover
     story += [Spacer(1, 44),
@@ -431,7 +435,12 @@ def build():
               Spacer(1, 6),
               P("Every blocked pullback re-entry, the gate that stopped it, and what the "
                 "trade would have done under your stop and target", SUB),
-              Spacer(1, 26)]
+              Spacer(1, 14),
+              P("REVISION 3 &nbsp;·&nbsp; corrected swing stop &nbsp;·&nbsp; rebuilt "
+                f"{datetime.now().strftime('%d %b %Y %H:%M')} IST", REV),
+              Spacer(1, 4),
+              P("If this line is missing, you are reading an earlier copy of this report.", SMALL),
+              Spacer(1, 16)]
     cover = [["Sessions audited", f"{s['sessions'][0]} to {s['sessions'][-1]}  "
                                   f"({len(s['sessions'])} sessions)"],
              ["Universe", "F&amp;O names only — non-F&amp;O stocks removed at your request"],
@@ -447,7 +456,20 @@ def build():
              ["Replay validation", "412 of 412 recorded events reproduced exactly (0 mismatches)"]]
     story.append(table([[Paragraph(a, CELL), Paragraph(b, CELL)] for a, b in cover],
                        [W * .38, W * .62], font_size=8, header=False))
-    story += [Spacer(1, 26),
+    story.append(Spacer(1, 14))
+    story.append(P("What revision 3 changed", H2))
+    story.append(table([
+        ["Stop", "0.02% beyond the lowest LOW (BUY) / highest HIGH (SELL) from the seed candle to the "
+                 "dip candle — the whole pullback leg. Was: the dip candle's own low/high. "
+                 "RADICO 12-24: stop 4,245.85 (was 4,238.85)."],
+        ["Target", "unchanged — the opposite swing extreme from where the dip started "
+                   "(RADICO 12-24: 4,231.80)."],
+        ["Dropped trades", f"{drop['n']} F&amp;O candidates whose entry candle had already closed "
+                           "through the target — now removed from the population, listed in §13.8."],
+        ["Population", f"{s['n_rows']} candidates, all scored (was 456 with 16 unscored)."],
+        ["Day-void rule", "audited for the first time in §5.5 / finding F8 — 669 refused pullbacks."],
+    ], [W * .18, W * .82], font_size=7.4))
+    story += [Spacer(1, 20),
               Image(str(CH["cum"]), width=W * .96, height=W * .96 * 3.1 / 8.8),
               P("The eight sessions at a glance: cumulative R of every candidate, split by what the "
                 "movers gate decided. The blocked line does not recover.", SMALL),
@@ -1592,7 +1614,10 @@ def on_page(canv, doc):
 def make_doc(path):
     doc = BaseDocTemplate(str(path), pagesize=A4, leftMargin=18, rightMargin=18,
                           topMargin=16, bottomMargin=16,
-                          title="M16 pullback gate audit", author="M16 analysis")
+                          title="M16 pullback gate audit — REV 3 (swing stop)",
+                          author="M16 analysis",
+                          subject=("rev 3 · stop anchored on the pullback swing · entries already "
+                                   "past target dropped · corrected 26 Dec 2026"))
     pw, ph = A4
     lw, lh = landscape(A4)
     portrait = Frame(24, 46, pw - 48, ph - 78, id="portrait")
