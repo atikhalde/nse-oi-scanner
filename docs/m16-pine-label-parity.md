@@ -118,3 +118,67 @@ because the rebuilt venv lacked `reportlab`; after installing it all pass.
 `model.TIER_A_SIGNALS = {"BUY-EX17", "SELL-EX1", "NORMAL SELL"}` — unaffected,
 since none of those four renamed labels is in it. If you ever want
 BUY-REVERSAL1/2/3/9 tiered, that is a separate evidence question.
+
+## 9. The M16 seeder still read the single cell — fixed 2026-12-26
+
+`scan_labels` fixed the *column*, but the M16 runner kept seeding from
+`scan_code` alone. `m16_runner.analyze()` took `res.iloc[-1]["scan_code"]` and
+`apply()` turned that one code into one setup, so on every bar with simultaneous
+labels the engine recorded the engine's priority winner and silently dropped the
+rest. The setup's **label and bar could therefore disagree with the chart**: the
+chart paints the whole stack, the cell carries one code chosen by an `elif`
+chain, and the dropped label could only ever appear on a later bar (or not at
+all).
+
+The 2026-12-24 charts, against the tape of the same session:
+
+| symbol | chart (app) | tape (`signal_audit`) |
+|---|---|---|
+| TRENT | BUY-REVERSAL2 + BUY-REVERSAL3 + BUY-EX10 + BUY-EX11 stacked on one candle | one code: BUY-EX11 on 09:40 only, straight to `expired` |
+| NESTLEIND | SELL-EX5 | SELL-EX1 on 09:30 only |
+| INDUSINDBK | BUY-REVERSAL3 + BUY-EX12 | no row at all |
+| VMM / SONACOMS | BUY-EX12 10:20 / BUY-EX 10:10 | identical — one label on the bar |
+
+So the two BUY trades of the day were seeded correctly, and the names whose
+labels disagreed were the ones the collapse had thinned out. `m6_runner` had
+already ruled for the CHoCH path that the painted set is the seed set
+(`_choch_painted_seeds`, "the scanner TABLE is a single running cell, not the
+complete set of labels painted on a bar"); M16 now does the same:
+
+* `m16_runner.painted_label_set(row)` maps `scan_labels` to `(code, name)` pairs
+  in Pine's plotshape order. A frame without the column returns `None`, which
+  keeps the old single-cell behaviour for older engine doubles.
+* `analyze()` returns the painted set as a fifth row field;
+  `m16_runner.row_labels(row)` is the one place that decides what a row seeds
+  (legacy four-field rows still mean one label).
+* `apply()` seeds **every** painted label on the bar, each with its own
+  `symbol:bar:code` setup id, and writes one `signal_audit` row per label — so
+  the tape now records the same label set the chart draws, and a future
+  disagreement is visible in the tape itself.
+* Nothing else moves: a bar with one painted label behaves exactly as before;
+  `m16_model.emit()` already collapses simultaneous seeds into one alert
+  (`coincident_original_signals`), `m16_opt_pullback` keeps one OPT alert per
+  symbol per day, and `analysis/opt_buy_sweep.setup_seeds()` already dedupes on
+  `(symbol, signal_bar, side)`. Codes 90/290 are never painted, so a preview cell
+  still produces the audit row `seed()` rejects.
+
+Re-derivation of the three chart names on the recorded candles
+(`python3 analysis/m16_painted_seed_recheck.py`) shows the seed moving onto the
+painted candle: TRENT gains BUY-EX10 / BUY-REVERSAL2 / BUY-REVERSAL3 setups on
+the 09:35 candle, NESTLEIND gains SELL-EX5 on the 09:20 candle, INDUSINDBK gains
+BUY-EX12 + BUY-REVERSAL3 (10:10 puts both in `rally`, 10:15 in `invalid` — the
+screenshot pins the candle to the 5-minute grid only). The script prints the
+`±1` candle neighbourhood for exactly that reason.
+
+Not fixed here, flagged only: INDUSINDBK's tape has 21 recorded candles, a
+healthy feed and no label of any kind, so the port's flags did not fire where
+the app painted two. The painted set cannot be validated from a session-only
+replay — `engine_frame` prepends the multi-day history, and without it even
+VMM/SONACOMS reproduce zero labels — so that is a separate condition-parity
+question that needs the live history, not a label-map question.
+
+`test_m16_runner.PaintedLabelSeedTests` (8 tests) locks the behaviour: the
+painted set and its order, the SELL-side pair, the legacy four-field row, the
+preview code, one setup + one audit row per label on one candle, and the TRENT
+regression (BUY-EX11 stays on the candle the chart shows it on instead of
+appearing one bar later).

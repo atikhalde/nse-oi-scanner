@@ -4277,5 +4277,113 @@ class HistoryProvenanceTests(unittest.TestCase):
         self.assertEqual(st2.get("gap_sensitivity", {}), {})
 
 
+
+class PaintedLabelSeedTests(unittest.TestCase):
+    """A seeded label must sit on the candle the chart paints it on.
+
+    `scan_code` is the scanner TABLE cell: exactly one code per bar, picked by
+    the engine's own evaluation order. A chart paints EVERY label whose
+    condition fired. On 2026-12-24 TRENT painted BUY-REVERSAL2 + BUY-REVERSAL3
+    + BUY-EX10 + BUY-EX11 on the 09:35 candle while the cell carried BUY-EX10
+    alone, so the engine grew its BUY-EX11 setup on the 09:40 candle - a bar the
+    chart does not label - and it expired there. NESTLEIND was the same shape on
+    the SELL side (chart SELL-EX5, table SELL-EX1). Seeding the painted set is
+    what m6_runner._choch_painted_seeds already does for CHoCH.
+    """
+
+    TRENT = ("BUY-REVERSAL2,BUY-REVERSAL3,BUY-EX10,BUY-EX11",
+             [(104, 'BUY-REVERSAL2'), (106, 'BUY-REVERSAL3'),
+              (109, 'BUY-EX10'), (110, 'BUY-EX11')])
+
+    def row(self, code, name, labels):
+        return dict(scan_code=code, scan_name=name, scan_labels=labels)
+
+    def pattern(self):
+        return [bar('09:25', h=105, l=100, c=104),
+                bar('09:30', o=104, h=107, l=104, c=106.5, e9=105.5, e10=105),
+                bar('09:35', o=106, h=110, l=105, c=109, e9=107.5, e10=107),
+                bar('09:40', o=109, h=109, l=107, c=108, e9=108, e10=107.8),
+                bar('09:45', o=108, h=112, l=108, c=111, e9=109, e10=108.7)]
+
+    def test_every_painted_label_is_returned_in_plotshape_order(self):
+        text, expected = self.TRENT
+        code, name, painted = R.painted_label_set(self.row(109, 'BUY-EX10', text))
+        self.assertEqual((code, name), (109, 'BUY-EX10'))
+        self.assertEqual(painted, expected)
+
+    def test_a_sell_bar_keeps_the_label_the_chart_shows(self):
+        # NESTLEIND 2026-12-24: the table carried SELL-EX1, the chart painted
+        # SELL-EX5 as well. Both are seeded, each with its own code.
+        _, _, painted = R.painted_label_set(
+            self.row(201, 'SELL-EX1', 'SELL-EX1,SELL-EX5'))
+        self.assertEqual(painted, [(201, 'SELL-EX1'), (205, 'SELL-EX5')])
+
+    def test_frames_without_scan_labels_keep_the_cell_behaviour(self):
+        code, name, painted = R.painted_label_set(dict(scan_code=110, scan_name='BUY-EX11'))
+        self.assertEqual((code, name), (110, 'BUY-EX11'))
+        self.assertIsNone(painted)
+
+    def test_an_unlabelled_bar_falls_back_to_its_cell(self):
+        for cell in (dict(scan_code=0, scan_name='', scan_labels=''),
+                     dict(scan_code=None, scan_name='', scan_labels=None),
+                     dict(scan_code=0, scan_name='', scan_labels=None)):
+            self.assertEqual(R.painted_label_set(cell)[2], [])
+        # A measurement-only preview code is never painted, so it stays a
+        # single entry that m16_model.seed() rejects - unchanged.
+        self.assertEqual(R.painted_label_set(self.row(90, 'ENTRY BUY', ''))[2],
+                         [(90, 'ENTRY BUY')])
+
+    def test_apply_seeds_one_setup_per_painted_label_on_that_candle(self):
+        rows = self.pattern()
+        context = lambda: pd.DataFrame(rows).to_dict('list')
+        st = M.fresh_state(DAY)
+        text, painted = self.TRENT
+        R.apply(st, 'A', [(rows[-1], 109, 'BUY-EX10', context(), painted)],
+                at('09:50:01'))
+        keys = list(st['setups'])
+        self.assertEqual(sorted(st['setups'][k]['signal'] for k in keys),
+                         sorted(name for _, name in painted))
+        for k in keys:
+            self.assertEqual(st['setups'][k]['signal_bar'], rows[-1]['dt'])
+        self.assertEqual([r['code'] for r in st['signal_audit']], [c for c, _ in painted])
+        self.assertEqual([r['signal'] for r in st['signal_audit']], [n for _, n in painted])
+        # All four labels break the same level on the same candle; the model
+        # tracks every seed but notifies once (m16_model.emit contract).
+        self.assertEqual(len(st['events']), 1)
+        self.assertEqual(len(st['outbox']), 1)
+
+    def test_the_chart_label_is_not_pushed_to_a_later_candle(self):
+        # Regression: BUY-EX11 painted at 09:35 must be seeded at 09:35 even
+        # though the table cell that bar says BUY-EX10.
+        rows = self.pattern()[:3]
+        context = lambda: pd.DataFrame(rows).to_dict('list')
+        st = M.fresh_state(DAY)
+        text, painted = self.TRENT
+        R.apply(st, 'A', [(rows[-1], 109, 'BUY-EX10', context(), painted)],
+                at('09:40:01'))
+        ex11 = [s for s in st['setups'].values() if s['signal'] == 'BUY-EX11']
+        self.assertEqual(len(ex11), 1)
+        self.assertEqual(ex11[0]['signal_bar'], rows[-1]['dt'])
+        self.assertEqual(ex11[0]['signal_bar'][11:16], '09:35')
+
+    def test_a_four_field_row_keeps_its_single_label(self):
+        rows = self.pattern()
+        st = M.fresh_state(DAY)
+        R.apply(st, 'A', [(rows[-1], 110, 'BUY-EX11', pd.DataFrame(rows).to_dict('list'))],
+                at('09:50:01'))
+        self.assertEqual([(r['code'], r['signal']) for r in st['signal_audit']],
+                         [(110, 'BUY-EX11')])
+        self.assertEqual(len(st['setups']), 1)
+
+    def test_a_preview_cell_is_recorded_but_never_seeded(self):
+        rows = self.pattern()
+        st = M.fresh_state(DAY)
+        R.apply(st, 'A', [(rows[-1], 90, 'ENTRY BUY', pd.DataFrame(rows).to_dict('list'),
+                           [(90, 'ENTRY BUY')])], at('09:50:01'))
+        self.assertEqual(st['setups'], {})
+        self.assertEqual(len(st['signal_audit']), 1)
+        self.assertIn('preview/unsupported', st['signal_audit'][0]['reason'])
+
+
 if __name__ == '__main__':
     unittest.main()

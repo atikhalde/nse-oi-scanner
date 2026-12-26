@@ -803,11 +803,61 @@ def smc_bos_index(frame):
     return {k: tuple(sorted(v)) for k, v in out.items()}
 
 
+_LABEL_CODE = {name: code for code, name in scanner.SCAN_CODE_NAME.items()}
+
+
+def painted_label_set(row):
+    """Every label Pine paints on this candle, in plotshape order.
+
+    Returns ``(code, name, painted)``. ``code``/``name`` are the scanner TABLE
+    cell (``scan_code``/``scan_name``) and stay the compatibility pair;
+    ``painted`` is the list of ``(code, name)`` pairs the chart actually draws
+    on this bar, or ``None`` when the frame has no ``scan_labels`` column at all
+    (older engine doubles), which asks callers to keep the single-cell
+    behaviour.
+
+    Why this exists: ``scan_code`` holds exactly ONE code per bar, chosen by the
+    engine's evaluation order, while a chart paints EVERY label whose condition
+    fired. On 2026-12-24 TRENT printed BUY-REVERSAL2 + BUY-REVERSAL3 + BUY-EX10
+    + BUY-EX11 on the 09:35 candle; the table cell carried BUY-EX10 only, so the
+    engine had no BUY-EX11 setup on the bar the chart shows and instead grew one
+    on 09:40 (which then expired). That is the reported defect: the setup's
+    label and bar disagreed with the chart. Seeding the painted set is what
+    ``m6_runner._choch_painted_seeds`` already does for the CHoCH path.
+
+    Codes 90/290 (ENTRY BUY/SELL) are measurement-only previews, never Pine
+    labels, so they are absent from ``scan_labels``; a bar whose cell carries
+    one comes back as ``painted=[(code, name)]`` and ``m16_model.seed`` rejects
+    it exactly as before.
+    """
+    raw_code = row.get("scan_code") if hasattr(row, "get") else None
+    code = int(raw_code) if raw_code is not None and pd.notna(raw_code) else None
+    name = str(row.get("scan_name") or "") if hasattr(row, "get") else ""
+    if code == 0:
+        code, name = None, ""
+    if not hasattr(row, "get") or "scan_labels" not in row:
+        return code, name, None
+    raw = row.get("scan_labels")
+    if raw is None or (isinstance(raw, float) and pd.isna(raw)):
+        raw = ""
+    painted = []
+    for part in str(raw).split(","):
+        label = part.strip()
+        label_code = _LABEL_CODE.get(label)
+        if label and label_code is not None:
+            painted.append((label_code, label))
+    if not painted:
+        return code, name, ([(code, name)] if code is not None else [])
+    return code, name, painted
+
+
 def analyze(job):
     """Independent worker: causal indicator evaluation, every EX switch enabled.
 
     Only the current prefix's last row can create a seed. In particular a
-    full-day engine run is never used to infer historical labels.
+    full-day engine run is never used to infer historical labels. That row can
+    carry several simultaneous labels; the whole painted set is returned so no
+    setup is stamped on a bar the chart does not show it on.
     """
     symbol, bars, cache, cursor, now = job
     cache = _resolve_worker_cache(symbol, cache)
@@ -835,14 +885,13 @@ def analyze(job):
         # the pair a chart draws as EMA9/EMA15. The BOS engine keeps reading
         # EMA9/EMA10 and is unchanged by this column.
         ema15 = frame["close"].ewm(span=15, adjust=False).mean().iloc[-1]
-        code, name = None, ""
+        code, name, painted = None, "", None
         if model.before(t + pd.Timedelta(minutes=5), "11:00:00"):
             res = scanner.run_symbol(frame, scanner.Params())
-            if res is not None and not res.empty and pd.notna(res.iloc[-1].get("scan_code")):
-                raw_code = int(res.iloc[-1]["scan_code"])
-                if raw_code != 0:
-                    code = raw_code
-                    name = str(res.iloc[-1].get("scan_name", raw_code))
+            if res is not None and not res.empty:
+                code, name, painted = painted_label_set(res.iloc[-1])
+                if code is None and not painted:
+                    code, name, painted = None, "", None
         bar = {k: float(row[k]) for k in ("open", "high", "low", "close", "volume")}
         bar.update(dt=t.isoformat(), ema9=float(ema9), ema10=float(ema10), ema15=float(ema15))
         # SMC structure asof this bar: the most recent confirmed pivot over the
@@ -866,7 +915,9 @@ def analyze(job):
         pattern["ema15"] = frame["close"].ewm(span=15, adjust=False).mean().tail(len(pattern)).to_numpy()
         pattern["dt"] = pattern["dt"].map(lambda v: model.stamp(v).isoformat())
         context = pattern[["dt", "open", "high", "low", "close", "volume", "ema9", "ema10", "ema15"]].to_dict("list")
-        output.append((bar, code, name, context))
+        # Five-field row: the painted set rides along with the table cell so
+        # apply() can seed every label the chart shows on this candle.
+        output.append((bar, code, name, context, painted))
     return symbol, output
 
 
@@ -941,8 +992,24 @@ def annotate_gap_sensitivity(st, symbol, bar):
         return
 
 
+def row_labels(row):
+    """The ``(code, name)`` labels one ``analyze()`` row asks to seed.
+
+    Rows emitted by :func:`analyze` carry the painted set as a fifth field; the
+    older four-field rows (``test_*`` harnesses, audit scripts, replay) carry
+    one label - the table cell - and keep their exact meaning.
+    """
+    code, name = row[1], row[2]
+    painted = row[4] if len(row) > 4 else None
+    if painted is None:
+        return [(code, name)] if code is not None else []
+    return list(painted)
+
+
 def apply(st, symbol, rows, now):
-    for bar, code, name, context in rows:
+    for row in rows:
+        bar, code, name, context = row[0], row[1], row[2], row[3]
+        labels = row_labels(row)
         if st["cursors"].get(symbol) and model.stamp(bar["dt"]) <= model.stamp(st["cursors"][symbol]):
             continue
         previous = phase_snapshot(st)
@@ -981,8 +1048,13 @@ def apply(st, symbol, rows, now):
         # One frame per candle: seeding, the direct-BOS test and the level watch
         # all read the same completed history.
         frame = pd.DataFrame(context)
-        if code is not None:
-            key = model.seed(st, symbol, code, name, bar, frame)
+        # Seed every label the chart paints on this candle, in paint order.
+        # Simultaneous BUY/BUY or SELL/SELL labels are separate setups with
+        # their own ids (`symbol:bar:code`); m16_model.emit() already collapses
+        # them for notification, so this only makes the tracked set match the
+        # chart. A bar with one painted label behaves exactly as before.
+        for seed_code, seed_name in labels:
+            key = model.seed(st, symbol, seed_code, seed_name, bar, frame)
             if key:
                 model.direct_original_bos(st, key, bar, frame, now, MAX_LAG + credit)
                 # A label whose close fell just short of its level is not dropped:
@@ -990,7 +1062,7 @@ def apply(st, symbol, rows, now):
                 model.arm_swing_watch(st, key, bar, frame)
             setup = st["setups"].get(key, {})
             st.setdefault("signal_audit", []).append(dict(
-                symbol=symbol, bar=bar["dt"], code=code, signal=name, setup=key,
+                symbol=symbol, bar=bar["dt"], code=seed_code, signal=seed_name, setup=key,
                 observed=model.stamp(now).isoformat(),
                 historical=(model.stamp(now)-model.stamp(bar["dt"])-pd.Timedelta(minutes=5)).total_seconds() > MAX_LAG,
                 decision=setup.get("phase", "excluded"),
