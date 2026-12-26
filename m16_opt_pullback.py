@@ -351,7 +351,15 @@ def evaluate(st, symbol, bar, now, fresh):
         history = _history(st, symbol, seed_dt, t)
         if not history or len(history) < 2:
             continue
-        vwap = model.session_vwap(st, symbol, t) if cfg["require_vwap"] else None
+        # The VWAP must be the CANDIDATE candle's, not this candle's: decide()
+        # walks the whole history from the seed and can land on a reclaim that
+        # closed earlier in the window. A scalar taken at `t` would let a
+        # candidate that was on the wrong side of its own candle's VWAP pass
+        # later in the morning, and the alert would then be emitted against a
+        # back-dated bar. Pass the causal callable — the same form the backtest,
+        # the sweep and the mirror check use.
+        vwap = ((lambda when: model.session_vwap(st, symbol, when))
+                if cfg["require_vwap"] else None)
         hit = decide(history, seed_dt, s["side"], vwap=vwap, cfg=cfg)
         if not hit:
             continue
@@ -364,18 +372,19 @@ def evaluate(st, symbol, bar, now, fresh):
             s["po_emitted"] = t.isoformat()
             s["po_done"] = True
             s["po_late"] = True
-            _record(s, hit, vwap)
+            _record(s, hit)
             model.emit(st, s, KIND, t, hit["entry"], now, False)
             continue
         s["po_emitted"] = t.isoformat()
         s["po_done"] = True
-        _record(s, hit, vwap)
+        _record(s, hit)
         model.emit(st, s, KIND, t, hit["entry"], now, fresh)
 
 
-def _record(s, hit, vwap):
+def _record(s, hit):
     s["po_hit"] = dict(hit)
-    s["po_reclaim_vwap"] = vwap
+    # the VWAP the candidate itself cleared, as decide() measured it
+    s["po_reclaim_vwap"] = hit.get("vwap")
     s["po_reclaim_ema9"] = hit.get("ema9")
     s["po_reclaim_ema15"] = hit.get("ema15")
     s["po_dip_close"] = (hit.get("dip_ext"))

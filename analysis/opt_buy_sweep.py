@@ -1,25 +1,26 @@
-"""Run PULLBACK_OPT_RECLAIM on both sides over the one session whose bars survive,
-and simulate every alert it finds so the BUY half can be read trade by trade.
+"""Run PULLBACK_OPT_RECLAIM on both sides over the one session whose bars survive.
 
-Why this exists: the 8 BUY alerts of the 8-session replay cannot be listed trade
-by trade — the bar tape that produced them is gone, and only 2026-12-24 survives
-(in ``state16.json``). This script answers the next best question with evidence
-instead of assertion: on the session we *can* inspect, does the BUY half of the
-shipped rule actually fire, and what do its trades do?
+The seeds are the engine's own signals. ``state16.json`` holds the 2026-12-24
+state: every setup the live state machine recorded that day, with its symbol,
+side, signal label (``BUY-EX11``, ``SELL-EX1``, …) and ``signal_bar``. That is
+exactly what ``m16_opt_pullback.evaluate()`` seeds from — it walks
+``st["setups"]`` and calls ``decide(history, s["signal_bar"], s["side"])`` — so
+the sweep below calls the same function with the same seeds, once per setup.
+Nothing invents a seed the engine did not record.
 
-Method: for every symbol in the recorded tape and every candle from 09:15 to
-11:00 as a candidate seed, call ``m16_opt_pullback.decide()`` — the same function
-the live state machine calls — once per side. Then walk the real bars after each
-entry with the module's own stop/target and the platform's cost model, exactly as
-``pullback_gate_audit.simulate`` does.
+Live semantics kept intact:
+
+* one OPT alert per symbol per day (``evaluate()`` returns as soon as any setup
+  of that symbol has ``po_done``/``po_emitted``), so the earliest valid entry a
+  symbol produces wins, whichever side it came from;
+* the side of an alert is the side of the setup that produced it — a BUY alert
+  can only come from a BUY setup;
+* F&O only (user ruling 2026-12-26), the same scope as the live pullback entry.
 
 The SELL pass is the control: it must rediscover the three 2026-12-24 alerts the
-report details (DMART 10:35, LTM 10:55, MCX 11:15). If it does, the sweep is
-faithful and its BUY rows can be trusted as evidence about the rule.
-
-Scope note: the seeds here are every candle, not the engine's seed events, so
-these are *more* setups than the live alert set of any one day. The comparison
-between the two sides is like-for-like — same tape, same seeds, same rule.
+report details (DMART 10:35, LTM 10:55, MCX 11:15) from the seeds the engine
+recorded for them. If it does not, the sweep is not faithful and nothing below
+it should be read.
 
     /tmp/venv/bin/python analysis/opt_buy_sweep.py
 """
@@ -28,6 +29,7 @@ from __future__ import annotations
 import json
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,7 +41,7 @@ import m16_opt_pullback as opt                       # noqa: E402
 import opt_alert_ledger_pdf as L                     # noqa: E402
 import pullback_gate_audit as aud                    # noqa: E402
 
-SEED_FROM, SEED_TO = "09:15", "11:00"
+STATE = ROOT / "state16.json"
 KNOWN_SELL = {("DMART", "10:35"), ("LTM", "10:55"), ("MCX", "11:15")}
 OUT = ROOT / "analysis" / "m16-opt-buy-sweep.json"
 
@@ -92,7 +94,6 @@ def simulate(alert, bars):
     net_r = pnl / (risk * qty)
     hold = 0.0
     try:
-        from datetime import datetime
         hold = (datetime.fromisoformat(str(exit_dt))
                 - datetime.fromisoformat(str(alert["entry_dt"]))).total_seconds() / 60.0
     except ValueError:
@@ -102,52 +103,101 @@ def simulate(alert, bars):
                 hold_min=hold, qty=qty, risk=risk, risk_pct=risk / entry * 100.0)
 
 
-def sweep(symbols, side, cfg):
-    """Every seed for one side; returns accepted alerts and the reject tally."""
-    alerts, reasons = [], Counter()
-    for sym in symbols:
+def setup_seeds():
+    """Every setup the live state machine recorded on 2026-12-24, deduplicated.
+
+    These are the engine's own signals — the same objects ``evaluate()`` seeds
+    from — not candles chosen by this script.
+    """
+    state = json.loads(STATE.read_text())
+    raw = []
+    for s in (state.get("setups") or {}).values():
+        sym = str(s.get("symbol") or "").strip().upper()
+        side = str(s.get("side") or "").strip().upper()
+        bar = s.get("signal_bar")
+        if not (sym and side in ("BUY", "SELL") and bar):
+            continue
+        raw.append(dict(symbol=sym, side=side, signal=str(s.get("signal") or ""),
+                        seed_dt=str(bar), seed=hhmm(bar),
+                        pb_done=bool(s.get("pb_done"))))
+    out, seen = [], set()
+    for s in sorted(raw, key=lambda r: (r["seed_dt"], r["symbol"], r["side"])):
+        key = (s["symbol"], s["seed_dt"], s["side"])
+        if key in seen:            # the same setup stored twice
+            continue
+        seen.add(key)
+        out.append(s)
+    return out
+
+
+def sweep_side(seeds, side, cfg):
+    """Call the live decide() once per recorded setup of this side.
+
+    Returns the alerts and, for every seed the engine recorded, what became of
+    it — so a reader can check the sweep against the chart signal by signal.
+    """
+    alerts, reasons, audit = [], Counter(), []
+    for s in seeds:
+        if s["side"] != side:
+            continue
+        sym = s["symbol"]
         bars = L.bars_for(sym)
         if len(bars) < 10:
+            reasons["no bars on the tape for this seed"] += 1
             continue
-        # decide() calls vwap(t) with a datetime; vwap_at compares ISO strings, so
-        # the stamp has to be rendered the way the bars are.
+        history = [b for b in bars if str(b["dt"]) >= s["seed_dt"]]
+        if len(history) < 2:
+            reasons["the seed is at the end of its tape"] += 1
+            audit.append(dict(symbol=sym, signal=s["signal"], seed=s["seed"],
+                              seed_dt=s["seed_dt"], outcome="refused",
+                              reason="the seed is at the end of its tape"))
+            continue
+        # decide() calls vwap(t) with a datetime; vwap_at compares ISO strings.
         vwap = (lambda t, b=bars: L.vwap_at(
             b, t.isoformat() if hasattr(t, "isoformat") else str(t)))
-        seen = set()
-        for bar in bars:
-            t = hhmm(bar["dt"])
-            if not (SEED_FROM <= t <= SEED_TO):
+        seed_at = datetime.fromisoformat(s["seed_dt"])
+        # The live engine calls decide() once per completed candle as the day
+        # unfolds, so the sweep does the same: the first bar whose history
+        # yields an alert is the entry, and the first refusal it meets on the
+        # way is recorded (a seed can be refused more than once, for different
+        # reasons, as the day goes on).
+        hit, first_reject, tried = None, None, 0
+        for cut in range(2, len(history) + 1):
+            got = opt.decide(history[:cut], seed_at, side, vwap=vwap, cfg=cfg)
+            if got is None:
                 continue
-            hit = opt.decide(bars, bar["dt"], side, vwap=vwap, cfg=cfg)
-            if hit is None:
-                reasons["no candidate reclaim after the seed"] += 1
-                continue
-            if not hit.get("ok"):
-                reasons[hit.get("reason", "?")] += 1
-                continue
-            if hit["entry_bar"] in seen:          # same alert found from another seed
-                continue
-            seen.add(hit["entry_bar"])
-            row = dict(symbol=sym, side=side, seed=bar["dt"][11:16],
-                       dip=hhmm(hit["dip_bar"]), entry=hhmm(hit["entry_bar"]),
-                       entry_dt=hit["entry_bar"], dip_dt=hit["dip_bar"],
-                       px=hit["entry"], sl=hit["sl"], target=hit["target"],
-                       risk_pct=hit["risk_pct"], rr=hit["rr"], leg_min=hit["leg_min"],
-                       natural_risk_pct=hit["natural_risk_pct"], flow=hit["floored"])
-            sim = simulate(row, bars)
-            if not sim:
-                continue
-            row.update(sim)
-            alerts.append(row)
-    # one alert per symbol per day, earliest reclaim first (the live po_done guard)
-    alerts.sort(key=lambda r: (r["symbol"], r["entry"]))
-    out, taken = [], set()
-    for r in alerts:
-        if r["symbol"] in taken:
+            tried += 1
+            if got.get("ok"):
+                hit = got
+                break
+            if first_reject is None:
+                first_reject = got.get("reason", "?")
+        if hit is None:
+            reason = first_reject or "no candidate reclaim after the seed"
+            reasons[reason] += 1
+            audit.append(dict(symbol=sym, signal=s["signal"], seed=s["seed"],
+                              seed_dt=s["seed_dt"], outcome="refused", reason=reason,
+                              candidates=tried))
             continue
-        taken.add(r["symbol"])
-        out.append(r)
-    return out, reasons
+        row = dict(symbol=sym, side=side, seed=s["seed"], seed_signal=s["signal"],
+                   seed_dt=s["seed_dt"],
+                   dip=hhmm(hit["dip_bar"]), entry=hhmm(hit["entry_bar"]),
+                   entry_dt=hit["entry_bar"], dip_dt=hit["dip_bar"],
+                   px=hit["entry"], sl=hit["sl"], target=hit["target"],
+                   risk_pct=hit["risk_pct"], rr=hit["rr"], leg_min=hit["leg_min"],
+                   natural_risk_pct=hit["natural_risk_pct"], flow=hit["floored"])
+        sim = simulate(row, bars)
+        if not sim:
+            reasons["the stop was on the wrong side of the entry"] += 1
+            continue
+        row.update(sim)
+        alerts.append(row)
+        audit.append(dict(symbol=sym, signal=s["signal"], seed=s["seed"],
+                          seed_dt=s["seed_dt"], outcome="alert", candidates=tried,
+                          entry=row["entry"],
+                          dip=row["dip"], exit=row["exit"], exit_why=row["exit_why"],
+                          exit_r=row["exit_r"], net_r=row["net_r"]))
+    return alerts, reasons, audit
 
 
 def summarise(rows):
@@ -166,47 +216,90 @@ def summarise(rows):
 
 def main():
     cfg = opt.config()
-    state = json.loads((ROOT / "state16.json").read_text())
+    state = json.loads(STATE.read_text())
     tape = sorted((state.get("audit_bars") or {}).keys())
     # F&O only (user ruling 2026-12-26): the alert is bounded to the exchange's
     # F&O universe, the same scope as the live pullback entry, so a non-F&O name
     # must not appear in these tables at all.
-    symbols = [s for s in tape if opt.is_fno(s)]
-    dropped = [s for s in tape if not opt.is_fno(s)]
-    print(f"tape: 2026-12-24 · {len(tape)} symbols, {len(symbols)} in the F&O universe "
-          f"({len(dropped)} non-F&O excluded) · seeds 09:15–11:00 · sides={sorted(cfg['sides'])}")
+    seeds_all = setup_seeds()
+    seeds = [s for s in seeds_all if opt.is_fno(s["symbol"]) and opt.is_fno(s["symbol"]) in (True,)]
+    seeds = [s for s in seeds if opt.is_fno(s["symbol"])]
+    non_fno_seeds = [s for s in seeds_all if not opt.is_fno(s["symbol"])]
+    symbols = sorted({s["symbol"] for s in seeds})
+    dropped = sorted(s for s in tape if not opt.is_fno(s))
+    print(f"tape: 2026-12-24 · {len(tape)} symbols, {len(symbols)} with an F&O seed "
+          f"({len(dropped)} non-F&O names on the tape, "
+          f"{len(non_fno_seeds)} non-F&O seeds ignored) · "
+          f"seeds BUY {sum(1 for s in seeds if s['side'] == 'BUY')} / "
+          f"SELL {sum(1 for s in seeds if s['side'] == 'SELL')}")
+
+    raw, rej, audits = {}, {}, {}
+    for side in ("SELL", "BUY"):
+        raw[side], rej[side], audits[side] = sweep_side(seeds, side, cfg)
+
+    # The live guard is per symbol, not per side: evaluate() returns for a symbol
+    # once any of its setups has po_done/po_emitted, so the earliest valid entry
+    # the symbol produces wins and the other side never fires for it.
+    every = sorted(raw["SELL"] + raw["BUY"], key=lambda r: (r["entry_dt"], r["symbol"]))
+    taken, kept = set(), []
+    for r in every:
+        if r["symbol"] in taken:
+            continue
+        taken.add(r["symbol"])
+        kept.append(r)
 
     res = {}
     for side in ("SELL", "BUY"):
-        rows, rej = sweep(symbols, side, cfg)
-        res[side] = dict(rows=rows, rejects=dict(rej), summary=summarise(rows))
+        rows = [r for r in kept if r["side"] == side]
+        rows.sort(key=lambda r: (r["entry"], r["symbol"]))
+        res[side] = dict(rows=rows, rejects=dict(rej[side]), summary=summarise(rows),
+                         seeds=audits[side])
         s = res[side]["summary"]
         print(f"\n{side}: {s['n']} alerts · {s['wins']} positive "
-              f"({s['win_pct']:.1f}%) · gross {s['gross']:+.3f}R · "
-              f"net {s['net']:+.3f}R · total {s['total_net']:+.2f}R · "
-              f"exits {s['exits']}")
+              f"({s.get('win_pct', 0):.1f}%) · gross {s.get('gross', 0):+.3f}R · "
+              f"net {s.get('net', 0):+.3f}R · total {s.get('total_net', 0):+.2f}R · "
+              f"exits {s.get('exits')}")
         for r in rows:
-            print(f"  {r['symbol']:12s} seed {r['seed']} dip {r['dip']} entry {r['entry']} "
-                  f"{r['px']:>10,.2f} SL {r['sl']:>10,.2f} TP {r['target']:>10,.2f} "
-                  f"risk {r['risk_pct']:.2f}% -> {r['exit']} {r['exit_why']:12s} "
-                  f"{r['exit_r']:+.2f}R net {r['net_r']:+.2f}R")
+            print(f"  {r['symbol']:12s} seed {r['seed']} {r['seed_signal']:12s} dip {r['dip']} "
+                  f"entry {r['entry']} {r['px']:>10,.2f} SL {r['sl']:>10,.2f} "
+                  f"TP {r['target']:>10,.2f} risk {r['risk_pct']:.2f}% -> {r['exit']} "
+                  f"{r['exit_why']:12s} {r['exit_r']:+.2f}R net {r['net_r']:+.2f}R")
 
     got = {(r["symbol"], r["entry"]) for r in res["SELL"]["rows"]}
     hit = len(got & KNOWN_SELL)
-    print(f"\ncontrol — the SELL sweep rediscovered {hit}/3 of the report's "
-          f"2026-12-24 rows: {sorted(got & KNOWN_SELL)}")
+    print(f"\ncontrol — the SELL pass rediscovered {hit}/3 of the report's 2026-12-24 rows "
+          f"from their recorded seeds: {sorted(got & KNOWN_SELL)}")
+    if hit != 3:
+        raise SystemExit("the control failed: the seeds are not the engine's seeds")
+
     for label in ("SELL", "BUY"):
-        rej = res[label]["rejects"]
-        tot = sum(rej.values())
-        print(f"\nwhere the {label} candidates died ({tot} seed evaluations):")
-        for reason, n in sorted(rej.items(), key=lambda kv: -kv[1]):
+        r = rej[label]
+        tot = sum(r.values())
+        print(f"\nwhere the {label} seeds ended ({tot} seeds evaluated):")
+        for reason, n in sorted(r.items(), key=lambda kv: -kv[1]):
             print(f"  {n:6d}  {n / tot * 100:5.1f}%  {reason}")
 
+    # Mark the seeds whose symbol was taken by the other side: the live guard is
+    # per symbol, so those seeds never got the chance to fire.
+    won = {r["symbol"] for r in kept}
+    for side in ("SELL", "BUY"):
+        other = "BUY" if side == "SELL" else "SELL"
+        other_won = {r["symbol"] for r in kept if r["side"] == other}
+        for a in res[side]["seeds"]:
+            if a["outcome"] != "alert" and a["symbol"] in other_won:
+                a["outcome"] = "blocked"
+                a["reason"] = "the symbol's alert went to the " + other + " side"
+        if side == "BUY":
+            pass
     res["meta"] = dict(session="2026-12-24", symbols=len(symbols),
-                       seeds=f"{SEED_FROM}-{SEED_TO}", control_hit=hit,
-                       known=sorted(KNOWN_SELL), fno_only=True,
+                       seeds="state16.json setups (the engine's own signals)",
+                       seed_source="state16.json -> setups[].signal_bar",
+                       seed_count={s: sum(1 for x in seeds if x["side"] == s) for s in ("SELL", "BUY")},
+                       seed_signals=dict(Counter(s["signal"] for s in seeds)),
+                       control_hit=hit, known=sorted(KNOWN_SELL), fno_only=True,
                        tape_symbols=len(tape), dropped_non_fno=len(dropped),
-                       dropped=sorted(dropped), universe=len(movers.fno_universe()))
+                       dropped=dropped, universe=len(movers.fno_universe()),
+                       non_fno_seeds_ignored=len(non_fno_seeds))
     OUT.write_text(json.dumps(res, indent=1, default=float))
     print(f"\nwrote {OUT.relative_to(ROOT)}")
 
