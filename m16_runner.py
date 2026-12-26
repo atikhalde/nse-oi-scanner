@@ -20,6 +20,7 @@ import m6_runner as shared
 import master_scanner as scanner
 import telegram_bot as tg
 import m16_model as model
+import m16_opt_pullback
 import m16_feed
 import feeds
 import m16_calendar
@@ -390,7 +391,7 @@ def telegram_targets(event_kind=None):
         print("M16 mirror incomplete: configure both M16_BOT_TOKEN_2 and M16_CHAT_ID_2; mirror ignored")
     elif token and (token, chat) not in targets:
         targets.append((token, chat))
-    if event_kind == model.PULLBACK_RECLAIM_KIND:
+    if event_kind in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND}:
         token = os.getenv("M16_PULLBACK_BOT_TOKEN", "").strip()
         chat = os.getenv("M16_PULLBACK_CHAT_ID", "").strip()
         if bool(token) != bool(chat):
@@ -965,6 +966,11 @@ def apply(st, symbol, rows, now):
                               - model.stamp(bar["dt"]) - pd.Timedelta(minutes=5)
                               ).total_seconds() <= model.FRESH_TOLERANCE_SECONDS
         model.pullback_reclaim(st, symbol, bar, now, reclaim_fresh)
+        # The optimized re-entry (m16_opt_pullback) is a SECOND, independent
+        # pullback alert. It is ON by default (M16_OPT_PULLBACK=0 silences it)
+        # and keeps its own po_* state and its own kind, so the live re-entry
+        # above is unaffected either way.
+        m16_opt_pullback.evaluate(st, symbol, bar, now, reclaim_fresh)
         if credit:
             for produced in st["events"]:
                 if (produced.get("symbol") == symbol and not produced.get("board_wait")
@@ -1057,8 +1063,9 @@ def alert_text(e, markup=False):
     # A reclaim that was not delivered is an audit record, not an entry. Say it
     # in the status line the same way CLOSE_FAILED does, so a reader (or a replay
     # of the archive) can never mistake one for a trade.
-    reclaim_late = bool(e.get("kind") == "PULLBACK_EMA_RECLAIM"
-                        and e.get("pullback_reclaim") and not e.get("live"))
+    reclaim_late = bool(e.get("kind") in {"PULLBACK_EMA_RECLAIM", "PULLBACK_OPT_RECLAIM"}
+                        and (e.get("pullback_reclaim") or e.get("opt_pullback"))
+                        and not e.get("live"))
     labels = dict(DIRECT_BOS_CONFIRMED="ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED",
                   RUNNING_BREAK="RUNNING BOS — unconfirmed",
                   CLOSE_CONFIRMED="CANDLE CLOSE — BOS CONFIRMED",
@@ -1066,13 +1073,32 @@ def alert_text(e, markup=False):
                   CLOSE_ONLY="CANDLE CLOSE — BOS confirmed; running crossing was not observed",
                   PULLBACK_EMA_RECLAIM=("PULLBACK RE-ENTRY — EMA9 RECLAIMED (not an entry)"
                                         if reclaim_late else
-                                        "PULLBACK RE-ENTRY — EMA9 RECLAIMED"))
+                                        "PULLBACK RE-ENTRY — EMA9 RECLAIMED"),
+                  PULLBACK_OPT_RECLAIM=("OPTIMIZED RE-ENTRY — 10:30-11:35 WINDOW (not an entry)"
+                                        if reclaim_late else
+                                        "OPTIMIZED RE-ENTRY — 10:30-11:35 WINDOW"))
     coincident = e.get("coincident_original_signals", [])
     extra = "".join(f"Coincident final labels: {x['signal']}\n" for x in coincident[:1])
     ext = entry_extension_pct(e)
     entry_line = f"entry {ext:+.2f}% beyond BOS" if ext is not None else "entry level unavailable"
     pullback = e.get("pullback_reclaim")
-    if pullback:
+    opt = e.get("opt_pullback") if e.get("kind") == model.OPT_PULLBACK_KIND else None
+    if opt:
+        # The optimized re-entry is defined by its own numbers, not by a BOS:
+        # the dip extreme, the leg, the R:R the filter used and the execution
+        # levels the alert is for. It does NOT require clearing the dip extreme
+        # (the live rule does), so say what it did require.
+        dip = opt.get("dip") or {}
+        # The dip is the pullback's own extreme: a LOW on a BUY, a HIGH on a SELL.
+        side_word = "low" if e["side"] == "BUY" else "high"
+        entry_line = (
+            f"Dip {side_word} {float(dip.get('ext') or 0):.2f} at "
+            f"{str(dip.get('bar') or '')[11:16]} · next close {float(e['price']):.2f} reclaimed "
+            f"EMA9 {float(opt.get('ema9') or 0):.2f} · leg {float(opt.get('leg_min') or 0):.0f} min · "
+            f"swing R:R {float(opt.get('rr') or 0):.2f} · "
+            f"SL {float(opt.get('sl') or 0):.2f} / TP {float(opt.get('target') or 0):.2f} "
+            f"(1R, {float(opt.get('risk_pct') or 0):.2f}% risk)")
+    elif pullback:
         # No BOS to measure against on a re-entry: report the reclaim itself.
         dip = pullback.get("dip") or {}
         side_word = "below" if e["side"] == "BUY" else "above"
@@ -1147,7 +1173,7 @@ def alert_text(e, markup=False):
             status_emoji = "⚠️"
         elif e.get("kind") == "RUNNING_BREAK":
             status_emoji = "⏳"
-        elif e.get("kind") == "PULLBACK_EMA_RECLAIM":
+        elif e.get("kind") in {"PULLBACK_EMA_RECLAIM", "PULLBACK_OPT_RECLAIM"}:
             status_emoji = "🔁"
         else:
             status_emoji = "✅"
@@ -1155,7 +1181,14 @@ def alert_text(e, markup=False):
     direct = e.get("direct_kind")
     # Tier rides in the header; the seed is spelled out ("seed HH:MM") because
     # a bare 10:20 reads as an entry time.
-    if pullback:
+    if opt:
+        anchor_hhmm = str(opt.get("anchor_bar") or e.get("seed") or e.get("bar"))[11:16]
+        bos_line = (f"Optimized re-entry after the {anchor_hhmm} original entry · "
+                    f"natural stop {float(opt.get('natural_sl') or 0):.2f} "
+                    f"({float(opt.get('natural_risk_pct') or 0):.2f}%) widened to the 0.75% floor"
+                    f"{'' if opt.get('floored') else ' (floor did not bind)'} · "
+                    f"VWAP {float(opt.get('vwap') or 0):.2f} · {e.get('signal') or 'no label'}")
+    elif pullback:
         # A re-entry has no BOS and no fib band: it is defined by the EMA pair
         # and the original entry it followed, so that is what the line says.
         # The original entry IS the indicator signal -- the BOS seed -- so one
@@ -1266,7 +1299,7 @@ def alert_text(e, markup=False):
     for ln in extra.splitlines():
         if ln.strip():
             lines.append("ℹ️ " + ln.strip())
-    lines.append(f"🕐 {'Reclaim candle' if pullback else 'Breakout candle'} {bar_time} · "
+    lines.append(f"🕐 {('Reclaim candle' if (pullback or opt) else 'Breakout candle')} {bar_time} · "
                  f"observed {obs_time} IST")
     disclaimer = ("Feed-polled observation, not a guaranteed tick-time fill. "
                   "Alerts only; no live order.")
@@ -1601,7 +1634,8 @@ def flush(st, now, dry_run=False):
                 return False
             return True
         target_kwargs = ({"event_kind": e["kind"]}
-                         if e.get("kind") == model.PULLBACK_RECLAIM_KIND else {})
+                         if e.get("kind") in {model.PULLBACK_RECLAIM_KIND,
+                                              model.OPT_PULLBACK_KIND} else {})
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
                                     can_send=can_send, **target_kwargs)
@@ -2112,6 +2146,15 @@ def movers_gate_ok(st, event, now):
     reach Telegram; risk updates about an already-sent alert are exempt.
     """
     if event.get("kind") in {"CLOSE_FAILED", "CLOSE_UNAVAILABLE"}:
+        return True
+    # The optimized re-entry is movers-exempt at emit time on evidence (the
+    # entries this gate BLOCKED outperformed the ones it passed). Re-checking it
+    # here would silently undo that exemption at the moment of sending, which is
+    # the only place it can still bite: the gate's verdict has to stay advisory
+    # for this kind, not a second gate.
+    if (event.get("kind") == model.OPT_PULLBACK_KIND
+            and os.getenv("M16_OPT_MOVERS_EXEMPT", "1").strip().lower()
+            not in {"0", "false", "no", "off"}):
         return True
     import m16_movers
     # Only `gate` suppresses. `advisory` annotates at detection; re-asking in
