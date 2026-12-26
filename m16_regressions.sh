@@ -43,7 +43,7 @@ fi
 MODULES="test_m16_transport test_m16_sector test_m16_rally test_m16_calendar \
 test_m16_feed test_m16_runner test_m16_structure test_m16_audit test_m16_telemetry test_m16_movers \
 test_m16_movers_tape test_m16_eod_compare test_m16_oi test_m16_oi_tape \
-test_m16_pullback test_m16_opt_pullback"
+test_m16_pullback test_m16_opt_pullback test_m16_chart_seeds"
 
 # `env -u ...` is the point: the suite's behaviour must not depend on what the
 # caller exported. The live job gets M16_MOVERS_FETCH=0 from nowhere else, and

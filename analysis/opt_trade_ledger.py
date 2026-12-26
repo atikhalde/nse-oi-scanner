@@ -60,11 +60,19 @@ def excursion(bars, row):
 
 
 def seed_of(state, row):
-    """The setup this alert was seeded from: id, signal price, and the leg's own anchor."""
+    """The setup this alert was seeded from: id, signal price, and the leg's own anchor.
+
+    A chart-seeded alert has no tape setup to point at — its seed is the reading in
+    analysis/m16-chart-seeds-2026-12-24.json, so report that candle's own close.
+    """
     for s in state["setups"].values():
         if (s["symbol"] == row["symbol"] and s["signal_bar"] == row["seed_dt"]
                 and s["signal"] == row["seed_signal"]):
             return s
+    if row.get("seed_source") == "chart":
+        b = next((b for b in bars_for(state, row["symbol"]) if b["dt"] == row["seed_dt"]), {})
+        return {"id": "chart reading", "signal_price": b.get("close", 0.0),
+                "side": row["side"], "chart": True}
     return {}
 
 
@@ -86,14 +94,17 @@ def build():
     state = json.loads(STATE.read_text())
     rows = [(side, r) for side in ("BUY", "SELL") for r in sweep[side]["rows"]]
 
+    n_buy, n_sell = len(sweep["BUY"]["rows"]), len(sweep["SELL"]["rows"])
     md = ["# PULLBACK_OPT_RECLAIM — all revised trades",
           "",
-          "**Session 2026-12-24 (IST) · 8 alerts · 2 BUY / 6 SELL · one rule, both sides.**  ",
+          f"**Session 2026-12-24 (IST) · {n_buy + n_sell} alerts · {n_buy} BUY / {n_sell} SELL · one rule, "
+          "both sides.**  ",
           "Every row is read from `analysis/m16-opt-buy-sweep.json` (the sweep the live "
           "`m16_opt_pullback.evaluate()` now reproduces row for row) and the raw tape in "
           "`state16.json`. This is the revised set: each reclaim is measured against its own "
           "candle's VWAP, so the three seats that used to be confirmed against a later candle's "
-          "VWAP are gone", ""]
+          "VWAP are gone. Two seeds are the chart's, not the tape's: `analysis/m16-chart-seeds-2026-12-24.json` "
+          "replaces the tape's row for VMM and SONACOMS (see the chart-seed section below).", ""]
 
     md += ["| # | side | symbol | seed | dip | entry | entry px | stop | target | risk % | R:R | leg | "
            "exit | exit px | gross R | net R | MFE | MAE | held |",
@@ -120,7 +131,7 @@ def build():
                   f'Exits {s["exits"]}; mean MFE {s["mfe"]:+.2f}R / MAE {s["mae"]:+.2f}R.')
     b, sl = sweep["BUY"]["summary"], sweep["SELL"]["summary"]
     md += ["", f'Both sides added together: **{b["total_net"] + sl["total_net"]:+.2f}R net** over the '
-               f'eight alerts. That is arithmetic on one session, not an expectancy measurement — the '
+               f'{n_buy + n_sell} alerts. That is arithmetic on one session, not an expectancy measurement — the '
                f'long side is the side under review and it lost money here.', ""]
 
     md += ["## The detail behind each row", ""]
@@ -131,9 +142,14 @@ def build():
         word = "long" if side == "BUY" else "short"
         md += [f'### {i}. {r["symbol"]} — {side}, {word}',
                "",
-               f'- **Seed** `{r["seed_signal"]}` at {r["seed"]} — the engine\'s own recorded setup '
-               f'`{setup.get("id", "")}`, signal close {money(setup.get("signal_price", 0))}, side '
-               f'{setup.get("side", side)}. The alert starts here and nowhere else.',
+               (f'- **Seed** `{r["seed_signal"]}` at {r["seed"]} — the label your chart paints on that '
+                f'candle (analysis/m16-chart-seeds-2026-12-24.json), which replaces the tape\'s reading '
+                f'for {r["symbol"]}; candle close {money(setup.get("signal_price", 0))}, side '
+                f'{setup.get("side", side)}. The alert starts here and nowhere else.'
+                if r.get("seed_source") == "chart" else
+                f'- **Seed** `{r["seed_signal"]}` at {r["seed"]} — the engine\'s own recorded setup '
+                f'`{setup.get("id", "")}`, signal close {money(setup.get("signal_price", 0))}, side '
+                f'{setup.get("side", side)}. The alert starts here and nowhere else.'),
                f'- **Dip** {r["dip"]}, extreme {money(dip_ext(bars, r))} — {r["leg_min"]:.0f} minutes from the '
                f'seed, and the reclaim is the very next candle ({r["entry"]}), so the gap dip → entry is 5 minutes.',
                f'- **Entry** {money(r["px"])} at {r["entry"]}; the leg\'s own swing gave '
@@ -168,9 +184,27 @@ def build():
                + ", so the number the pre-fix path cleared was a later candle's")
         md.append(f"| {sym} | {side} | {seed} | {entry} | {why} |")
 
+    chart = (sweep.get("meta") or {}).get("chart_seeds") or {}
+    if chart.get("used"):
+        live = {r["symbol"]: (side, r) for side, r in rows}
+        md += ["", "## The seeds the chart corrected", "",
+               "The tape stores one code per bar and the old runner seeded from it. Where your chart paints a "
+               "different label, or the same label on a different candle, the chart wins — recorded in "
+               "`analysis/m16-chart-seeds-2026-12-24.json` and applied by the sweep.", "",
+               "| symbol | the tape held | your chart paints | what the rule did |", "|---|---|---|---|"]
+        for u in chart["used"]:
+            tape = u.get("tape") or {}
+            got = live.get(u["symbol"])
+            what = (f"**{got[0]}** alert — dip {got[1]['dip']}, entry {got[1]['entry']}, "
+                    f"{got[1]['net_r']:+.2f}R net" if got else
+                    "no alert: no reclaim candidate inside the entry window")
+            md.append(f"| {u['symbol']} | {tape.get('side', '?')} `{tape.get('signal', '?')}` "
+                      f"{str(tape.get('bar', ''))[11:16]} | {u['side']} `{u['signal']}` {u['seed']} | {what} |")
+
     md += ["", "## Where these numbers come from", "",
            "| artifact | what it holds |", "|---|---|",
-           "| `analysis/m16-opt-buy-sweep.json` | the 8 alerts with entry/stop/target/exit/R, and every refusal |",
+           "| `analysis/m16-opt-buy-sweep.json` | every alert with entry/stop/target/exit/R, and every refusal |",
+           "| `analysis/m16-chart-seeds-2026-12-24.json` | the two labels read off your chart and the tape rows they replace |",
            "| `analysis/m16-seed-provenance.json` | the seed of each alert traced to its setup, and the live replay |",
            "| `state16.json` | the tape: 75 candles per symbol, the bars these numbers are read off |",
            "| `reports/M16/opt_buy_side_report.pdf` | the long side in full, the short side as control |",

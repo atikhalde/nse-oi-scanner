@@ -1,0 +1,24 @@
+{
+ "session": "2026-12-24",
+ "observed": "2026-12-26",
+ "source": "the app's 5-minute chart for 2026-12-24, read by the user and reported in chat (2026-12-26)",
+ "why": "state16.json holds ONE code per bar - the scanner table cell the old runner seeded from - and it threw the painted set away. On these two symbols the chart paints a different label or a different candle, so the chart's reading replaces the tape's row for that symbol. Every other symbol keeps the tape's seed.",
+ "seeds": [
+  {
+   "symbol": "VMM",
+   "side": "SELL",
+   "signal": "SELL-EX15",
+   "bar": "2026-12-24T11:15:00+05:30",
+   "tape": {"side": "BUY", "signal": "BUY-EX12", "bar": "2026-12-24T10:20:00+05:30"},
+   "note": "the chart paints no BUY on VMM at all that day; its only label is SELL-EX15 at 11:15"
+  },
+  {
+   "symbol": "SONACOMS",
+   "side": "BUY",
+   "signal": "BUY-EX",
+   "bar": "2026-12-24T10:15:00+05:30",
+   "tape": {"side": "BUY", "signal": "BUY-EX", "bar": "2026-12-24T10:10:00+05:30"},
+   "note": "same label, one candle later on the chart"
+  }
+ ]
+}

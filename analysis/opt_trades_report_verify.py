@@ -1,7 +1,7 @@
 """Check the built PDF of the revised trades against the data it claims to carry.
 
 Re-reads reports/M16/opt_pullback_trades_2026-12-24.pdf, extracts its text, and
-verifies that every one of the eight rows is really on the page (entry date,
+verifies that every row is really on the page (entry date,
 entry, stop, target, exit), that each trade's sentence carries its entry date,
 that the totals and the removed seats' VWAP numbers are there, and that no page
 is empty. Exits 1 and names the failures otherwise.
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PDF = ROOT / "reports" / "M16" / "opt_pullback_trades_2026-12-24.pdf"
 SWEEP = ROOT / "analysis" / "m16-opt-buy-sweep.json"
 STATE = ROOT / "state16.json"
-PAGES = 5
+PAGES = 6
 
 fails: list[str] = []
 checks = 0
@@ -50,9 +50,9 @@ def main():
 
     sweep = json.loads(SWEEP.read_text())
     rows = [dict(r, side=s) for s in ("BUY", "SELL") for r in sweep[s]["rows"]]
-    check(len(rows) == 8, f"the sweep carries {len(rows)} alerts, expected 8")
+    check(len(rows) >= 1, "the sweep carries no alerts")
 
-    entry_page = next((t for t in pages if "1. The eight trades" in t), "")
+    entry_page = next((t for t in pages if "1. The " in t and " trades, with the entry date" in t), "")
     exit_page = next((t for t in pages if "What each one returned" in t), "")
     check(bool(entry_page), "the entry table page is missing")
     check(bool(exit_page), "the exit table page is missing")
@@ -78,8 +78,11 @@ def main():
               f"{sym}: the seed code is missing")
 
     buy, sell = sweep["BUY"]["summary"], sweep["SELL"]["summary"]
+    pos = {s: sum(1 for r in sweep[s]["rows"] if r["exit_r"] > 0) for s in ("BUY", "SELL")}
+    netpos = {s: sum(1 for r in sweep[s]["rows"] if r["net_r"] > 0) for s in ("BUY", "SELL")}
     for token in (f'{buy["total_net"]:+.2f}', f'{sell["total_net"]:+.2f}',
-                  f'{buy["total_net"] + sell["total_net"]:+.2f}', "0 of 2", "5 of 6"):
+                  f'{buy["total_net"] + sell["total_net"]:+.2f}',
+                  f'{pos["BUY"]} of {buy["n"]}', f'{netpos["SELL"]} of {sell["n"]}'):
         check(token in blob, f"summary number {token!r} is missing")
 
     for token in ("7,575.82", "1,839.52", "31,055.77", "ABB", "HYUNDAI", "POWERINDIA",
@@ -91,8 +94,9 @@ def main():
             check(reason in blob, f"refusal {reason!r} is missing")
             check(str(count) in blob, f"refusal count {count} for {reason!r} is missing")
 
-    for token in ("8 of 8", "8. Checks this document passed", "state16.json",
-                  "analysis/m16-seed-provenance.json", "2026-12-26"):
+    for token in (f'{len(rows)} of {len(rows)}', "8. Checks this document passed", "state16.json",
+                  "analysis/m16-seed-provenance.json", "analysis/m16-chart-seeds-2026-12-24.json",
+                  "2026-12-26"):
         check(token in blob, f"provenance/check token {token!r} is missing")
 
     # Chapter 7 (the seed label/bar fix) is re-derived from the tape here, not
@@ -102,8 +106,8 @@ def main():
     import m16_painted_seed_recheck as rk
     tape = json.loads(STATE.read_text())
     check("7. The seed label on the chart" in blob, "the label-fix chapter is missing")
-    check("is seeded by the setup the tape already holds" in blob,
-          "the label-fix chapter does not state that the eight rows are unchanged")
+    check("still come from the setup the tape holds" in blob,
+          "the label-fix chapter does not state where each seed comes from")
     # Table cells wrap, so match these on a whitespace-collapsed copy.
     flat = " ".join(blob.split())
     for sym, (bar, labels) in rk.CHART.items():
@@ -114,6 +118,29 @@ def main():
             if setup["symbol"] == sym and setup["signal_bar"][11:16] == bar:
                 token = f'{setup["signal"]} {bar} {setup["phase"]}'
                 check(token in flat, f"{sym}: seeded {token!r} is missing")
+    # Chapter 7.1: the two chart readings, and that no row kept the tape's label
+    # where the chart says otherwise.
+    chart = (sweep.get("meta") or {}).get("chart_seeds") or {}
+    used = chart.get("used") or []
+    check(len(used) >= 1, "the sweep records no chart seed reading")
+    live = {r["symbol"]: r for s in ("BUY", "SELL") for r in sweep[s]["rows"]}
+    for u in used:
+        tape_row = u.get("tape") or {}
+        check(u["symbol"] in flat, f"{u['symbol']} is missing from 7.1")
+        check(f'{tape_row.get("signal")} {str(tape_row.get("bar"))[11:16]}' in flat,
+              f"{u['symbol']}: the tape's seed {tape_row.get('signal')} is not stated")
+        check(f'{u["signal"]} {u["seed"]}' in flat,
+              f"{u['symbol']}: the chart's seed {u['signal']} {u['seed']} is not stated")
+        row = live.get(u["symbol"])
+        if row:
+            check((row["seed_signal"], row["seed"]) == (u["signal"], u["seed"]),
+                  f"{u['symbol']}: the row still carries the tape's seed")
+        else:
+            check("no alert: the rule finds no reclaim" in flat,
+                  f"{u['symbol']}: the removed seat is not explained")
+    check(f'{live["SONACOMS"]["net_r"]:+.2f}' in blob if "SONACOMS" in live else True,
+          "SONACOMS' net R is missing after the seed moved to the chart's candle")
+
     recorded = {s["symbol"] for s in tape["setups"].values()}
     check("INDUSINDBK" not in recorded and "nothing" in blob,
           "INDUSINDBK's empty tape row is not stated")

@@ -182,3 +182,45 @@ painted set and its order, the SELL-side pair, the legacy four-field row, the
 preview code, one setup + one audit row per label on one candle, and the TRENT
 regression (BUY-EX11 stays on the candle the chart shows it on instead of
 appearing one bar later).
+
+## The chart overlay for a session the tape already stored (2026-12-24)
+
+The painted-label fix changes what a *future* session records. It cannot rewrite
+a session already on disk, and on 2026-12-24 two symbols still disagree with the
+app's own chart:
+
+| symbol | the tape holds | the chart paints |
+|---|---|---|
+| VMM | `BUY-EX12` 10:20 (the only row for the name) | `SELL-EX15` 11:15 |
+| SONACOMS | `BUY-EX` 10:10 | `BUY-EX` 10:15 |
+
+The tape stores one code per bar — the scanner table cell the old runner seeded
+from — so a chart that paints a different label, or the same label on a
+different candle, cannot be reconciled from `state16.json`. The chart is the
+reference, so the readings live in their own file and are applied as an overlay:
+
+* `analysis/m16-chart-seeds-2026-12-24.json` — each reading with its symbol,
+  side, code, candle, the tape row it replaces and why. Session-pinned: a file
+  whose `session` is not the session being swept is refused.
+* `analysis/opt_buy_sweep.load_chart_overrides()` reads it (returns `{}, {}` when
+  no file exists, so a session nobody has read the chart for sweeps unchanged)
+  and `apply_chart_overrides()` replaces **every** tape seed of that symbol on
+  both sides with the chart's. Dropping both sides matters: the tape's VMM long
+  is a label the chart never paints, and keeping it would keep a phantom seat
+  alive while adding the chart's short.
+* Every seed, alert row and audit entry carries `seed_source` (`"tape"` or
+  `"chart"`), and `meta.chart_seeds` records the file, the readings, the tape
+  rows they replaced and the symbols overridden — so a report can say where a
+  seed came from instead of implying the tape always holds it.
+
+What it does to 2026-12-24: SONACOMS keeps its trade (dip 10:55, entry 11:00
+@977.20, SL 969.87, TP 984.53, EOD — the levels are unchanged because the candles
+after the seed are the same ones), VMM leaves (its chart seed is a SELL after
+the entry window, so the sweep refuses it with *no candidate reclaim after the
+seed*), and the set goes from 8 alerts to 7: BUY 1, SELL 6.
+
+`test_m16_chart_seeds.py` (17 tests) locks it: the file's shape and session pin,
+both readings, both-sides replacement, the moved candle, untouched symbols,
+purity, the empty-file no-op, the three refusals, and the committed sweep — no
+row keeps a tape seed the chart overrides, VMM has no alert, SONACOMS carries
+the chart's candle.
