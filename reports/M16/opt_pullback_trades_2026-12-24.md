@@ -121,6 +121,7 @@ The tape stores one code per bar and the old runner seeded from it. Where your c
 |---|---|
 | `analysis/m16-opt-buy-sweep.json` | every alert with entry/stop/target/exit/R, and every refusal |
 | `analysis/m16-chart-seeds-2026-12-24.json` | the two labels read off your chart and the tape rows they replace |
+| `analysis/m16-seed-drift-2026-12-24.md` | every chart reading against the tape, and the shape of each disagreement |
 | `analysis/m16-seed-provenance.json` | the seed of each alert traced to its setup, and the live replay |
 | `state16.json` | the tape: 75 candles per symbol, the bars these numbers are read off |
 | `reports/M16/opt_buy_side_report.pdf` | the long side in full, the short side as control |

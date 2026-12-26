@@ -1,11 +1,12 @@
 """Build the PDF of PULLBACK_OPT_RECLAIM's revised trades — one session, both sides.
 
 The alerts the causal rule fires on 2026-12-24 (one per surviving seed, both
-sides), with the entry DATE on
-every row and in every trade's own sentence, the execution levels each alert is
-defined by, the exit, and the excursion. Every number is read at build time from
-analysis/m16-opt-buy-sweep.json (the sweep the live evaluate() now reproduces
-row for row) and the tape in state16.json — nothing is typed in.
+sides), with the entry DATE on every row and in every trade's own sentence, the
+execution levels each alert is defined by, the exit, and the excursion; the two
+seeds the app's chart corrected, the seats that left the book, and the shape of
+every chart-vs-tape disagreement on record. Every number is read at build time
+from analysis/m16-opt-buy-sweep.json (the sweep the live evaluate() now
+reproduces row for row) and the tape in state16.json — nothing is typed in.
 
     /tmp/venv/bin/python analysis/opt_trades_report.py
 
@@ -194,7 +195,8 @@ def cover(sweep, rows):
         ["5", "where the other 159 seeds went — the refusal each one carries"],
         ["6", "provenance: the files behind every number, and how to rebuild the document"],
         ["7", "the seed label/bar fix, the two seeds the chart corrected, and the three names it moves"],
-        ["8", f"the build-time checks each of the {word(n)} rows was recomputed against"],
+        ["8", "the labels that repaint — every chart reading against the tape, by shape"],
+        ["9", f"the build-time checks each of the {word(n)} rows was recomputed against"],
     ], [18 * mm, 160 * mm]))
     return out
 
@@ -443,7 +445,7 @@ def provenance(sweep):
                   "<font name=\"Courier\">python analysis/m16_seed_provenance.py</font>, and verify the "
                   "built pages with "
                   "<font name=\"Courier\">python analysis/opt_trades_report_verify.py</font> — the "
-                  "build-time checks in §8 are that script's, not this one's.", SMALL))
+                  "build-time checks in §9 are that script's, not this one's.", SMALL))
     out.append(P_("One caution, because it is the only thing that could make these rows wrong: the tape is "
                   f"one session. {word(n_alerts).capitalize()} alerts cannot rank a rule, and the long side "
                   f"losing {abs(total_buy):.2f}R here says "
@@ -537,6 +539,71 @@ def label_fix(state, rows, sweep):
     return out
 
 
+def drift_chapter(state, sweep):
+    """How the chart and the tape disagreed, and what that says about the labels.
+
+    Every chart reading on record is classified by `analysis/m16-seed-drift.py`:
+    the same code on another candle is a repaint stamp, the same family with a
+    new exception index is a renumbered leg, and only a genuine rule difference
+    is called a swap. The table is the script's own output, not a retelling.
+    """
+    import importlib.util
+
+    path = ROOT / "analysis" / "m16-seed-drift.py"
+    spec = importlib.util.spec_from_file_location("m16_seed_drift", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rows = mod.build(state)
+    stats = mod.summarise(rows)
+
+    def when(iso):
+        return str(iso)[11:16]
+
+    body = []
+    for r in sorted(rows, key=lambda r: (r["chart"]["symbol"], r["chart"]["bar"])):
+        c = r["chart"]
+        tape = ("nothing" if not r["tape"]
+                else "; ".join(f'{t["signal"]} {when(t["bar"])}' for t in r["tape"]))
+        body.append([f'<b>{c["symbol"]}</b>', tape, f'{c["side"]} {c["signal"]} {when(c["bar"])}',
+                     "—" if r["delta"] is None else f'{r["delta"]:+d}', f'<font name="Courier">{r["shape"]}</font>'])
+    deltas = sorted({r["delta"] for r in rows
+                     if r["shape"] in ("moved", "renumbered") and r["delta"]})
+    out = h1("8. The labels that repaint", P(
+        "A chart redraws its labels after the fact; a live engine can only record the bar it "
+        "was running. That is the difference behind every seed this document had to correct, "
+        "and it is worth separating from a genuine disagreement about the rule — so each chart "
+        "reading on record is set against the label rows the tape stored for that symbol and "
+        "classified by shape (<i>analysis/m16-seed-drift-2026-12-24.md</i>):", BODY))
+    out.append(tbl([["symbol", "the tape stored", "the chart paints", "Δ candles", "shape"],
+                    *body], [22 * mm, 40 * mm, 34 * mm, 14 * mm, 30 * mm], align_right={3}))
+    out.append(P_(f'{stats["agreed"]} of {stats["readings"]} readings agrees with the tape outright; '
+                  f'{stats["drift"]} drift, and <b>{stats["ex_family"]} of those {stats["drift"]} involve '
+                  f'an <i>EX</i> code</b>. Where only the candle moved '
+                  f'({", ".join(f"{d:+d}" for d in deltas)}) the drift runs {("both ways" if deltas and min(deltas) < 0 < max(deltas) else "one way")} '
+                  f'— a fixed sampling lag can only push one way, so a spread across signs is a '
+                  f're-evaluation, not a late read.', SMALL))
+    out.append(P_("<b>moved</b> and <b>renumbered</b> are the repaint signatures: the same rule, the "
+                  "same side, the same family, and only the candle or the exception index changed. "
+                  "<b>swapped_side</b> is stronger — VMM's chart label is on the other side from every "
+                  "row the tape holds, so the inputs settled the other way, not just the stamp. "
+                  "<b>chart_only</b> is the one where absence is evidence: INDUSINDBK has no seed row "
+                  "at all. <b>other_family</b> is held open on purpose, because the tape keeps one code "
+                  "per bar and a label it does not hold may simply have been collapsed by that cell.", SMALL))
+    out.append(P_("<b>Why EX is where it lives.</b> A code is chosen by the <i>index</i> of the exception "
+                  "leg (<i>BUY-EX</i>, <i>BUY-EX6</i>, <i>BUY-EX8</i>, <i>BUY-EX10</i>…<i>BUY-EX13</i>, "
+                  "<i>SELL-EX1</i>…<i>SELL-EX19</i>). An index counts what the session has already seen, "
+                  "so any re-evaluation that changes the count renumbers the leg — a different code on a "
+                  "different candle — with the rule untouched.", SMALL))
+    out.append(P_("<b>What follows.</b> The tape stays the honest live record; the chart stays the "
+                  "settled picture and wins for reading the session, which is why the two readings are "
+                  "applied as an overlay and every row says which source it came from. The durable fix "
+                  "is on the chart side: paint on a confirmed bar only (<i>barstate.isconfirmed</i>), "
+                  "never on the forming bar, and never renumber a label already drawn. Then "
+                  "<i>moved</i> and <i>renumbered</i> leave this table and only real rule differences "
+                  "remain. <i>m16-seed-drift.py</i> re-classifies each new session's readings.", SMALL))
+    return out
+
+
 def checked(sweep, rows):
     """Recompute each row's numbers from the tape and report what was verified."""
     cfg = opt.config()
@@ -586,7 +653,7 @@ def checked(sweep, rows):
         else:
             cell = f"{n} of {len(rows)}"
         check_rows.append([name, cell])
-    out = h1("8. Checks this document passed", [
+    out = h1("9. Checks this document passed", [
         P("Each row was recomputed from the tape at build time — the entry against its candle's close, the "
           "stop against the natural stop and the 0.75% floor, the target against 1R, the gross R against "
           "the exit price, the side against the seed's own side, and the reclaim against its own candle's "
@@ -623,7 +690,8 @@ def build():
     if bad:
         raise SystemExit(f"build-time checks failed: {bad}")
     parts = [cover(sweep, rows), the_table(rows), trade_by_trade(rows), sides(sweep, rows),
-             removed(state, sweep), refusals(sweep), provenance(sweep), label_fix(state, rows, sweep), verdict]
+             removed(state, sweep), refusals(sweep), provenance(sweep), label_fix(state, rows, sweep),
+             drift_chapter(state, sweep), verdict]
     # Two chapters get their own page -- the two tables and the trade-by-trade
     # ledger -- and the rest flows, which keeps the document dense.
     story = []
