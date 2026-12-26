@@ -109,6 +109,73 @@ class DecisionTests(unittest.TestCase):
         self.assertAlmostEqual(hit["sl"], entry * 1.0075, places=6)
         self.assertAlmostEqual(hit["target"], entry - (hit["sl"] - entry), places=6)
 
+    def test_the_buy_path_is_the_mirror_of_the_sell_path(self):
+        """The same chart, reflected, must fire BUY on the same candles.
+
+        A SELL pullback reflected about its own price level is a BUY pullback:
+        highs become lows, the dip becomes a low, the reclaim becomes a close
+        back above EMA9, and the stop/target swap sides. The reflection used is
+        geometric (p -> pivot^2 / p) because the rule mixes percentage legs --
+        a 0.02% buffer, a 0.75% floor, a 1R target -- so percentage distances
+        are what must be preserved. The residual is sub-basis-point on the
+        levels; the structure (which candles fire, which risk) must be exact.
+        """
+        bars, dip_t = sell_series()
+        seed = bars[0]["dt"]
+        pivot = bars[0]["close"]
+        sell = opt.decide(bars, seed, "SELL", vwap=101.10, cfg=self.cfg)
+        self.assertTrue(sell["ok"], sell)
+
+        def g(v):
+            return pivot * pivot / v
+
+        mirrored = []
+        for b in bars:
+            m = dict(b)
+            m.update(open=g(b["open"]), high=g(b["low"]), low=g(b["high"]),
+                     close=g(b["close"]), ema9=g(b["ema9"]), ema15=g(b["ema15"]))
+            mirrored.append(m)
+        buy = opt.decide(mirrored, seed, "BUY", vwap=g(101.10), cfg=self.cfg)
+        self.assertTrue(buy["ok"], buy)
+
+        # the same candles decide it, on both sides
+        self.assertEqual(buy["dip_bar"], sell["dip_bar"])
+        self.assertEqual(buy["entry_bar"], sell["entry_bar"])
+        self.assertAlmostEqual(buy["leg_min"], sell["leg_min"], places=9)
+        self.assertEqual(buy["floored"], sell["floored"])
+        # ... with the same risk and mirrored levels
+        self.assertAlmostEqual(buy["risk_pct"], sell["risk_pct"], places=3)
+        # 5e-4 relative = 5 bps: the exact residual of mirroring a percentage
+        # floor (0.75% of entry vs the reciprocal of 1.0075) is 0.56 bps here.
+        for field in ("entry", "sl", "target", "natural_sl", "target_swing"):
+            self.assertAlmostEqual(buy[field] / g(sell[field]), 1.0, places=3,
+                                   msg=field)
+        # ... and the geometry is 1R on the BUY side, stop below, target above
+        self.assertLess(buy["sl"], buy["entry"])
+        self.assertGreater(buy["target"], buy["entry"])
+        self.assertAlmostEqual(buy["target"] - buy["entry"],
+                               buy["entry"] - buy["sl"], places=6)
+
+    def test_a_mirrored_rejection_stays_rejected(self):
+        """A setup refused for the window is refused on the mirrored side too."""
+        bars, _ = sell_series(entry_hhmm="10:05", leg_start="09:15")
+        pivot = bars[0]["close"]
+
+        def g(v):
+            return pivot * pivot / v
+
+        mirrored = []
+        for b in bars:
+            m = dict(b)
+            m.update(open=g(b["open"]), high=g(b["low"]), low=g(b["high"]),
+                     close=g(b["close"]), ema9=g(b["ema9"]), ema15=g(b["ema15"]))
+            mirrored.append(m)
+        sell = opt.decide(bars, bars[0]["dt"], "SELL", vwap=101.10, cfg=self.cfg)
+        buy = opt.decide(mirrored, bars[0]["dt"], "BUY", vwap=g(101.10), cfg=self.cfg)
+        self.assertFalse(sell.get("ok", False))
+        self.assertFalse(buy.get("ok", False))
+        self.assertEqual(sell["reason"], buy["reason"])
+
     def test_the_natural_stop_is_reported_next_to_the_floor(self):
         bars, _ = sell_series()
         hit = opt.decide(bars, bars[0]["dt"], "SELL", vwap=101.5, cfg=self.cfg)
@@ -304,15 +371,18 @@ class EndToEndTests(unittest.TestCase):
         out[-2]["low"] += 0.10                     # the dip candle
         return out
 
-    def run_alert(self, flag, series=None):
+    SYMBOL = "DMART"          # a real F&O name: the alert only trades F&O
+
+    def run_alert(self, flag, series=None, symbol=None):
         os.environ["M16_OPT_PULLBACK"] = "1" if flag else "0"
+        sym = symbol or self.SYMBOL
         st = model.fresh_state(self.DAY)
         st["mode"] = "offline_replay"
-        st["setups"]["k"] = self.live.setup(self.side, "09:25")
+        st["setups"]["k"] = dict(self.live.setup(self.side, "09:25"), symbol=sym)
         for b in (series or self.series()):
-            st.setdefault("audit_bars", {}).setdefault("TESTSYM", {})[b["dt"]] = dict(b)
+            st.setdefault("audit_bars", {}).setdefault(sym, {})[b["dt"]] = dict(b)
             now = model.stamp(b["dt"]) + pd.Timedelta(minutes=5, seconds=30)
-            opt.evaluate(st, "TESTSYM", b, now, True)
+            opt.evaluate(st, sym, b, now, True)
         return st
 
     def test_the_optimized_alert_fires_on_a_qualifying_sell(self):
@@ -359,6 +429,39 @@ class EndToEndTests(unittest.TestCase):
     def test_only_one_optimized_alert_per_symbol_per_day(self):
         st = self.run_alert(True)
         self.assertEqual(len([e for e in st["events"] if e["kind"] == opt.KIND]), 1)
+
+    def test_a_non_fno_stock_never_alerts(self):
+        """F&O only (2026-12-26): the same scope as the live pullback entry.
+
+        AARTIIND is on the runner's non-F&O list, and the qualifying series is
+        identical to the one that alerts above — the gate, not the geometry,
+        is what refuses it.
+        """
+        self.assertFalse(opt.is_fno("AARTIIND"))
+        st = self.run_alert(True, symbol="AARTIIND")
+        self.assertNotIn(opt.KIND, [e["kind"] for e in st["events"]])
+        self.assertEqual(st["setups"]["k"].get("po_skip"), "non_fno")
+        # and it is the universe, not the bars: the same series alerts on an
+        # F&O name in the test above, and here nothing was even evaluated
+        self.assertEqual(st["setups"]["k"].get("po_hit"), None)
+
+    def test_the_fno_gate_is_the_live_switch(self):
+        """One switch bounds both alerts: M16_BLOCK_NON_FNO."""
+        os.environ["M16_BLOCK_NON_FNO"] = "0"
+        self.addCleanup(os.environ.pop, "M16_BLOCK_NON_FNO", None)
+        self.assertFalse(opt.fno_only())
+        st = self.run_alert(True, symbol="AARTIIND")
+        self.assertIn(opt.KIND, [e["kind"] for e in st["events"]])
+
+    def test_the_universe_files_are_the_runners_own(self):
+        """F&O is defined once, by the files the runner splits trade tables with."""
+        import m16_movers
+        self.assertTrue(opt.is_fno("DMART"))
+        self.assertFalse(opt.is_fno("AARTIIND"))
+        self.assertFalse(opt.is_fno(""))
+        self.assertFalse(opt.is_fno("NOT_A_SYMBOL_AT_ALL"))
+        self.assertEqual(opt.fno_only(), True)
+        self.assertIn("DMART", m16_movers.fno_universe())
 
 
 class SendTimeTests(unittest.TestCase):

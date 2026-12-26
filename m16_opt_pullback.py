@@ -32,6 +32,11 @@ Where the conditions come from (all numbers from
   movers gate EXEMPT         blocked-by-movers trades outperformed the ones the
                              gate passed (+0.059R vs -0.147R): the gate is
                              recorded on the alert, never used to suppress it.
+  F&O ONLY                   the same scope as the live pullback entry: the
+                             stock must be on fno_universe.csv and off the
+                             non-F&O list, under the same M16_BLOCK_NON_FNO
+                             switch. A non-F&O name is never evaluated
+                             (`is_fno`, `fno_only`), so it cannot alert.
 
 Execution, not just a filter: the stop is the WIDER of the swing stop and 0.75%
 from entry, and the target is 1R. That is what turns the sign. Replayed over the
@@ -75,6 +80,29 @@ def _num(name, default):
         return float(os.getenv(name, str(default)))
     except (TypeError, ValueError):
         return float(default)
+
+
+def fno_only():
+    """Only F&O names may alert.
+
+    The same scope and the same switch as the live pullback entry: the runner's
+    non-F&O block (M16_BLOCK_NON_FNO, on by default) bounds both alerts to the
+    exchange's F&O universe. Switch it off and this alert widens with it.
+    """
+    return os.getenv("M16_BLOCK_NON_FNO", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def is_fno(symbol):
+    """True when this stock has an F&O contract, per the runner's own files.
+
+    Fail-closed: a name fno_universe.csv does not list is never tradable by this
+    alert, and a name the non-F&O file lists is refused even if both files claim
+    it. Both live in the repo root and are the same files the runner splits the
+    trade tables with, so there is one definition of "F&O" in the system.
+    """
+    import m16_movers
+    sym = str(symbol or "").strip().upper()
+    return bool(sym) and sym in m16_movers.fno_universe() and sym not in m16_movers.extra_universe()
 
 
 def enabled():
@@ -300,6 +328,14 @@ def evaluate(st, symbol, bar, now, fresh):
         return
     t = model.stamp(bar["dt"])
     if t.strftime("%Y-%m-%d") != st["date"]:
+        return
+    if fno_only() and not is_fno(symbol):
+        # F&O only, the same scope as the live pullback entry. Recorded on the
+        # setup so an audit can say why the symbol was never considered; emit()'s
+        # own non-F&O block stays behind this as the second line of defence.
+        for s in st["setups"].values():
+            if s["symbol"] == symbol:
+                s["po_skip"] = "non_fno"
         return
     cfg = config()
     # One optimized alert per symbol per day.
