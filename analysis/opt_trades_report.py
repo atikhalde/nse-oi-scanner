@@ -200,7 +200,7 @@ def cover(sweep, rows):
 
 
 def the_table(rows):
-    out = h1(f"1. The {word(len(rows))} trades, with the entry date", P(
+    out = h1(f"1. The {word(len(rows))} trade{'s' if len(rows) > 1 else ''}, with the entry date", P(
         "Entry side first: the seed the alert came from, the dip it was measured against, the reclaim "
         "candle it entered on — with that candle's <b>date</b> — and the levels. Every alert risks 0.75% "
         "of the entry price, so every row carries the same risk.", BODY))
@@ -215,7 +215,8 @@ def the_table(rows):
         10 * mm, 11 * mm], align_right={0, 5, 6, 7, 8, 9, 10, 11})))
     tape = sum(1 for r in rows if r.get("seed_source") == "tape")
     out.append(P_(f"The date column is the entry date — all {word(len(rows))} are on 2026-12-24 (IST). The "
-                  f"seed column is the label and the minute it fired: {tape} of {len(rows)} come from the "
+                  f"seed column is the label and the minute it fired: {tape} of {len(rows)} "
+                  f"{'comes' if tape == 1 else 'come'} from the "
                   "setup the tape holds, the rest from the chart reading in "
                   "<i>analysis/m16-chart-seeds-2026-12-24.json</i> — marked <super>†</super> (§7). "
                   "<i>seed</i> → <i>dip</i> is the "
@@ -256,10 +257,7 @@ def chart_seed_line(r, setup):
 
 
 def trade_by_trade(rows):
-    out = h1("2. Trade by trade", P(
-        "Each block is one alert, read the way the engine built it: the setup it was seeded from, the "
-        "pullback leg, the reclaim candle that became the entry (with its <b>date</b>), the levels, the "
-        "exit, and the excursion in between.", BODY))
+    blocks = []
     for i, r in enumerate(rows, 1):
         setup = r["seed_setup"]
         blk = [Spacer(1, 2.5 * mm), P(f'{i}. {r["symbol"]} — {r["side"]}', H2)]
@@ -279,8 +277,13 @@ def trade_by_trade(rows):
             f'at {r["mae_at"]}.',
         ], SMALL)
         blk.append(Spacer(1, 2 * mm))
-        out.append(KeepTogether(blk))
-    return out
+        blocks.append(KeepTogether(blk))
+    # Heading and its own sentence travel together; the first block may flow to
+    # the next page rather than leave the chapter title stranded on its own.
+    intro = P("Each block is one alert, read the way the engine built it: the setup it was seeded from, "
+              "the pullback leg, the reclaim candle that became the entry (with its <b>date</b>), the "
+              "levels, the exit, and the excursion in between.", BODY)
+    return h1("2. Trade by trade", [intro]) + blocks
 
 
 def sides(sweep, rows):
@@ -323,8 +326,16 @@ def sides(sweep, rows):
     return out
 
 
-def removed(state, sweep):
-    out = h1("4. What the revision removed", P(
+def removed(state, sweep, num="4", sub="4.1", rows_ref=None):
+    """The seats that left the book, and the chart reading that took one out.
+
+    ``num``/``sub`` let a document that covers one side only renumber the block
+    without carrying a second copy of it, and ``rows_ref`` names the table those
+    seats are absent from ("the seven rows of §1", or "the row of §1").
+    """
+    if rows_ref is None:
+        rows_ref = f"the {word(sweep['BUY']['summary']['n'] + sweep['SELL']['summary']['n'])} rows of §1"
+    out = h1(f"{num}. What the revision removed", P(
         "Three long seats used to be stamped by the live path. Each one closes <i>under its own candle's</i> "
         "session VWAP — the number the pre-fix code cleared belonged to a later candle — so none of them "
         "is in §1 and none of them fires now.", BODY))
@@ -356,7 +367,7 @@ def removed(state, sweep):
                          f'{str(tape.get("signal", "?"))} {str(tape.get("bar", ""))[11:16]}',
                          f'{u["signal"]} {u["seed"]}', str(rec.get("candidates", "0")),
                          str(rec.get("reason", ""))])
-        out += h2("4.1 The seat the chart removed")
+        out += h2(f"{sub} The seat the chart removed")
         out.append(P("One more long seat leaves on the chart's own evidence, not on a build rule. The tape "
                      "holds a single code per bar and the old runner seeded from it, so where your chart "
                      "paints a different label — or the same one on a different candle — the reading of the "
@@ -372,14 +383,14 @@ def removed(state, sweep):
                       "of the rule's alerts. The chart's own <i>SELL-EX15</i> at 11:15 is on the tape but "
                       "after the entry window closes, so no reclaim candidate can follow it. Every other "
                       "symbol keeps the seed the engine recorded. The second reading removes nothing: it "
-                      "<i>moves</i> a seed (SONACOMS, one candle later, §7.1) and the trade's levels, exit "
+                      "<i>moves</i> a seed (SONACOMS, one candle later) and the trade's levels, exit "
                       "and net R are unchanged by the move.", SMALL))
     out.append(P_("ABB is the cleanest example: its 11:05 close is 7,575.00 against a session VWAP of "
                   "7,575.82 on that candle, so the reclaim never qualified; the value the old code tested, "
                   "7,574.97, is the 11:15 VWAP. On HYUNDAI and POWERINDIA the same test fails by 1.82 and "
                   "35.77 Rs. With each reclaim measured on its own candle, all three disappear and the "
                   "live replay plus the chart reading return the "
-                  f"{word(sweep['BUY']['summary']['n'] + sweep['SELL']['summary']['n'])} rows of §1.", SMALL))
+                  f"{rows_ref}.", SMALL))
     out.append(P_("The engine's other two entries are untouched by this: <i>DIRECT_BOS_CONFIRMED</i> and "
                   "<i>PULLBACK_EMA_RECLAIM</i> read the same setup field and were not modified — 30 and "
                   "25 events respectively on this tape, before and after the fix.", SMALL))
@@ -428,8 +439,11 @@ def provenance(sweep):
           "can be re-run to check the set itself.", BODY), out[0]])
     out.append(P_("Rebuild this document with <font name=\"Courier\">python analysis/opt_trades_report.py</font>; "
                   "rebuild the numbers behind it with <font name=\"Courier\">python analysis/opt_buy_sweep.py</font>, "
-                  "and check the set against the live rule with "
-                  "<font name=\"Courier\">python analysis/m16_seed_provenance.py</font>.", SMALL))
+                  "check the set against the live rule with "
+                  "<font name=\"Courier\">python analysis/m16_seed_provenance.py</font>, and verify the "
+                  "built pages with "
+                  "<font name=\"Courier\">python analysis/opt_trades_report_verify.py</font> — the "
+                  "build-time checks in §8 are that script's, not this one's.", SMALL))
     out.append(P_("One caution, because it is the only thing that could make these rows wrong: the tape is "
                   f"one session. {word(n_alerts).capitalize()} alerts cannot rank a rule, and the long side "
                   f"losing {abs(total_buy):.2f}R here says "
@@ -585,10 +599,11 @@ def checked(sweep, rows):
 
 
 class Doc(BaseDocTemplate):
-    def __init__(self, path):
+    def __init__(self, path, label="revised trades"):
+        self.label = label
         super().__init__(path, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm,
                          topMargin=14 * mm, bottomMargin=14 * mm,
-                         title="PULLBACK_OPT_RECLAIM — revised trades 2026-12-24", author="M16")
+                         title=f"PULLBACK_OPT_RECLAIM — {label} 2026-12-24", author="M16")
         frame = Frame(self.leftMargin, self.bottomMargin, self.width, self.height, id="f")
         self.addPageTemplates([PageTemplate(id="p", frames=[frame], onPage=self.footer)])
 
@@ -597,7 +612,7 @@ class Doc(BaseDocTemplate):
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
         canvas.drawString(16 * mm, 8 * mm,
-                          f"PULLBACK_OPT_RECLAIM · revised trades · 2026-12-24 · {BUILD}")
+                          f"PULLBACK_OPT_RECLAIM · {self.label} · 2026-12-24 · {BUILD}")
         canvas.drawRightString(A4[0] - 16 * mm, 8 * mm, f"p. {doc.page}")
         canvas.restoreState()
 

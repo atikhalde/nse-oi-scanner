@@ -1,4 +1,16 @@
-"""Build the BUY-side report for PULLBACK_OPT_RECLAIM — REV 2.
+"""Build the BUY-side report for PULLBACK_OPT_RECLAIM — REV 2. SUPERSEDED.
+
+**Do not rebuild the PDF with this file.** It is kept for the record of what
+REV 2 said — two long alerts, one of them VMM's, −2.11R — and that story is no
+longer the book: the chart's reading (`analysis/m16-chart-seeds-2026-12-24.json`)
+replaces VMM's tape seed with a SELL after the entry window, so the seat is gone
+and the long side is one alert. `analysis/opt_buy_side_report.py` builds the
+document from the sweep at build time, and `analysis/opt_buy_report_verify.py`
+verifies that one. `main()` here refuses to overwrite the PDF.
+
+Original docstring follows.
+
+Build the BUY-side report for PULLBACK_OPT_RECLAIM — REV 2.
 
 REV 1 seeded the sweep with every candle from 09:15 to 11:00. That was wrong:
 the live rule seeds from the engine's own setups, so the sweep could produce
@@ -961,6 +973,16 @@ def build():
 
 
 def main():
+    # The narrative below is REV 2's: two long alerts, VMM among them, −2.11R.
+    # The chart overlay removed that seat, so this builder would write a document
+    # that cites a rejected seat as an entry. Refuse rather than mislead.
+    sweep = json.loads(SWEEP.read_text())
+    buy = sweep["BUY"]["rows"]
+    if len(buy) != 2 or {r["symbol"] for r in buy} != {"VMM", "SONACOMS"}:
+        raise SystemExit(
+            f"{OUT_PDF.name} is built by analysis/opt_buy_side_report.py now: the sweep holds "
+            f"{len(buy)} BUY alert(s) ({', '.join(sorted(r['symbol'] for r in buy))}), not the two "
+            f"alerts REV 2 narrates. This file is kept for the record and does not write the PDF.")
     OUT_PDF.parent.mkdir(parents=True, exist_ok=True)
     Doc(str(OUT_PDF)).build(build())
     sweep, summary, buy, sell, seeds = load()
