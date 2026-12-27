@@ -1163,11 +1163,28 @@ def alert_text(e, markup=False):
         dip = opt.get("dip") or {}
         # The dip is the pullback's own extreme: a LOW on a BUY, a HIGH on a SELL.
         side_word = "low" if e["side"] == "BUY" else "high"
+        # The live re-entry alert says what the dip candle CLOSED at and which
+        # EMA that was past; the extreme alone cannot be read as a close.
+        dip_line = f"Dip {str(dip.get('bar') or '')[11:16]} {side_word} {float(dip.get('ext') or 0):.2f}"
+        if dip.get("close") is not None:
+            dip_line = (f"Dip {str(dip.get('bar') or '')[11:16]} {side_word} "
+                        f"{float(dip.get('ext') or 0):.2f}, closed {float(dip['close']):.2f}")
+            if dip.get("below"):
+                ref = dip.get("ema15") if dip["below"] == "EMA15" else dip.get("ema9")
+                if ref is not None:
+                    dip_line += (f" {'below' if e['side'] == 'BUY' else 'above'} "
+                                 f"{dip['below']} {float(ref):.2f}")
+        # Gap is the dip-to-reclaim distance in minutes; the leg is measured from
+        # the seed, so the two answer different questions and both are quoted.
+        gap = (f" · gap {float(opt['gap_min']):.0f} min" if opt.get("gap_min") else "")
+        swing = (f" (swing target {float(opt['target_swing']):.2f})"
+                 if opt.get("target_swing") else "")
         entry_line = (
-            f"Dip {side_word} {float(dip.get('ext') or 0):.2f} at "
-            f"{str(dip.get('bar') or '')[11:16]} · next close {float(e['price']):.2f} reclaimed "
-            f"EMA9 {float(opt.get('ema9') or 0):.2f} · leg {float(opt.get('leg_min') or 0):.0f} min · "
-            f"swing R:R {float(opt.get('rr') or 0):.2f} · "
+            f"{dip_line} · reclaimed by the next close {float(e['price']):.2f} back "
+            f"{'above' if e['side'] == 'BUY' else 'below'} "
+            f"EMA9 {float(opt.get('ema9') or 0):.2f} · "
+            f"leg {float(opt.get('leg_min') or 0):.0f} min{gap} · "
+            f"swing R:R {float(opt.get('rr') or 0):.2f}{swing} · "
             f"SL {float(opt.get('sl') or 0):.2f} / TP {float(opt.get('target') or 0):.2f} "
             f"(1R, {float(opt.get('risk_pct') or 0):.2f}% risk)")
     elif pullback:
@@ -1255,10 +1272,18 @@ def alert_text(e, markup=False):
     # a bare 10:20 reads as an entry time.
     if opt:
         anchor_hhmm = str(opt.get("anchor_bar") or e.get("seed") or e.get("bar"))[11:16]
-        bos_line = (f"Optimized re-entry after the {anchor_hhmm} original entry · "
-                    f"natural stop {float(opt.get('natural_sl') or 0):.2f} "
-                    f"({float(opt.get('natural_risk_pct') or 0):.2f}%) widened to the 0.75% floor"
-                    f"{'' if opt.get('floored') else ' (floor did not bind)'} · "
+        # The same EMA pair the live re-entry quotes: the stop is measured in
+        # this geometry, so both numbers belong next to the level.
+        ema_pair = (f"EMA9 {float(opt.get('ema9') or 0):.2f} / "
+                    f"EMA15 {float(opt.get('ema15') or 0):.2f}")
+        # Say only what happened: the floor widened the stop, or the natural stop
+        # was already inside it and the floor bound nothing.
+        stop = (f"natural stop {float(opt.get('natural_sl') or 0):.2f} "
+                f"({float(opt.get('natural_risk_pct') or 0):.2f}%)")
+        stop += (" widened to the 0.75% floor" if opt.get("floored")
+                 else " — inside the 0.75% floor, not widened")
+        bos_line = (f"Optimized re-entry after the {anchor_hhmm} original entry · {ema_pair} · "
+                    f"{stop} · "
                     f"VWAP {float(opt.get('vwap') or 0):.2f} · {e.get('signal') or 'no label'}")
     elif pullback:
         # A re-entry has no BOS and no fib band: it is defined by the EMA pair
@@ -1290,8 +1315,13 @@ def alert_text(e, markup=False):
     # entry against it. Both are description only: the re-entry is decided
     # before either is built.
     original_lines, entry_lines = [], []
-    if pullback:
-        orig = pullback.get("original") or {}
+    # Both re-entry kinds carry an `original` + `dip` block. The optimized alert
+    # used to stop at its own definition line, so it was the only entry alert
+    # that never said which original it followed, whether that original was ever
+    # delivered, or how this price compared with it.
+    reentry = pullback or opt
+    if reentry:
+        orig = reentry.get("original") or {}
         o_bar = str(orig.get("bar") or "")[11:16]
         o_price = orig.get("price")
         o_obs = str(orig.get("observed") or "")
@@ -1323,7 +1353,7 @@ def alert_text(e, markup=False):
                                   f" · seed {str(orig.get('seed') or e.get('seed'))[11:16]}")
         # Like-for-like against the original entry price, and the dip depth in
         # the currency the reader cares about: percent below the EMA it broke.
-        dip = pullback.get("dip") or {}
+        dip = reentry.get("dip") or {}
         try:
             if o_price:
                 delta = (float(e["price"]) - float(o_price)) / float(o_price) * 100.0
