@@ -83,23 +83,47 @@ class EventBlockTests(unittest.TestCase):
         self.assertAlmostEqual(hits[0]["po_dip_close"], hit["close"], places=6)
 
 
-def recorded_state():
-    """The committed 2026-12-24 tape, whatever the rest of the suite replays.
+SESSION = "2026-12-24"
 
-    Modules later in the run rewrite `state16.json` with their own fixtures, so a
-    test that reads the worktree alone depends on module order. HEAD is the
-    recorded session.
+
+def _tape_at_import():
+    """The tape as committed, read while the module is imported.
+
+    unittest imports every module before it runs the first test, so this copy is
+    taken before any test can replay its own fixtures over `state16.json`. It is
+    also the only source available in CI, which runs the suite from a
+    `git archive` — a directory with no `.git`, so `git show HEAD:` cannot be
+    used there.
     """
+    import json
+    import pathlib
+    path = pathlib.Path(__file__).resolve().parent / "state16.json"
+    try:
+        state = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return state if state.get("date") == SESSION else None
+
+
+_EARLY_TAPE = _tape_at_import()
+
+
+def recorded_state():
+    """The committed 2026-12-24 tape, whatever the rest of the suite replays."""
+    if _EARLY_TAPE is not None:
+        return _EARLY_TAPE
+    # A single-module run from a worktree another run already replayed: the
+    # import-time copy is not this session, so ask git for the committed one.
     import json
     import pathlib
     import subprocess
     live = pathlib.Path(__file__).resolve().parent
-    state = json.loads((live / "state16.json").read_text())
-    if state.get("date") == "2026-12-24":
-        return state
-    blob = subprocess.run(["git", "show", "HEAD:state16.json"], cwd=live,
+    blob = subprocess.run(["git", "show", f"HEAD:state16.json"], cwd=live,
                           capture_output=True, text=True, check=True).stdout
-    return json.loads(blob)
+    state = json.loads(blob)
+    if state.get("date") != SESSION:
+        raise unittest.SkipTest(f"the committed tape is {state.get('date')}, not {SESSION}")
+    return state
 
 
 class AlertTextTests(unittest.TestCase):

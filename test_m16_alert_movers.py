@@ -220,24 +220,36 @@ class WriteUp(unittest.TestCase):
         self.assertNotIn("nan", text)
 
 
-def recorded_state():
-    """The 2026-12-24 tape, from the worktree or, failing that, from HEAD.
+def _tape_at_import():
+    """The tape as committed, captured while the module is imported.
 
-    The rest of the suite replays other days into `state16.json`, so a test that
-    reads the worktree alone would pass or skip depending on module order. The
-    committed copy is the session this class is about.
+    unittest imports every module before running the first test, so this copy
+    predates any module's replay fixtures. CI runs the suite from a `git archive`
+    (no `.git`), so this is the only source there — `git show HEAD:` is the
+    fallback for a single-module run from an already-replayed worktree.
     """
-    state = json.loads(am.STATE.read_text())
-    if state.get("date") == am.SESSION:
-        return state
     try:
-        blob = subprocess.run(["git", "show", f"HEAD:state16.json"], cwd=am.ROOT,
+        state = json.loads(am.STATE.read_text())
+    except (OSError, ValueError):
+        return None
+    return state if state.get("date") == am.SESSION else None
+
+
+_EARLY_TAPE = _tape_at_import()
+
+
+def recorded_state():
+    """The 2026-12-24 tape, whatever the rest of the suite replays into the file."""
+    if _EARLY_TAPE is not None:
+        return _EARLY_TAPE
+    try:
+        blob = subprocess.run(["git", "show", "HEAD:state16.json"], cwd=am.ROOT,
                               capture_output=True, text=True, check=True).stdout
         state = json.loads(blob)
     except (subprocess.CalledProcessError, OSError, json.JSONDecodeError) as exc:
         raise unittest.SkipTest(f"no {am.SESSION} tape available: {exc}")
     if state.get("date") != am.SESSION:
-        raise unittest.SkipTest(f"HEAD holds the {state.get('date')} tape, not {am.SESSION}")
+        raise unittest.SkipTest(f"the committed tape is {state.get('date')}, not {am.SESSION}")
     return state
 
 
