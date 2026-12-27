@@ -1357,10 +1357,15 @@ def alert_text(e, markup=False):
         try:
             if o_price:
                 delta = (float(e["price"]) - float(o_price)) / float(o_price) * 100.0
+                # "Better by 0.24%" is ambiguous on its own: a SELL wants the
+                # higher price, so a lower re-entry is the worse one. Name the
+                # direction in the parentheses and the verdict cannot be read
+                # backwards.
                 better = (delta < 0) if e["side"] == "BUY" else (delta > 0)
+                move = "lower" if delta < 0 else ("higher" if delta > 0 else "flat")
                 entry_lines.append(
                     f"{'Better' if better else 'Worse'} than the original entry by "
-                    f"{abs(delta):.2f}% ({float(o_price):.2f} → {float(e['price']):.2f})")
+                    f"{abs(delta):.2f}% ({float(o_price):.2f} → {float(e['price']):.2f}, {move})")
         except (TypeError, ValueError, ZeroDivisionError):
             pass
         try:

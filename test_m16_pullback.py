@@ -229,7 +229,8 @@ class FullDetailAlertTests(Harness):
         text = R.alert_text(e)
         # BUY at 101 against an original at 100 is the worse price.
         self.assertIn("Worse than the original entry by 1.00%", text)
-        self.assertIn("(100.00 → 101.00)", text)
+        # The direction is spelled out: a BUY paying more is the worse price.
+        self.assertIn("(100.00 → 101.00, higher)", text)
 
     def test_a_cheaper_reentry_is_reported_as_better(self):
         import m16_runner as R

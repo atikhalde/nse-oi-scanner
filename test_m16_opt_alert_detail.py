@@ -143,7 +143,8 @@ class AlertTextTests(unittest.TestCase):
         self.assertIn("pullback FIB_0.150_0.382 · entry 6368.50", text)
         self.assertIn("Sent 10:16:03 IST at 6368.50 · seed 10:15 · NORMAL SELL · tier A", text)
         # A SELL wants the higher price: 6368.50 -> 6353.50 sold lower, so worse.
-        self.assertIn("Worse than the original entry by 0.24% (6368.50 → 6353.50)", text)
+        # A SELL sold lower than the original: lower price, worse for a short.
+        self.assertIn("Worse than the original entry by 0.24% (6368.50 → 6353.50, lower)", text)
 
     def test_a_buy_reentry_under_the_original_price_is_the_better_price(self):
         ev = opt_event()
@@ -156,7 +157,7 @@ class AlertTextTests(unittest.TestCase):
                           pullback="FIB_0.150_0.382", seed="2026-12-24T10:15:00+05:30",
                           signal="BUY-EX", seed_price=978.40))
         text = R.alert_text(ev, markup=False)
-        self.assertIn("Better than the original entry by 0.42% (977.20 → 973.10)", text)
+        self.assertIn("Better than the original entry by 0.42% (977.20 → 973.10, lower)", text)
         self.assertIn("Dip 11:20 low 973.10, closed 974.95 below EMA9 977.00", text)
 
     def test_the_dip_depth_is_reported_against_the_ema_it_broke(self):
