@@ -21,6 +21,7 @@ import master_scanner as scanner
 import telegram_bot as tg
 import m16_model as model
 import m16_opt_pullback
+import m16_pullback_3dip
 import m16_feed
 import feeds
 import m16_calendar
@@ -381,8 +382,9 @@ def telegram_targets(event_kind=None):
     """Existing destinations, plus a pullback-only bot for reclaim entries.
 
     The primary and optional mirror keep their original behaviour. The additional
-    bot is considered only for ``PULLBACK_EMA_RECLAIM``; reports, health notices,
-    self-tests and every other alert kind therefore never reach it.
+    bot is considered only for pullback re-entry kinds (including the additive
+    3-dip sector entry); reports, health notices, self-tests and every other
+    alert kind therefore never reach it.
     """
     targets = [credentials()]
     token = os.getenv("M16_BOT_TOKEN_2", "").strip()
@@ -391,7 +393,8 @@ def telegram_targets(event_kind=None):
         print("M16 mirror incomplete: configure both M16_BOT_TOKEN_2 and M16_CHAT_ID_2; mirror ignored")
     elif token and (token, chat) not in targets:
         targets.append((token, chat))
-    if event_kind in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND}:
+    if event_kind in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
+                      model.PULLBACK_3DIP_SECTOR_KIND}:
         token = os.getenv("M16_PULLBACK_BOT_TOKEN", "").strip()
         chat = os.getenv("M16_PULLBACK_CHAT_ID", "").strip()
         if bool(token) != bool(chat):
@@ -1033,6 +1036,10 @@ def apply(st, symbol, rows, now):
                               - model.stamp(bar["dt"]) - pd.Timedelta(minutes=5)
                               ).total_seconds() <= model.FRESH_TOLERANCE_SECONDS
         model.pullback_reclaim(st, symbol, bar, now, reclaim_fresh)
+        # The 1--3 dip sector entry is a third, independent re-entry.  It has
+        # separate p3_* state and its own mandatory sector/movers policy; the
+        # original pullback above has already run with its unchanged pb_* state.
+        m16_pullback_3dip.evaluate(st, symbol, bar, now, reclaim_fresh)
         # The optimized re-entry (m16_opt_pullback) is a SECOND, independent
         # pullback alert. It is ON by default (M16_OPT_PULLBACK=0 silences it)
         # and keeps its own po_* state and its own kind, so the live re-entry
@@ -1135,8 +1142,10 @@ def alert_text(e, markup=False):
     # A reclaim that was not delivered is an audit record, not an entry. Say it
     # in the status line the same way CLOSE_FAILED does, so a reader (or a replay
     # of the archive) can never mistake one for a trade.
-    reclaim_late = bool(e.get("kind") in {"PULLBACK_EMA_RECLAIM", "PULLBACK_OPT_RECLAIM"}
-                        and (e.get("pullback_reclaim") or e.get("opt_pullback"))
+    reclaim_late = bool(e.get("kind") in {
+        model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
+        model.PULLBACK_3DIP_SECTOR_KIND,
+    } and (e.get("pullback_reclaim") or e.get("opt_pullback"))
                         and not e.get("live"))
     labels = dict(DIRECT_BOS_CONFIRMED="ORIGINAL SIGNAL ON BOS — CLOSE CONFIRMED",
                   RUNNING_BREAK="RUNNING BOS — unconfirmed",
@@ -1149,6 +1158,10 @@ def alert_text(e, markup=False):
                   PULLBACK_OPT_RECLAIM=("OPTIMIZED RE-ENTRY — 10:30-11:35 WINDOW (not an entry)"
                                         if reclaim_late else
                                         "OPTIMIZED RE-ENTRY — 10:30-11:35 WINDOW"))
+    labels[model.PULLBACK_3DIP_SECTOR_KIND] = (
+        "3-DIP SECTOR RE-ENTRY — RANK ≤5 / PERSIST ≥70 (not an entry)"
+        if reclaim_late else
+        "3-DIP SECTOR RE-ENTRY — RANK ≤5 / PERSIST ≥70")
     coincident = e.get("coincident_original_signals", [])
     extra = "".join(f"Coincident final labels: {x['signal']}\n" for x in coincident[:1])
     ext = entry_extension_pct(e)
@@ -1195,6 +1208,12 @@ def alert_text(e, markup=False):
                       f"{float(dip.get('close') or 0):.2f} {side_word} "
                       f"{dip.get('below') or 'EMA9/EMA15'} · reclaimed by the next close "
                       f"{float(e['price']):.2f} back {'above' if e['side'] == 'BUY' else 'below'} EMA9")
+        if e.get("kind") == model.PULLBACK_3DIP_SECTOR_KIND:
+            count = pullback.get("dip_count") or dip.get("count") or 1
+            sector = pullback.get("sector") or {}
+            entry_line = (f"{count} consecutive dip close(s) · {entry_line}"
+                          f" · sector rank {sector.get('rank', '?')} / "
+                          f"persistence {float(sector.get('score') or 0):.2f}")
         # Ruled 2026-12-16: the reclaim also had to clear the dip's own
         # extreme (by close or by wick) and close beyond the session VWAP —
         # the alert states that evidence (format addendum confirmed by the
@@ -1262,7 +1281,8 @@ def alert_text(e, markup=False):
             status_emoji = "⚠️"
         elif e.get("kind") == "RUNNING_BREAK":
             status_emoji = "⏳"
-        elif e.get("kind") in {"PULLBACK_EMA_RECLAIM", "PULLBACK_OPT_RECLAIM"}:
+        elif e.get("kind") in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
+                               model.PULLBACK_3DIP_SECTOR_KIND}:
             status_emoji = "🔁"
         else:
             status_emoji = "✅"
@@ -1293,7 +1313,9 @@ def alert_text(e, markup=False):
         # delivered is a different clock entirely and does not belong in this
         # line.
         anchor_hhmm = str(pullback.get("anchor_bar") or e.get("seed") or e.get("bar"))[11:16]
-        bos_line = (f"Pullback after the {anchor_hhmm} original entry · "
+        rule_name = ("3-dip sector pullback" if e.get("kind") == model.PULLBACK_3DIP_SECTOR_KIND
+                     else "Pullback")
+        bos_line = (f"{rule_name} after the {anchor_hhmm} original entry · "
                     f"EMA9 {float(pullback.get('ema9') or 0):.2f} / "
                     f"EMA15 {float(pullback.get('ema15') or 0):.2f} · "
                     f"{e.get('signal') or 'no label'}")
@@ -1474,7 +1496,11 @@ def movers_context_line(event):
     gate = event.get("movers_gate") or {}
     action = gate.get("action")
     note = ""
-    if action == "pass_unchecked":
+    if event.get("movers_exempt_3dip_sector") and action in {
+            "pass_unchecked", "block_unchecked", "block", "advisory"}:
+        note = ("Movers membership replaced by the mandatory 3-dip sector gate; "
+                "this verdict is context only")
+    elif action == "pass_unchecked":
         note = f"Movers gate: passed unchecked — {gate.get('reason')}"
     elif action == "block_unchecked":
         note = f"Movers gate: would be blocked — {gate.get('reason')}"
@@ -1509,9 +1535,15 @@ def sector_context_lines(gate):
     if breadth is not None:
         bits.append(f"{breadth} sector{'' if breadth == 1 else 's'} above 70")
     if status == "unknown":
-        bits.append("board not published — sector unverified")
+        if (gate.get("rule") == "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"
+                and gate.get("reason")):
+            bits.append(f"{gate['reason']} — sector unverified")
+        else:
+            bits.append("board not published — sector unverified")
     elif status == "block":
-        bits.append("below the old gate — advisory only")
+        bits.append(("below the 3-dip sector gate — not delivered"
+                     if gate.get("rule") == "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"
+                     else "below the old gate — advisory only"))
     line = " · ".join(bits)
     risk = ""
     if slope is not None and slope <= -1:
@@ -1595,6 +1627,17 @@ def event_fresh(event, now, grace=0.):
 
 
 def sector_send_ok(st, event, now):
+    if event.get("kind") == model.PULLBACK_3DIP_SECTOR_KIND:
+        # This rule's sector test is mandatory in both advisory and gate mode.
+        # Recheck the latest published board at send time as well as detection;
+        # never let the legacy advisory switch turn it into an annotation only.
+        if st is None:
+            return False
+        current = m16_sector.pullback_entry_decision(
+            st, event.get("symbol"), event.get("side"), now)
+        event["sector_gate_at_send"] = current
+        return ((event.get("sector_gate") or {}).get("status") == "pass"
+                and current.get("status") == "pass")
     if sector_advisory():
         # Advisory: the board is context in the message, never a reason to drop
         # a fresh signal after it was accepted for delivery.
@@ -1742,7 +1785,8 @@ def flush(st, now, dry_run=False):
             return True
         target_kwargs = ({"event_kind": e["kind"]}
                          if e.get("kind") in {model.PULLBACK_RECLAIM_KIND,
-                                              model.OPT_PULLBACK_KIND} else {})
+                                              model.OPT_PULLBACK_KIND,
+                                              model.PULLBACK_3DIP_SECTOR_KIND} else {})
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
                                     can_send=can_send, **target_kwargs)
@@ -2253,6 +2297,10 @@ def movers_gate_ok(st, event, now):
     reach Telegram; risk updates about an already-sent alert are exempt.
     """
     if event.get("kind") in {"CLOSE_FAILED", "CLOSE_UNAVAILABLE"}:
+        return True
+    if event.get("kind") == model.PULLBACK_3DIP_SECTOR_KIND:
+        # Its directional sector test replaces movers membership at both emit
+        # and send time.  The movers verdict remains attached for the audit.
         return True
     # The optimized re-entry is movers-exempt at emit time on evidence (the
     # entries this gate BLOCKED outperformed the ones it passed). Re-checking it

@@ -82,7 +82,7 @@ COLUMNS = [
 # Messages that open a position. Anything else is a follow-up on a position
 # that was already alerted, and is labelled rather than mixed in silently.
 ENTRY_KINDS = {"DIRECT_BOS_CONFIRMED", "CLOSE_CONFIRMED", "RUNNING_BREAK", "CLOSE_ONLY",
-               "PULLBACK_EMA_RECLAIM"}
+               "PULLBACK_EMA_RECLAIM", "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"}
 
 TAPE_NOTE = ("MvSnap counts only the recorded exchange tape (the last ten candles "
              "of the session), so a morning entry scores against that window. "

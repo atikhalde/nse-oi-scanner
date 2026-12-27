@@ -86,6 +86,117 @@ def decision(st, symbol, side, now):
     return dict(status='pass', **evidence)
 
 
+# The 3-dip re-entry has its own sector contract.  It deliberately does not
+# reuse decision(): that gate is the older top-3, strictly->70, current-board
+# gate and must remain byte-for-byte compatible with the original alerts.
+PULLBACK_ENTRY_RANK_MAX = 5
+PULLBACK_ENTRY_SCORE_MIN = 70.0
+# A board is useful only while it is a current five-minute publication.  Use
+# the publication timestamp rather than the candle close: a board published a
+# few seconds after a close is still fresh for that close's alert.  The
+# boundary is inclusive (a 300-second-old publication is stale).
+PULLBACK_ENTRY_BOARD_MAX_AGE_SECONDS = 300.0
+
+
+def pullback_entry_decision(st, symbol, side, now):
+    """Sector evidence for the additive 1--3 dip re-entry.
+
+    This is intentionally *not* the legacy ``decision`` gate.  The replay for
+    this rule reads the latest board that was fully published at the alert
+    observation (``observed <= now``), including a just-published previous
+    board when the current one is still in flight.  Future/unpublished boards
+    are never used.  A board whose publication is at least five minutes old is
+    stale and fails closed.  Missing home sectors, dormant feeds, and a rank
+    that could be pushed outside the top five by missing sectors also fail
+    closed.  The directional score is inclusive at 70, as requested; the old
+    gate's strict ``>70`` is not changed.
+
+    ``known_rank`` is the rank among the sectors present in the board.
+    ``worst_rank`` conservatively adds every missing sector ahead of the home
+    sector.  A known rank of five can therefore still be unknown when the
+    board is incomplete; it is never silently treated as a pass.
+    """
+    empty = dict(status='unknown', sector=None, reason='sector board unavailable',
+                 rule='PULLBACK_EMA_RECLAIM_3DIP_SECTOR')
+    try:
+        now = stamp(now)
+    except (AttributeError, TypeError, ValueError):
+        return empty
+    if not isinstance(st, dict):
+        return empty
+    try:
+        eligible = [s for s in (st.get('sector_snapshots') or [])
+                    if stamp(s['observed']) <= now and stamp(s['close']) <= now
+                    and stamp(s['close']).date() == now.date()]
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        return empty
+    if not eligible:
+        return empty
+    eligible.sort(key=lambda s: (stamp(s['close']), stamp(s['observed'])))
+    snap = eligible[-1]
+    import m6_runner as shared
+    sec = shared.SECTOR_OF.get(symbol)
+    # A tuple, rather than a set, also gives malformed unhashable sides a
+    # fail-closed response instead of raising before the gate can record it.
+    if side not in ('BUY', 'SELL'):
+        return dict(empty, sector=sec, reason='invalid side')
+    key = 'persist_bull' if side == 'BUY' else 'persist_bear'
+    try:
+        dormant = snap.get('dormant_members') or []
+        if not isinstance(dormant, (list, tuple, set)):
+            raise TypeError('invalid dormant member list')
+        if symbol in dormant:
+            return dict(empty, sector=sec, reason='symbol feed dormant')
+        metrics = snap.get('sectors') or {}
+        if (not isinstance(metrics, dict) or not sec or sec not in metrics
+                or not isinstance(metrics[sec], dict) or key not in metrics[sec]):
+            return dict(empty, sector=sec, reason='home sector metrics unavailable',
+                        close=snap.get('close'), observed=snap.get('observed'))
+        # _context ranks every sector.  Reject malformed or non-finite values
+        # anywhere in that ranking, not just in the home sector, so NaN cannot
+        # silently change a top-five position.
+        for values in metrics.values():
+            if not isinstance(values, dict):
+                raise TypeError('invalid sector metrics')
+            value = values.get(key)
+            if value is not None and not math.isfinite(float(value)):
+                raise ValueError('non-finite sector persistence')
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return dict(empty, sector=sec, reason='invalid sector board metrics',
+                    close=snap.get('close'), observed=snap.get('observed'))
+    try:
+        evidence = _context(snap, sec, key, now, eligible)
+        if not evidence:
+            return dict(empty, sector=sec, reason='home sector metrics unavailable')
+        score = float(evidence['score'])
+        if not math.isfinite(score):
+            return dict(empty, sector=sec, reason='non-finite sector persistence',
+                        close=snap.get('close'), observed=snap.get('observed'))
+        missing_value = snap.get('missing_sectors') or []
+        if not isinstance(missing_value, (list, tuple, set)):
+            raise TypeError('invalid missing sector list')
+        missing = list(missing_value)
+        evidence.update(missing_sectors=missing,
+                        worst_rank=evidence['known_rank'] + len(missing),
+                        publication_age_seconds=round(
+                            (now-stamp(snap['observed'])).total_seconds(), 1),
+                        rule='PULLBACK_EMA_RECLAIM_3DIP_SECTOR',
+                        min_score=PULLBACK_ENTRY_SCORE_MIN,
+                        max_rank=PULLBACK_ENTRY_RANK_MAX)
+        publication_age = (now-stamp(snap['observed'])).total_seconds()
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        return dict(empty, sector=sec, reason='invalid sector board metrics')
+    if publication_age >= PULLBACK_ENTRY_BOARD_MAX_AGE_SECONDS:
+        return dict(status='unknown', reason='sector board stale', **evidence)
+    rank = evidence['known_rank']
+    if score < PULLBACK_ENTRY_SCORE_MIN or rank > PULLBACK_ENTRY_RANK_MAX:
+        return dict(status='block', **evidence)
+    if evidence['worst_rank'] > PULLBACK_ENTRY_RANK_MAX:
+        return dict(status='unknown',
+                    reason='top-five rank uncertain with missing sector', **evidence)
+    return dict(status='pass', **evidence)
+
+
 
 def fetch_members(members, now):
     """Explicit Yahoo-only basket feed: never calls the shared Dhan fallback."""

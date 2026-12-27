@@ -86,7 +86,14 @@ PULLBACK_RECLAIM_KIND = "PULLBACK_EMA_RECLAIM"
 # floor, 1R target). It is an ADDITIONAL alert: PULLBACK_RECLAIM_KIND is
 # untouched and still fires. On by default; M16_OPT_PULLBACK=0 silences it.
 OPT_PULLBACK_KIND = "PULLBACK_OPT_RECLAIM"
-ALL_ENTRY_KINDS = ENTRY_KINDS | {PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND}
+
+# A separate, additive pullback entry for one to three consecutive dip closes.
+# It has its own p3_* state in m16_pullback_3dip.py and its own sector contract;
+# neither PULLBACK_RECLAIM_KIND nor OPT_PULLBACK_KIND shares that state.
+PULLBACK_3DIP_SECTOR_KIND = "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"
+ALL_ENTRY_KINDS = ENTRY_KINDS | {
+    PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND, PULLBACK_3DIP_SECTOR_KIND,
+}
 
 
 def signal_tier(name):
@@ -278,14 +285,25 @@ def emit(st, setup, kind, bar_time, price, now, live):
     # otherwise bypass the delayed-path guard in late_entry_candidate.
     if st.get("mode") == "offline_replay" or os.getenv("M16_LATE_ALERTS", "1") == "0":
         live = False
-    gate = m16_sector.decision(st, setup['symbol'], setup['side'], now)
+    new_sector_entry = kind == PULLBACK_3DIP_SECTOR_KIND
+    if new_sector_entry:
+        # This entry has a mandatory, independent sector filter.  Do not let
+        # the legacy advisory mode (or its top-3/>70 gate) decide it.
+        # Re-evaluate at emission rather than trusting a saved gate: a saved
+        # pass must never bypass a board that has since become stale or failed.
+        gate = m16_sector.pullback_entry_decision(st, setup['symbol'], setup['side'], now)
+        setup['p3_sector_gate'] = gate
+    else:
+        gate = m16_sector.decision(st, setup['symbol'], setup['side'], now)
     # Failure notices are risk updates, not new entries.
     risk_update = kind in {'CLOSE_FAILED', 'CLOSE_UNAVAILABLE'}
     prior_eligible_running = any(e['symbol'] == setup['symbol'] and e['side'] == setup['side']
                                  and e['bar'] == stamp(bar_time).isoformat()
                                  and e['kind'] == 'RUNNING_BREAK' and e.get('live')
                                  for e in st['events'])
-    if st.get('sector_gate_required') and risk_update:
+    if new_sector_entry:
+        live = bool(live and gate.get('status') == 'pass')
+    elif st.get('sector_gate_required') and risk_update:
         live = live and prior_eligible_running
     elif advisory():
         # Advisory: a fresh signal is always delivered. The board annotates the
@@ -312,7 +330,12 @@ def emit(st, setup, kind, bar_time, price, now, live):
     opt_movers_exempt = (kind == OPT_PULLBACK_KIND
                          and os.getenv("M16_OPT_MOVERS_EXEMPT", "1").strip().lower()
                          not in {"0", "false", "no", "off"})
+    # The 3-dip sector entry replaces movers membership with its directional
+    # sector test.  It is exempt from movers at both detection and send time;
+    # the verdict is still recorded as context for the audit.
+    sector_movers_exempt = new_sector_entry
     if (not risk_update and not reversal_label and not opt_movers_exempt
+            and not sector_movers_exempt
             and movers_gate["action"] in {"block", "block_unchecked"}):
         # The movers gate blocked this entry: the stock is not on the
         # gainers/losers list at the moment the BOS signal fires. Block the
@@ -340,12 +363,17 @@ def emit(st, setup, kind, bar_time, price, now, live):
                                            m16_movers.group_of(setup["symbol"]), at=now)
                  if m16_movers.enabled() else None,
                  movers_gate=movers_gate,
-                 sector_gate=gate, sector_mode='advisory' if advisory() else 'gate',
+                 sector_gate=gate,
+                 sector_mode=('gate' if new_sector_entry else
+                              'advisory' if advisory() else 'gate'),
                  movers_blocked_at_emit=movers_blocked_at_emit,
                  movers_exempt_reversal=reversal_label)
+    if new_sector_entry:
+        event["sector_gate_rule"] = "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"
+        event["movers_exempt_3dip_sector"] = True
     if setup.get("ema_undercut"):
         event["ema_undercut"] = setup["ema_undercut"]
-    if kind == PULLBACK_RECLAIM_KIND:
+    if kind in {PULLBACK_RECLAIM_KIND, PULLBACK_3DIP_SECTOR_KIND}:
         # Carry the dip that set this up, so the alert can state it and the
         # audit can re-derive the trigger without replaying the whole tape.
         #
@@ -359,12 +387,18 @@ def emit(st, setup, kind, bar_time, price, now, live):
         original = latest_entry_event(st, setup["symbol"], setup["side"],
                                       before=bar_time)
         event["pullback_reclaim"] = dict(
-            dip=setup.get("pb_dip"),
-            ema9=setup.get("pb_reclaim_ema9"),
-            ema15=setup.get("pb_reclaim_ema15"),
-            vwap=setup.get("pb_reclaim_vwap"),
-            reclaim_ext=setup.get("pb_reclaim_ext"),
-            anchor_bar=setup.get("pb_anchor_bar"),
+            dip=(setup.get("p3_dip_summary") if new_sector_entry
+                 else setup.get("pb_dip")),
+            ema9=(setup.get("p3_reclaim_ema9") if new_sector_entry
+                  else setup.get("pb_reclaim_ema9")),
+            ema15=(setup.get("p3_reclaim_ema15") if new_sector_entry
+                   else setup.get("pb_reclaim_ema15")),
+            vwap=(setup.get("p3_reclaim_vwap") if new_sector_entry
+                  else setup.get("pb_reclaim_vwap")),
+            reclaim_ext=(setup.get("p3_reclaim_ext") if new_sector_entry
+                         else setup.get("pb_reclaim_ext")),
+            anchor_bar=(setup.get("p3_anchor_bar") if new_sector_entry
+                        else setup.get("pb_anchor_bar")),
             seed_bar=setup["signal_bar"],
             original=dict(
                 kind=(original or {}).get("kind") or setup.get("direct_kind"),
@@ -378,6 +412,19 @@ def emit(st, setup, kind, bar_time, price, now, live):
                 signal=setup["signal"],
                 seed_price=setup.get("signal_price"),
             ))
+        if new_sector_entry:
+            gate = event.get("sector_gate") or {}
+            event["pullback_reclaim"].update(
+                dip_count=setup.get("p3_dip_count"),
+                dip_start=setup.get("p3_dip_start"),
+                dip_candles=setup.get("p3_dip_candles") or [],
+                sector=dict(
+                    rank=gate.get("known_rank"), worst_rank=gate.get("worst_rank"),
+                    score=gate.get("score"), board_close=gate.get("close"),
+                    board_observed=gate.get("observed"),
+                    missing_sectors=gate.get("missing_sectors") or [],
+                ),
+            )
     if kind == OPT_PULLBACK_KIND:
         # The optimized re-entry carries its own evidence block: the dip it was
         # measured from, its leg/age, the swing R:R the filter used, the natural
@@ -483,7 +530,12 @@ def duplicate_twin(st, event):
     # FIRST in apply() -- so treating them as twins silently swallowed the BOS
     # entry. Found 2026-12-14 by driving a live-mode pullback and a BOS entry
     # through emit() on one candle and watching the BOS alert disappear.
-    if event['kind'] in {PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND}:
+    if event['kind'] in {PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND,
+                         PULLBACK_3DIP_SECTOR_KIND}:
+        # Re-entries are different trades from original entries and from one
+        # another.  Only an already queued/delivered event of the SAME kind is
+        # a duplicate twin; never let this additive kind swallow a BOS or the
+        # original/optimized pullback alert.
         twin_kinds = {event['kind']}
     else:
         twin_kinds = ENTRY_KINDS

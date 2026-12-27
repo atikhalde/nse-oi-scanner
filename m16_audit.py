@@ -35,7 +35,9 @@ def movers_text(event):
         import m16_movers
         text = m16_movers.line(value)
         action = ((event or {}).get('movers_gate') or {}).get('action')
-        if action and action not in {'pass'}:
+        if (event or {}).get('movers_exempt_3dip_sector'):
+            text += " · movers membership replaced by the 3-dip sector gate"
+        elif action and action not in {'pass'}:
             text += f" · gate {action.replace('_', ' ')}"
         return text
     except Exception:
@@ -95,7 +97,8 @@ def movers_summary(st):
     missing = [e for e in events if e['movers'].get('status') == 'unavailable']
     entries = [e for e in ok if e.get('kind') in {'CLOSE_CONFIRMED', 'CLOSE_ONLY',
                                                    'DIRECT_BOS_CONFIRMED',
-                                                   'PULLBACK_EMA_RECLAIM'}]
+                                                   'PULLBACK_EMA_RECLAIM',
+                                                   'PULLBACK_EMA_RECLAIM_3DIP_SECTOR'}]
     entries_exch = [e for e in entries if source(e) == 'NSE']
     passed = [e for e in entries_exch if e['movers'].get('on_list')]
     passed_own = [e for e in entries if source(e) == 'own-bars' and e['movers'].get('on_list')]
@@ -196,18 +199,29 @@ def movers_gate_line(st):
     """What the movers gate actually did to this session's entries."""
     import m16_movers
     from collections import Counter
-    gated = [e['movers_gate'] for e in st.get('events', []) if isinstance(e.get('movers_gate'), dict)]
+    events = st.get('events', [])
+    exempt = [e for e in events if e.get('movers_exempt_3dip_sector')]
+    gated = [e['movers_gate'] for e in events
+             if isinstance(e.get('movers_gate'), dict)
+             and not e.get('movers_exempt_3dip_sector')]
     if not gated:
+        if exempt:
+            return ("Movers gate: additive 3-dip sector entries replace movers membership; "
+                    "their movers verdicts are context only, not delivery suppressions.")
         return "Movers gate: no entry carried a gate decision this session."
     counts = Counter(g.get('action') for g in gated)
     order = ('pass', 'pass_unchecked', 'advisory', 'block', 'block_unchecked', 'off')
     parts = [f"{counts[a]} {a.replace('_', ' ')}" for a in order if counts.get(a)]
     suppressed = counts.get('block', 0) + counts.get('block_unchecked', 0)
-    return (f"Movers gate: mode {m16_movers.gate_mode()} | list missing or stale -> "
+    line = (f"Movers gate: mode {m16_movers.gate_mode()} | list missing or stale -> "
             f"{m16_movers.unavailable_policy()} | accepted source: {m16_movers.source_policy()} | "
             + ", ".join(parts)
             + (f" — {suppressed} entr{'y' if suppressed == 1 else 'ies'} suppressed and never sent."
                if suppressed else " — nothing was suppressed."))
+    if exempt:
+        line += (f" | {len(exempt)} additive 3-dip sector entr{'y' if len(exempt) == 1 else 'ies'} "
+                 "replaced movers membership; those verdicts are context only.")
+    return line
 
 
 def sections(st):
@@ -224,6 +238,8 @@ def sections(st):
     duplicates = [e for e in events if e.get('duplicate_of')]
     modes = dict(Counter(e.get('sector_mode') or st.get('sector_mode') or 'unknown' for e in events)) or {
         (st.get('sector_mode') or 'unknown'): 0}
+    new_sector_events = [e for e in events
+                         if e.get('sector_gate_rule') == 'PULLBACK_EMA_RECLAIM_3DIP_SECTOR']
     if set(modes) == {'unknown'}:
         policy = ("Sector mode: not recorded in this state (written before the advisory switch); "
                   "the events below were produced by the fail-closed gate: score > 70 and top-3 rank required")
@@ -231,6 +247,26 @@ def sections(st):
         policy = (f"Sector mode: {', '.join(f'{k} ({v} events)' for k, v in modes.items())} | "
                   + ("the board is CONTEXT on every alert, never a send filter"
                      if 'advisory' in modes else "fail-closed gate: score > 70 and top-3 rank required"))
+    if new_sector_events:
+        # Keep legacy reports verbatim, but do not describe the additive
+        # mandatory sector entry as though its board were advisory context.
+        has_legacy_events = any(e.get('sector_gate_rule') != 'PULLBACK_EMA_RECLAIM_3DIP_SECTOR'
+                                for e in events)
+        if has_legacy_events:
+            policy = policy.replace(
+                "the board is CONTEXT on every alert, never a send filter",
+                "the board is CONTEXT on legacy alerts, never a send filter")
+            policy = policy.replace(
+                "fail-closed gate: score > 70 and top-3 rank required",
+                "legacy fail-closed gate: score > 70 and top-3 rank required")
+            policy = policy.replace(
+                "the events below were produced by the fail-closed gate",
+                "the legacy events below were produced by the fail-closed gate")
+        else:
+            # A new-only state has no legacy gate to describe.
+            policy = policy.split(' | ', 1)[0]
+        policy += (" | additive 3-dip sector entries use a separate mandatory gate: "
+                   "directional rank <= 5 and persistence >= 70; movers membership is replaced")
     coverage = [f"Date: {st.get('date', '?')} (IST) | Mode: {st.get('mode', 'feed-polled observations; historical events are not live alerts')}",
                 policy,
                 f"Original tracked signals: {len(setups)}; continuation observations: {len(events)}",
@@ -253,16 +289,22 @@ def sections(st):
                 "Five-minute OHLC cannot reconstruct historical intrabar crossing times or the order of wicks.",
                 "Missing candles, unobserved sessions and legacy-state details are not fabricated."]
     yield '1. Executive summary and coverage', coverage
+    advisory_rule = ('Default sector mode is ADVISORY: every fresh signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication).')
+    if new_sector_events:
+        advisory_rule = advisory_rule.replace(
+            'every fresh signal is delivered', 'every fresh legacy signal is delivered')
+        advisory_rule += (' The additive 3-dip sector entry is separate: its directional rank/persistence test is mandatory even in advisory mode.')
     yield '2. Rules and interpretation', [
         'All final chart labels/EX variants seed tracking; previews 90/290 excluded. Seed confirmed before 11:00; BOS confirmation before 11:35.',
         'Pre-pullback rally: >=3 completed candles, >=2 directional advances, >=0.3% progress, efficiency >=0.65 and both EMA slopes directional.',
         'From seed through confirmation, BUY closes >= both EMA9/10; SELL closes <= both. Wick touches allowed. Missing continuity invalidates.',
-        'Fib 0.150-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. Default sector mode is ADVISORY: every fresh signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication).',
+        'Fib 0.150-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. ' + advisory_rule,
         'Duplicate policy: one alert per symbol/side/candle. When a running alert was already delivered for that candle, its close confirmation is recorded as duplicate_suppressed instead of sent again (M16_SUPPRESS_DUPLICATES=0 keeps both). A CLOSE_FAILED risk update is never suppressed.',
         'RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.',
         'DIRECT_BOS_CONFIRMED: the original final indicator label itself occurs on a qualifying BOS close. Either a reconstructed rally/pullback pattern precedes it, or the label is the first close beyond the prior 20-candle swing high (BUY) / low (SELL) with no earlier close beyond it - the first direct BOS a chart would mark. Prior price-pattern evidence, not a fabricated earlier indicator signal; no second pullback required.',
         'DELAYED re-entry: when a close-confirmed BOS is first discovered 30s-15min late and price is still within 0.75% of the frozen BOS, the alert is sent priced at the discovery candle and labelled DELAYED. Provisional RUNNING_BREAK alerts are never delayed-issued.',
         'PULLBACK_EMA_RECLAIM: a second, separate entry alert, not a BOS confirmation. After an original entry on that symbol, a close beyond EMA9 OR EMA15 (below for a BUY, above for a SELL) is the dip; the IMMEDIATELY NEXT candle closing back across EMA9 is the re-entry. The dip must be a SINGLE candle: if a second candle also closes beyond the EMA after the seed, the pullback is void, the symbol is disqualified for the rest of the day, and no re-entry at all may fire (ruled 2026-12-14). No swing level and no fib band are used. Only the first reclaim per symbol per day alerts. The dip and reclaim candles must be adjacent, so a feed gap can never manufacture one. EVERY OTHER RULE IS THE BOS RULE: the candle must close before 11:35, an unclosed bar is never evidence, and a reclaim discovered late is recorded in this appendix but delivered as (not an entry).',
+        'PULLBACK_EMA_RECLAIM_3DIP_SECTOR: an additive, independent entry with 1-3 consecutive dip closes and a reclaim on the immediately following candle. It requires directional sector rank <= 5 and persist_bull/persist_bear >= 70 at the alert observation; stale or missing board evidence fails closed. Its p3_* state, sector gate and movers exemption are separate from PULLBACK_EMA_RECLAIM and PULLBACK_OPT_RECLAIM.',
         'Delayed feed, computation, Telegram and GitHub scheduling can add latency. Poll cadence is not a zero-delay market-data guarantee.',
         'Complete recorded values are in the appendix, including per-bot delivery identifiers (hashes, never credentials).']
     signals = []
