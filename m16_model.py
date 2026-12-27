@@ -387,9 +387,15 @@ def emit(st, setup, kind, bar_time, price, now, live):
         original = latest_entry_event(st, setup["symbol"], setup["side"],
                                       before=bar_time)
         event["opt_pullback"] = dict(
+            # The dip candle as it was: its own close/high/low and the EMAs it
+            # sat against. `ext` is the side's extreme (a low on a BUY, a high on
+            # a SELL) and is kept alongside, so the alert can quote both without
+            # implying the candle closed at its extreme.
             dip=dict(bar=hit.get("dip_bar"), ext=hit.get("dip_ext"),
-                     close=(setup.get("po_dip_close")), high=hit.get("dip_ext"),
-                     low=hit.get("dip_ext")),
+                     close=hit.get("dip_close", setup.get("po_dip_close")),
+                     high=hit.get("dip_high"), low=hit.get("dip_low"),
+                     ema9=hit.get("dip_ema9"), ema15=hit.get("dip_ema15"),
+                     below=hit.get("dip_below")),
             ema9=setup.get("po_reclaim_ema9"),
             ema15=setup.get("po_reclaim_ema15"),
             vwap=setup.get("po_reclaim_vwap"),

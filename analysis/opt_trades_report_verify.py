@@ -94,7 +94,7 @@ def main():
             check(reason in blob, f"refusal {reason!r} is missing")
             check(str(count) in blob, f"refusal count {count} for {reason!r} is missing")
 
-    for token in (f'{len(rows)} of {len(rows)}', "8. Checks this document passed", "state16.json",
+    for token in (f'{len(rows)} of {len(rows)}', "9. Checks this document passed", "state16.json",
                   "analysis/m16-seed-provenance.json", "analysis/m16-chart-seeds-2026-12-24.json",
                   "2026-12-26"):
         check(token in blob, f"provenance/check token {token!r} is missing")
@@ -140,6 +140,31 @@ def main():
                   f"{u['symbol']}: the removed seat is not explained")
     check(f'{live["SONACOMS"]["net_r"]:+.2f}' in blob if "SONACOMS" in live else True,
           "SONACOMS' net R is missing after the seed moved to the chart's candle")
+
+    # Chapter 8: every chart reading on record, with the shape the drift script
+    # gives it — re-derived here, never trusted from the page.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "m16_seed_drift", ROOT / "analysis" / "m16-seed-drift.py")
+    drift = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drift)
+    d_rows = drift.build(tape)
+    d_stats = drift.summarise(d_rows)
+    check("8. The labels that repaint" in blob, "the drift chapter is missing")
+    for shape in {r["shape"] for r in d_rows}:
+        check(shape in flat, f"the drift shape {shape!r} is not on the page")
+    for r in d_rows:
+        c = r["chart"]
+        check(c["symbol"] in flat, f"{c['symbol']} is missing from the drift table")
+        if r["delta"] is not None:
+            check(f'{r["delta"]:+d}' in flat, f"{c['symbol']}'s {r['delta']:+d} candle delta is missing")
+    check(f'{d_stats["drift"]} drift' in flat,
+          f"the drift count {d_stats['drift']} is not printed")
+    check(f'{d_stats["ex_family"]} of those' in flat,
+          "the EX-family share of the drift is not printed")
+    check("barstate.isconfirmed" in flat, "the chapter does not say how to stop the repaint")
+    check("analysis/m16-seed-drift-2026-12-24.md" in flat, "the drift write-up is not cited")
 
     recorded = {s["symbol"] for s in tape["setups"].values()}
     check("INDUSINDBK" not in recorded and "nothing" in blob,

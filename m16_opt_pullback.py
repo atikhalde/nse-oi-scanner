@@ -155,6 +155,36 @@ def _f(bar, key):
         return None
 
 
+def _dip_candle(bar):
+    """The dip candle's own numbers: the alert quotes them, not just the extreme.
+
+    A BUY dips with a low and a SELL with a high, so `ext` alone cannot say what
+    the candle *closed* at or how far past the EMA it got — which is exactly the
+    detail the live re-entry alert reports ("Dip closed 0.03% below EMA9 it
+    broke"). Kept separate from `ext` so nothing downstream has to guess.
+    """
+    return dict(close=_f(bar, "close"), high=_f(bar, "high"), low=_f(bar, "low"),
+                ema9=_f(bar, "ema9"), ema15=_f(bar, "ema15"))
+
+
+def _broke(leg, side):
+    """Which EMA the dip candle closed beyond — EMA9 first, then EMA15.
+
+    Same order the live re-entry uses to call a candle "past" an EMA, so the two
+    alerts describe the same candle the same way.
+    """
+    close, e9, e15 = leg.get("close"), leg.get("ema9"), leg.get("ema15")
+    if close is None:
+        return None
+    sign = 1 if side == "BUY" else -1
+    for name, ref in (("EMA9", e9), ("EMA15", e15)):
+        if ref is None:
+            continue
+        if (close < ref) if sign > 0 else (close > ref):
+            return name
+    return None
+
+
 def decide(history, seed_dt, side, vwap=None, cfg=None):
     """Walk the bars after the seed and decide whether this is an OPT re-entry.
 
@@ -193,14 +223,14 @@ def decide(history, seed_dt, side, vwap=None, cfg=None):
                 ext = _f(bar, "low") if sign > 0 else _f(bar, "high")
                 if ext is None:
                     continue
-                leg = dict(dt=t, ext=ext, close=c)
+                leg = dict(_dip_candle(bar), dt=t, ext=ext, close=c)
             continue
         h, l = _f(bar, "high"), _f(bar, "low")
         if h is None or l is None:
             continue
         pressed = (l < leg["ext"]) if sign > 0 else (h > leg["ext"])
         if pressed:                       # leg still extending: this is the dip now
-            leg.update(dt=t, ext=(l if sign > 0 else h), close=c)
+            leg.update(_dip_candle(bar), dt=t, ext=(l if sign > 0 else h), close=c)
             continue
         if not ((c > e9) if sign > 0 else (c < e9)):
             continue                      # neither a new extreme nor a reclaim
@@ -270,6 +300,11 @@ def _assess(history, seed_dt, side, sign, leg, bar, t, c, vwap, cfg):
     return dict(ok=True, entry=float(c), entry_bar=t.isoformat(), side=side,
                 ema9=_f(bar, "ema9"), ema15=_f(bar, "ema15"),
                 dip_bar=leg["dt"].isoformat(), dip_ext=float(leg["ext"]),
+                # The dip candle's own close/high/low and the EMAs it sat against:
+                # the alert quotes them alongside the extreme.
+                dip_close=leg.get("close"), dip_high=leg.get("high"), dip_low=leg.get("low"),
+                dip_ema9=leg.get("ema9"), dip_ema15=leg.get("ema15"),
+                dip_below=_broke(leg, side),
                 leg_min=leg_min, gap_min=(t - leg["dt"]).total_seconds() / 60.0,
                 rr=float(rr), natural_sl=float(natural_sl), natural_risk_pct=float(risk_pct),
                 vwap=(float(vwap) if vwap is not None else None), vwap_ok=bool(vwap_ok),
@@ -387,7 +422,8 @@ def _record(s, hit):
     s["po_reclaim_vwap"] = hit.get("vwap")
     s["po_reclaim_ema9"] = hit.get("ema9")
     s["po_reclaim_ema15"] = hit.get("ema15")
-    s["po_dip_close"] = (hit.get("dip_ext"))
+    # The close, not the extreme: `po_dip_close` is quoted as a close.
+    s["po_dip_close"] = hit.get("dip_close", hit.get("dip_ext"))
     s["po_anchor_bar"] = s["signal_bar"]
 
 
