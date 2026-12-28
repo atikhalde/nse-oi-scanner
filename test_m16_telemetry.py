@@ -154,6 +154,49 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(stocks["series"]["BDL"]["cells"]["09:20"]["sector_rank_bull"], 3)
         self.assertEqual(stocks["series"]["MOTHERSON"]["cells"]["09:20"]["persist_bull"], 60.0)
 
+    def test_a_session_that_ended_early_says_so_in_the_file(self):
+        """2026-12-28: the shift stopped at 14:27 and the JSON read as complete.
+
+        `session.last_bar` is the scheme's closing bar and `coverage.pct` counts
+        the cells that survived against the candles that were recorded, so four
+        of a full day's seventy-two buckets came out as "100%". The file now
+        carries the denominator that makes the gap visible.
+        """
+        stocks, sectors = T.build(DAY, self.records(), {"BDL": "F&O"})
+        session = stocks["session"]
+        full = len(T.session_labels())
+        self.assertGreaterEqual(full, 70)                      # 09:15 -> 15:10
+        self.assertEqual(session["buckets_expected"], full)
+        self.assertEqual(session["buckets_recorded"], 4)
+        self.assertEqual(session["buckets_missing"], full - 4)
+        self.assertFalse(session["complete"])
+        # `record()` labels a bucket by the bar that closed it, five minutes
+        # before the snapshot: 09:25/09:30/09:35/09:40 -> 09:20 … 09:35.
+        self.assertEqual(session["recorded_first_bar"], "09:20")
+        self.assertEqual(session["recorded_last_bar"], "09:35")
+        self.assertIn("09:15", session["missing_labels"])
+        self.assertNotIn("09:20", session["missing_labels"])
+        # The old percentage stays (it is the recorded-span figure) and the new
+        # one is against the real session.
+        self.assertEqual(stocks["coverage"]["pct"], 100.0)
+        self.assertLess(stocks["coverage"]["pct_of_session"], 10.0)
+        self.assertEqual(sectors["session"]["buckets_missing"], full - 4)
+
+    def test_a_full_session_is_marked_complete(self):
+        def later(label):
+            hh, mm = (int(x) for x in label.split(":"))
+            return f"{(hh * 60 + mm + 5) // 60:02d}:{(hh * 60 + mm + 5) % 60:02d}"
+        # Snapshot one bucket after each label so the recorded labels are exactly
+        # the session's own (see the shift note in the test above).
+        records = [T.record(snapshot(f"2026-12-01T{later(b)}:00+05:30",
+                                     sectors={"AUTO": {"persist_bull": 60.0, "persist_bear": 20.0}}))
+                   for b in T.session_labels()]
+        stocks, _ = T.build(DAY, records, {"BDL": "F&O"})
+        self.assertTrue(stocks["session"]["complete"])
+        self.assertEqual(stocks["session"]["buckets_missing"], 0)
+        self.assertEqual(stocks["session"]["missing_labels"], [])
+        self.assertEqual(stocks["coverage"]["pct_of_session"], 100.0)
+
     def test_replay_without_persistence_does_not_invent_ranks(self):
         records = [T.record(snapshot(f"2026-12-01T{b}:00+05:30",
                                      sectors={"AUTO": {"day_ret": 0.4}, "DEF": {"day_ret": -0.1}}))
