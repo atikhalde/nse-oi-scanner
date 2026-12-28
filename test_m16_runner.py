@@ -2731,17 +2731,22 @@ class MirrorTests(unittest.TestCase):
     def test_bos_destination_configuration_is_scoped(self):
         existing = [('primary-secret', 'primary-chat'),
                     ('mirror-secret', 'mirror-chat')]
+        bos_kinds = ('RUNNING_BREAK', 'CLOSE_CONFIRMED', 'CLOSE_ONLY',
+                     'CLOSE_FAILED', 'CLOSE_UNAVAILABLE', M.BOS_ENTRY_KIND)
         with patch.dict(os.environ, {
                 'M16_BOS_BOT_TOKEN': 'bos-secret',
                 'M16_BOS_CHAT_ID': 'bos-chat'}):
-            # Reports, health notices, self-tests and non-BOS alerts keep the
-            # original destination list even when the BOS bot is configured.
+            # Reports, health notices, self-tests and pullback re-entries keep
+            # the original destination list even when the BOS bot is configured.
             self.assertEqual(R.telegram_targets(), existing)
-            self.assertEqual(R.telegram_targets(event_kind='CLOSE_CONFIRMED'), existing)
             self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_RECLAIM_KIND), existing)
-            self.assertEqual(
-                R.telegram_targets(event_kind=M.BOS_ENTRY_KIND),
-                existing + [('bos-secret', 'bos-chat')])
+            # Every kind the BOS engine alerts reaches the BOS bot: the running
+            # break, the close outcomes and the failure notices, not the direct
+            # confirmation alone.
+            for kind in bos_kinds:
+                with self.subTest(kind=kind):
+                    self.assertEqual(R.telegram_targets(event_kind=kind),
+                                     existing + [('bos-secret', 'bos-chat')])
             # A bot that repeats an existing destination must not duplicate the
             # Telegram send.
             with patch.dict(os.environ, {'M16_BOS_BOT_TOKEN': 'primary-secret',
@@ -2757,12 +2762,12 @@ class MirrorTests(unittest.TestCase):
                 self.assertIn('M16 BOS bot incomplete',
                               '\n'.join(str(call.args[0]) for call in output.call_args_list))
 
-    def test_only_bos_entry_alert_reaches_the_bos_bot(self):
+    def test_every_bos_alert_reaches_the_bos_bot(self):
         with patch.dict(os.environ, {
                 'M16_BOS_BOT_TOKEN': 'bos-secret',
                 'M16_BOS_CHAT_ID': 'bos-chat'}):
-            for kind in ('CLOSE_CONFIRMED', M.PULLBACK_RECLAIM_KIND, 'RUNNING_BREAK',
-                         'CLOSE_FAILED'):
+            for kind in ('RUNNING_BREAK', 'CLOSE_CONFIRMED', 'CLOSE_ONLY',
+                         'CLOSE_FAILED', 'CLOSE_UNAVAILABLE', M.BOS_ENTRY_KIND):
                 with self.subTest(kind=kind):
                     st = self.event_state()
                     event = next(iter(st['outbox'].values()))['event']
@@ -2777,22 +2782,23 @@ class MirrorTests(unittest.TestCase):
                             R, 'alert_text', return_value='alert'), patch.object(
                             R.tg, 'send_message_to', return_value=True) as send:
                         R.flush(st, when)
+                    # The primary and the mirror still receive it exactly as
+                    # before; the BOS bot is an additional copy, not a
+                    # replacement.
                     self.assertEqual([call.args[0] for call in send.call_args_list],
-                                     ['primary-secret', 'mirror-secret'])
+                                     ['primary-secret', 'mirror-secret', 'bos-secret'])
 
+            # A pullback re-entry is not a BOS alert: the BOS bot stays silent.
             st = self.event_state()
             event = next(iter(st['outbox'].values()))['event']
-            event['kind'] = M.BOS_ENTRY_KIND
+            event['kind'] = M.PULLBACK_RECLAIM_KIND
             event['observed'] = at('09:55:00').isoformat()
             with patch.object(R, 'save'), patch.object(
                     R, 'alert_text', return_value='alert'), patch.object(
                     R.tg, 'send_message_to', return_value=True) as send:
                 R.flush(st, at('09:55:01'))
-            # The primary and the mirror still receive the BOS entry exactly as
-            # before; the BOS-only bot is an additional destination, not a
-            # replacement.
             self.assertEqual([call.args[0] for call in send.call_args_list],
-                             ['primary-secret', 'mirror-secret', 'bos-secret'])
+                             ['primary-secret', 'mirror-secret'])
 
     def test_the_two_scoped_bots_are_independent(self):
         existing = [('primary-secret', 'primary-chat'),
@@ -2802,16 +2808,16 @@ class MirrorTests(unittest.TestCase):
                 'M16_PULLBACK_BOT_TOKEN': 'pullback-secret',
                 'M16_PULLBACK_CHAT_ID': 'pullback-chat'}):
             self.assertEqual(R.telegram_targets(), existing)
-            self.assertEqual(R.telegram_targets(event_kind=M.BOS_ENTRY_KIND),
-                             existing + [('bos-secret', 'bos-chat')])
-            self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_RECLAIM_KIND),
-                             existing + [('pullback-secret', 'pullback-chat')])
-            self.assertEqual(R.telegram_targets(event_kind=M.OPT_PULLBACK_KIND),
-                             existing + [('pullback-secret', 'pullback-chat')])
-            self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_3DIP_SECTOR_KIND),
-                             existing + [('pullback-secret', 'pullback-chat')])
-            self.assertEqual(R.telegram_targets(event_kind='CLOSE_CONFIRMED'),
-                             existing)
+            for kind in ('RUNNING_BREAK', 'CLOSE_CONFIRMED', 'CLOSE_ONLY',
+                         'CLOSE_FAILED', 'CLOSE_UNAVAILABLE', M.BOS_ENTRY_KIND):
+                with self.subTest(kind=kind):
+                    self.assertEqual(R.telegram_targets(event_kind=kind),
+                                     existing + [('bos-secret', 'bos-chat')])
+            for kind in (M.PULLBACK_RECLAIM_KIND, M.OPT_PULLBACK_KIND,
+                         M.PULLBACK_3DIP_SECTOR_KIND):
+                with self.subTest(kind=kind):
+                    self.assertEqual(R.telegram_targets(event_kind=kind),
+                                     existing + [('pullback-secret', 'pullback-chat')])
 
     def test_alert_both_targets_and_failed_mirror_only_retry(self):
         st = self.event_state()

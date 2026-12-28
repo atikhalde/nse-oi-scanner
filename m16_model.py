@@ -95,9 +95,18 @@ OPT_PULLBACK_KIND = "PULLBACK_OPT_RECLAIM"
 # It has its own p3_* state in m16_pullback_3dip.py and its own sector contract;
 # neither PULLBACK_RECLAIM_KIND nor OPT_PULLBACK_KIND shares that state.
 PULLBACK_3DIP_SECTOR_KIND = "PULLBACK_EMA_RECLAIM_3DIP_SECTOR"
-ALL_ENTRY_KINDS = ENTRY_KINDS | {
+PULLBACK_ALERT_KINDS = {
     PULLBACK_RECLAIM_KIND, OPT_PULLBACK_KIND, PULLBACK_3DIP_SECTOR_KIND,
 }
+ALL_ENTRY_KINDS = ENTRY_KINDS | PULLBACK_ALERT_KINDS
+
+# Everything the BOS engine itself can alert: the running break, the three close
+# outcomes, the failure notices that end a BOS setup, and the direct BOS
+# confirmation. A "BOS bot" is expected to follow the whole BOS story, so it is
+# scoped to this set rather than to the entry kinds alone.
+BOS_ALERT_KINDS = ENTRY_KINDS | {"CLOSE_FAILED", "CLOSE_UNAVAILABLE"}
+# The kinds whose delivery consults an additional, kind-scoped destination.
+SCOPED_ALERT_KINDS = BOS_ALERT_KINDS | PULLBACK_ALERT_KINDS
 
 
 def signal_tier(name):

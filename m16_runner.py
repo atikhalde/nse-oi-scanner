@@ -447,7 +447,9 @@ def telegram_targets(event_kind=None):
 
       * `M16_PULLBACK_BOT_*`  — the pullback re-entry kinds (including the
         additive 3-dip sector entry);
-      * `M16_BOS_BOT_*`       — the BOS confirmation entry only.
+      * `M16_BOS_BOT_*`       — every BOS alert: the running break, the close
+        outcomes (confirmed, only, failed, unavailable) and the direct BOS
+        confirmation.
 
     Both are considered only while delivering an alert of their own kind, so
     reports, health notices, self-tests and every other alert kind never reach
@@ -461,12 +463,11 @@ def telegram_targets(event_kind=None):
         print("M16 mirror incomplete: configure both M16_BOT_TOKEN_2 and M16_CHAT_ID_2; mirror ignored")
     elif token and (token, chat) not in targets:
         targets.append((token, chat))
-    if event_kind in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
-                      model.PULLBACK_3DIP_SECTOR_KIND}:
+    if event_kind in model.PULLBACK_ALERT_KINDS:
         extra = _optional_bot("M16_PULLBACK", "pullback bot", "pullback-only bot ignored", targets)
         if extra:
             targets.append(extra)
-    if event_kind == model.BOS_ENTRY_KIND:
+    if event_kind in model.BOS_ALERT_KINDS:
         extra = _optional_bot("M16_BOS", "BOS bot", "BOS-only bot ignored", targets)
         if extra:
             targets.append(extra)
@@ -1854,8 +1855,7 @@ def flush(st, now, dry_run=False):
         # Only a scoped entry alert passes its kind: a BOS entry unlocks the
         # BOS-only bot, a pullback entry the pullback-only bot, and every other
         # kind keeps the original two destinations.
-        scoped = e.get("kind") in ({model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
-                                    model.PULLBACK_3DIP_SECTOR_KIND, model.BOS_ENTRY_KIND})
+        scoped = e.get("kind") in model.SCOPED_ALERT_KINDS
         target_kwargs = {"event_kind": e["kind"]} if scoped else {}
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
