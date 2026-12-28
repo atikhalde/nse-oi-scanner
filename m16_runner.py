@@ -2104,6 +2104,67 @@ def finish(st, dry_run=False):
         announce_eod_failure(st)
 
 
+def eod_review(dry_run=False):
+    """Deliver the day's EOD bundle from the committed state — no session.
+
+    The documents are normally built by the shift itself at 15:31
+    (`live_session` -> `finish`). When that run dies before the review, the
+    scheduled 15:35 cron is the only retry, and GitHub hands a scheduled run
+    over late by tens of minutes on most days: the 16:19/15:59/16:12 IST crons
+    of 2026-12-22/23/24 all arrived after the workflow's 15:40 gate and were
+    rejected, so the retry has never actually delivered a report. On 2026-12-28
+    the shift died at the pre-session gate and the day ended with no documents
+    at all.
+
+    The review needs no live session: state, movers tape, OI tape and the
+    telemetry trail are all committed, so this rebuilds the same six documents
+    (activity TXT, audit PDF, telemetry JSON x3, movers PDF, edge PDF+JSON,
+    EOD comparison MD+CSV) from what is on disk and sends them to every
+    destination. Idle calls are not failures — only a delivery that was
+    attempted and left incomplete is.
+    """
+    now = shared.now_ist()
+    day = now.strftime("%Y-%m-%d")
+    if not STATE.exists():
+        print("M16 EOD review: no state file in this checkout; nothing to deliver")
+        return True
+    try:
+        raw = json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"M16 EOD review: state unreadable ({type(exc).__name__}: {exc}); nothing to deliver")
+        return True
+    if not isinstance(raw, dict) or raw.get("date") != day:
+        print(f"M16 EOD review: state belongs to {raw.get('date') if isinstance(raw, dict) else '?'}, "
+              f"today is {day}; nothing to deliver")
+        return True
+    if raw.get("eod_done"):
+        print(f"M16 EOD review: {day} was already delivered (eod_done); nothing to do")
+        return True
+    if not raw.get("events") and not raw.get("setups"):
+        print(f"M16 EOD review: {day} recorded no alerts and no setups; nothing to review")
+        return True
+    st = load(day)
+    # The tapes travel as gzip twins between runs; a fresh checkout has only the
+    # twin, and every EOD document reads the plain file.
+    import importlib
+    for label, module in (("movers tape", "movers_tape"), ("OI tape", "oi_tape"),
+                          ("telemetry trail", "m16_telemetry")):
+        try:
+            if importlib.import_module(module).restore(day):
+                print(f"M16 {label}: restored today's committed snapshot file")
+        except Exception as exc:
+            print(f"M16 {label} restore skipped: {type(exc).__name__}: {exc}")
+    if not dry_run:
+        credentials()
+    print(f"M16 EOD review {day}: rebuilding the report bundle from committed state "
+          f"({len(st.get('events') or [])} alerts, {len(st.get('setups') or {})} setups)")
+    announce_delivery_health(st)
+    finish(st, dry_run)
+    done = bool(st.get("eod_done"))
+    print(f"M16 EOD review {day}: eod_done={done}")
+    return done or dry_run
+
+
 def cycle(st, now, bars_map, cache, pool=None, dry_run=False):
     """Injectable offline surface; dispatch each symbol result as it finishes."""
     jobs = []
@@ -3644,6 +3705,14 @@ def readiness_check(target_day=None, probe_movers=None):
         gate = re.search(r'hhmm < "(\d{2}:\d{2})" or hhmm >= "(\d{2}:\d{2})"', wf_text)
         if not gate or gate.groups() != ("08:55", "15:40"):
             workflow_issues.append("market gate window is not 08:55-15:40 IST")
+        # The EOD bundle has to be recoverable when the shift dies before its own
+        # 15:31 review: the 15:35 cron is handed over late on most days, so a
+        # catch-up that is still refused after 15:40 is no catch-up at all
+        # (2026-12-28 ended with no documents for exactly this reason).
+        if "--eod-review" not in wf_text:
+            workflow_issues.append("the workflow cannot rebuild the EOD bundle after a failed shift (no --eod-review)")
+        if "eod_only" not in wf_text:
+            workflow_issues.append("the market gate never routes a late run to the EOD catch-up (no eod_only)")
         match = re.search(r"--session\s+--max-runtime-min\s+(\d+)", wf_text)
         runtime = int(match.group(1)) if match else 0
         timeout = int(job.get("timeout-minutes", 0))
@@ -3769,6 +3838,8 @@ def main():
     parser.add_argument("--sector-probe", action="store_true")
     parser.add_argument("--readiness-check", nargs="?", const="auto", default=None,
                         help="Read-only pre-session readiness verification (optional YYYY-MM-DD, default next open session)")
+    parser.add_argument("--eod-review", action="store_true",
+                        help="Deliver the day's EOD report bundle from committed state; no session, no alerts")
     parser.add_argument("--max-runtime-min", type=float, default=324)
     parser.add_argument("--replay-date", help="Offline YYYY-MM-DD disk replay; no bot or feed calls")
     parser.add_argument("--symbols", nargs="+", default=None, help="Optional replay symbol subset")
@@ -3780,6 +3851,10 @@ def main():
         if not readiness_check(args.readiness_check):
             raise SystemExit(1)
         return
+    if args.eod_review:
+        # Runs after the bell and outside the entry window on purpose: this is
+        # the catch-up for a shift that died before its own 15:31 review.
+        raise SystemExit(0 if eod_review(args.dry_run) else 1)
     if args.replay_date:
         result = replay(args.replay_date, args.symbols or list(shared.L.SYMS))
         print(pformat(result, width=120))
