@@ -83,47 +83,29 @@ class EventBlockTests(unittest.TestCase):
         self.assertAlmostEqual(hits[0]["po_dip_close"], hit["close"], places=6)
 
 
-SESSION = "2026-12-24"
+def build_live_reclaim_event():
+    """A freshly fired PULLBACK_EMA_RECLAIM event — no committed tape involved.
 
+    This module used to read `state16.json` for a real reclaim alert to compare
+    against. That is the one thing it must never do: the live job commits each
+    session's state over `state16.json` (`m6cycle …`) and runs the suite from a
+    `git archive`, a directory with no `.git`. On 2026-12-28 those two facts met
+    — the tape became the 28th's, the `git show HEAD:` fallback had no repository
+    to read, the helper raised, and the pre-flight gate went red at 15:31. The
+    shift never started: no EOD telemetry, no reports, nothing sent.
 
-def _tape_at_import():
-    """The tape as committed, read while the module is imported.
-
-    unittest imports every module before it runs the first test, so this copy is
-    taken before any test can replay its own fixtures over `state16.json`. It is
-    also the only source available in CI, which runs the suite from a
-    `git archive` — a directory with no `.git`, so `git show HEAD:` cannot be
-    used there.
+    The reclaim rule fires offline in four lines, so the alert is built here
+    instead, and the comparison is against what the live path actually renders.
     """
-    import json
-    import pathlib
-    path = pathlib.Path(__file__).resolve().parent / "state16.json"
+    import test_m16_pullback as live
+    case = live.BuyReclaimTests("test_dip_then_reclaim_emits_one_entry")
+    case.setUp()
     try:
-        state = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    return state if state.get("date") == SESSION else None
-
-
-_EARLY_TAPE = _tape_at_import()
-
-
-def recorded_state():
-    """The committed 2026-12-24 tape, whatever the rest of the suite replays."""
-    if _EARLY_TAPE is not None:
-        return _EARLY_TAPE
-    # A single-module run from a worktree another run already replayed: the
-    # import-time copy is not this session, so ask git for the committed one.
-    import json
-    import pathlib
-    import subprocess
-    live = pathlib.Path(__file__).resolve().parent
-    blob = subprocess.run(["git", "show", f"HEAD:state16.json"], cwd=live,
-                          capture_output=True, text=True, check=True).stdout
-    state = json.loads(blob)
-    if state.get("date") != SESSION:
-        raise unittest.SkipTest(f"the committed tape is {state.get('date')}, not {SESSION}")
-    return state
+        st = case.feed(case.state(), [live.bar("10:05", 99.0, 100.0, 100.5),   # the dip
+                                      live.bar("10:10", 101.0, 100.2, 100.6)])  # the reclaim
+    finally:
+        case.tearDown()
+    return next(e for e in st["events"] if e["kind"] == model.PULLBACK_RECLAIM_KIND)
 
 
 class AlertTextTests(unittest.TestCase):
@@ -203,16 +185,45 @@ class AlertTextTests(unittest.TestCase):
 
     def test_the_live_reentry_alert_text_is_untouched(self):
         """The reclaim alert keeps its own wording: this change is OPT-only."""
-        e = next(x for x in recorded_state()["events"]
-                 if x["kind"] == model.PULLBACK_RECLAIM_KIND)
-        text = R.alert_text(e, markup=False)
+        text = R.alert_text(build_live_reclaim_event(), markup=False)
         self.assertIn("PULLBACK RE-ENTRY — EMA9 RECLAIMED", text)
-        self.assertIn("Pullback after the", text)
-        self.assertIn("Dip 09:45 closed 512.80 below EMA9", text)
-        self.assertIn("reclaimed by the next close 514.00 back above EMA9", text)
+        self.assertIn("Pullback after the 09:25 original entry · EMA9 100.20 / EMA15 100.60", text)
+        self.assertIn("Dip 10:05 closed 99.00 below EMA9+EMA15", text)
+        self.assertIn("reclaimed by the next close 101.00 back above EMA9", text)
+        self.assertIn("Dip closed 1.00% below EMA9+EMA15 it broke", text)
         # The optimized wording must not leak into it.
         self.assertNotIn("Optimized re-entry after", text)
         self.assertNotIn("swing R:R", text)
+
+    def test_this_module_never_reads_the_committed_tape(self):
+        """The guard for the 2026-12-28 outage, not the feature.
+
+        `state16.json` is live state: the job replaces it every session, and the
+        suite runs from a `git archive` where `git show HEAD:` cannot work. A
+        test here that reads it passes on the PR and fails the first morning
+        after the next session commits — which is exactly what happened. Nothing
+        in this module may touch it, and there is no reason to: the rules that
+        produce both alerts fire offline.
+        """
+        import ast
+        import pathlib
+        tree = ast.parse(pathlib.Path(__file__).with_name("test_m16_opt_alert_detail.py").read_text())
+        for node in ast.walk(tree):
+            body = getattr(node, "body", None)
+            if not isinstance(body, list):
+                continue
+            # Drop this guard itself: the needle is its own argument.
+            node.body = [n for n in body
+                         if getattr(n, "name", "") != "test_this_module_never_reads_the_committed_tape"]
+            # Docstrings may explain the outage; no *code* here may name the file.
+            if node.body and isinstance(node.body[0], ast.Expr) \
+                    and isinstance(node.body[0].value, ast.Constant) \
+                    and isinstance(node.body[0].value.value, str):
+                node.body[0].value.value = ""
+        offending = [n for n in ast.walk(tree)
+                     if isinstance(n, ast.Constant) and "state" + "16" in str(n.value)]
+        self.assertEqual([n.value for n in offending], [],
+                         "this module names the committed tape; build the fixture instead")
 
 
 if __name__ == "__main__":
