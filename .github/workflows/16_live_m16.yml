@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "session / once / dry-run / bot self-test / app-link-probe / feed-probe / sector-probe / movers-probe / readiness-check"
+        description: "session / once / dry-run / bot self-test / app-link-probe / feed-probe / sector-probe / movers-probe / readiness-check / eod-review"
         type: choice
         default: session
-        options: [session, once, dry-run, test-alert, app-link-probe, feed-probe, sector-probe, movers-probe, readiness-check]
+        options: [session, once, dry-run, test-alert, app-link-probe, feed-probe, sector-probe, movers-probe, readiness-check, eod-review]
       manual_recovery:
         description: "Operator recovery override (bypasses automatic restart cap)"
         type: boolean
@@ -173,19 +173,38 @@ jobs:
           if mode in {"dry-run", "test-alert", "app-link-probe", "feed-probe", "sector-probe", "movers-probe", "readiness-check"}:
               print("should_run=true")
               raise SystemExit(0)
+          if mode == "eod-review":
+              # Manual catch-up: deliver the day's report bundle at any hour.
+              print("should_run=true")
+              print("eod_only=true")
+              raise SystemExit(0)
           now = datetime.datetime.now(cal.IST)
           status, reason = cal.session_status(now)
           hhmm = now.strftime("%H:%M")
-          if status == "closed" or now.weekday() >= 5 or hhmm < "08:55" or hhmm >= "15:40":
-              print("should_run=false")
-              raise SystemExit(0)
           today = now.strftime("%Y-%m-%d")
           state_path = Path("state16.json")
+          st = {}
           if state_path.exists():
               try:
                   st = json.loads(state_path.read_text(encoding="utf-8"))
               except Exception:
                   st = {}
+          if status == "closed" or now.weekday() >= 5 or hhmm < "08:55" or hhmm >= "15:40":
+              # After 15:40 there is no session left to run, but there may be a
+              # report bundle still owed: today's shift ran and its 15:31 review
+              # never completed. GitHub hands the 15:35 cron over tens of
+              # minutes late most days (16:19 on 2026-12-22, 16:12 on 12-24), so
+              # this branch is what makes the retry real — and on 2026-12-28 the
+              # gap it covers cost the whole day's documents.
+              late = isinstance(st, dict) and st.get("date") == today and not st.get("eod_done") \
+                  and int(st.get("automatic_session_starts", st.get("session_starts", 0)) or 0) > 0
+              if hhmm >= "15:40" and now.weekday() < 5 and status != "closed" and late:
+                  print("should_run=true")
+                  print("eod_only=true")
+                  raise SystemExit(0)
+              print("should_run=false")
+              raise SystemExit(0)
+          if state_path.exists():
               if isinstance(st, dict) and st.get("date") == today:
                   if st.get("eod_done"):
                       print("should_run=false")
@@ -306,9 +325,16 @@ jobs:
         if: steps.market.outputs.should_run == 'true'
         env:
           MODE: ${{ inputs.mode || 'session' }}
+          EOD_ONLY: ${{ steps.market.outputs.eod_only }}
         run: |
+          if [ "${EOD_ONLY:-false}" = "true" ]; then
+            echo "M16 after-hours EOD catch-up: delivering the day's report bundle (no session)"
+            python -u m16_runner.py --eod-review
+            exit $?
+          fi
           case "$MODE" in
             readiness-check) python -u m16_runner.py --readiness-check ;;
+            eod-review) python -u m16_runner.py --eod-review ;;
             test-alert) python -u m16_runner.py --test-alert ;;
             app-link-probe) python -u m16_runner.py --probe-app-links ;;
             feed-probe) python -u m16_runner.py --feed-probe ;;
@@ -368,7 +394,7 @@ jobs:
           bash workflow_safe_push.sh
 
       - name: Hand off supervised shift until EOD review completes
-        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
+        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.market.outputs.eod_only != 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODE: ${{ inputs.mode || 'session' }}

@@ -6,6 +6,7 @@ import json
 import csv
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -2210,6 +2211,117 @@ class RunnerTests(unittest.TestCase):
             content = (Path(tmp)/'reports'/'M16'/f'activity_M16_{DAY}.txt').read_text()
             self.assertIn('AXISBANK', content)
             self.assertTrue(st['eod_done'])
+
+
+class EodReviewCatchUpTests(unittest.TestCase):
+    """The EOD bundle must survive a shift that died before its own review.
+
+    2026-12-28: the shift failed the pre-session gate, so nothing after it ran —
+    no comparison, no movers tape, no edge report, no audit PDF, no telemetry
+    JSON, and nothing sent. The 15:35 retry cron was the only fallback and it is
+    handed over late on most days (16:12 on 2026-12-24, 16:19 on 12-22), so the
+    workflow's 15:40 gate rejected it too. `--eod-review` rebuilds the same
+    documents from committed state, and the gate now routes a late run to it.
+    """
+
+    def state(self, day=DAY, **blob):
+        state = M.fresh_state(day)
+        state["events"] = [dict(id="e1", symbol="AXISBANK", side="BUY",
+                                kind="DIRECT_BOS_CONFIRMED", bar=at("09:50").isoformat(),
+                                observed=at("09:52").isoformat(), price=100.0, live=True)]
+        state["setups"] = {"k": dict(symbol="AXISBANK", side="BUY")}
+        state.update(blob)
+        return state
+
+    def run_review(self, state_file, finish=None, clock="16:05"):
+        """Call `eod_review` at 16:05 IST — an hour past the workflow's gate."""
+        calls = []
+
+        def fake_finish(st, dry_run=False):
+            calls.append(dry_run)
+            if finish is not None:
+                finish(st)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(R, "STATE", Path(tmp) / "state16.json"), \
+                patch.object(R.shared, "now_ist", return_value=at(clock)), \
+                patch.object(R, "finish", side_effect=fake_finish), \
+                patch.object(R, "credentials", return_value=("own", "chat")), \
+                patch.object(R, "announce_delivery_health"):
+            if state_file is not None:
+                R.STATE.write_text(json.dumps(state_file))
+            return R.eod_review(), calls
+
+    def test_a_day_whose_review_never_ran_is_rebuilt_and_sent(self):
+        ok, calls = self.run_review(self.state(), finish=lambda st: st.update(eod_done=True))
+        self.assertTrue(ok)
+        self.assertEqual(calls, [False])
+
+    def test_an_incomplete_delivery_is_reported_as_failed_not_done(self):
+        # finish() leaves eod_done False when any document failed to go out; the
+        # retry must stay available instead of reporting a green day.
+        ok, calls = self.run_review(self.state())
+        self.assertFalse(ok)
+        self.assertEqual(calls, [False])
+
+    def test_a_day_that_was_already_delivered_is_left_alone(self):
+        ok, calls = self.run_review(self.state(eod_done=True))
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+
+    def test_another_days_state_is_not_reported_as_todays(self):
+        ok, calls = self.run_review(self.state(day="2026-11-19"))
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+        self.assertEqual(R.load(DAY)["date"], DAY)      # the file was not rewritten
+
+    def test_an_empty_day_and_a_missing_state_are_idle_not_failures(self):
+        ok, calls = self.run_review(self.state(events=[], setups={}))
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+        ok, calls = self.run_review(None)
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+
+    def test_the_cli_flag_routes_to_the_review(self):
+        with patch.object(sys, "argv", ["m16_runner.py", "--eod-review"]), \
+                patch.object(R, "eod_review", return_value=True) as review:
+            import m16_transport
+            with patch.object(m16_transport, "install"), patch.object(R, "install_extra_universe"):
+                with self.assertRaises(SystemExit) as exit_code:
+                    R.main()
+        self.assertTrue(review.called)
+        # A delivered bundle exits 0; an incomplete one keeps the run red so the
+        # next retry is visible instead of a green no-op.
+        self.assertEqual(exit_code.exception.code, 0)
+
+    def test_the_gate_and_the_handoff_carry_the_catch_up(self):
+        workflow = (Path(__file__).parent / ".github" / "workflows" / "16_live_m16.yml").read_text()
+        self.assertIn("--eod-review", workflow)
+        self.assertIn("EOD_ONLY", workflow)
+        self.assertIn("eod_only", workflow)
+        handoff = next(s for s in workflow.split("\n      - name: ") if s.startswith("Hand off"))
+        self.assertIn("eod_only != 'true'", handoff)
+
+    def test_readiness_flags_a_workflow_that_lost_the_catch_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            real = (Path(__file__).parent / ".github/workflows/16_live_m16.yml").read_text()
+            drifted = real.replace("python -u m16_runner.py --eod-review", "").replace("eod_only", "late")
+            (root / ".github/workflows/16_live_m16.yml").write_text(drifted)
+            state = root / "state16.json"
+            state.write_text(json.dumps(dict(M.fresh_state("2026-11-26"), eod_done=True)))
+            captured = {}
+            with patch.object(R, "ROOT", root), patch.object(R, "STATE", state), patch.object(
+                    R.shared.L, "SYMS", ["AXISBANK"]), patch.object(
+                    R.shared, "MEMBERS", {"BANK": ["AXISBANK"]}), patch.object(
+                    R.shared, "symbol_history", return_value={"ok": True, "last_day": "2026-11-26"}), patch(
+                    "builtins.print", side_effect=lambda *a, **k: captured.setdefault("out", a[0] if a else "")):
+                self.assertFalse(R.readiness_check("2026-11-27", probe_movers=False))
+            issues = " ".join(json.loads(captured["out"])["workflow"]["issues"])
+            self.assertIn("--eod-review", issues)
+            self.assertIn("eod_only", issues)
 
 
 class ExtraUniverseCoverageTests(unittest.TestCase):
