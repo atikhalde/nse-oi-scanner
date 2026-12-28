@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "session / once / dry-run / bot self-test / app-link-probe / feed-probe / sector-probe / movers-probe / readiness-check / eod-review"
+        description: "session / once / dry-run / bot self-test / bot probe / app-link-probe / feed-probe / sector-probe / movers-probe / readiness-check / eod-review"
         type: choice
         default: session
-        options: [session, once, dry-run, test-alert, app-link-probe, feed-probe, sector-probe, movers-probe, readiness-check, eod-review]
+        options: [session, once, dry-run, test-alert, probe-bots, app-link-probe, feed-probe, sector-probe, movers-probe, readiness-check, eod-review]
       manual_recovery:
         description: "Operator recovery override (bypasses automatic restart cap)"
         type: boolean
@@ -175,7 +175,7 @@ jobs:
           from pathlib import Path
           import m16_calendar as cal
           mode = os.environ.get("MODE", "session")
-          if mode in {"dry-run", "test-alert", "app-link-probe", "feed-probe", "sector-probe", "movers-probe", "readiness-check"}:
+          if mode in {"dry-run", "test-alert", "probe-bots", "app-link-probe", "feed-probe", "sector-probe", "movers-probe", "readiness-check"}:
               print("should_run=true")
               raise SystemExit(0)
           if mode == "eod-review":
@@ -343,6 +343,7 @@ jobs:
             readiness-check) python -u m16_runner.py --readiness-check ;;
             eod-review) python -u m16_runner.py --eod-review ;;
             test-alert) python -u m16_runner.py --test-alert ;;
+            probe-bots) python -u m16_runner.py --probe-bots ;;
             app-link-probe) python -u m16_runner.py --probe-app-links ;;
             feed-probe) python -u m16_runner.py --feed-probe ;;
             sector-probe) python -u m16_runner.py --sector-probe ;;
@@ -370,7 +371,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Preserve M16 state and review
-        if: always() && steps.market.outputs.should_run == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
+        if: always() && steps.market.outputs.should_run == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'probe-bots' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
         run: |
           git config user.name paper-bot
           git config user.email paper-bot@users.noreply.github.com
@@ -401,7 +402,7 @@ jobs:
           bash workflow_safe_push.sh
 
       - name: Hand off supervised shift until EOD review completes
-        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.market.outputs.eod_only != 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
+        if: always() && !cancelled() && steps.market.outputs.should_run == 'true' && steps.market.outputs.eod_only != 'true' && steps.regressions.outcome == 'success' && steps.market.outputs.regular_session == 'true' && inputs.mode != 'dry-run' && inputs.mode != 'test-alert' && inputs.mode != 'probe-bots' && inputs.mode != 'app-link-probe' && inputs.mode != 'feed-probe' && inputs.mode != 'sector-probe' && inputs.mode != 'movers-probe' && inputs.mode != 'readiness-check'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODE: ${{ inputs.mode || 'session' }}
