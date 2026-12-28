@@ -224,6 +224,28 @@ def movers_gate_line(st):
     return line
 
 
+def delivery_counts(st):
+    """How many recorded observations actually became deliveries.
+
+    ONE definition, because the two documents disagreed: on 2026-12-28 the TXT
+    said "Alerts delivered: 13 … historical only: 88" while the telemetry JSON's
+    audit block said `alerts: 104`, the same number under a name that reads like
+    a delivery count. Both are now computed here.
+    """
+    events = st.get('events', [])
+    outbox = st.get('outbox', {})
+    sent = [v for v in outbox.values()
+            if v.get('status') == 'sent' or 'sent' in (v.get('deliveries') or {}).values()]
+    duplicates = [e for e in events if e.get('duplicate_of')]
+    return dict(recorded_events=len(events), delivered=len(sent),
+                duplicate_suppressed=len(duplicates),
+                not_delivered=len(outbox) - len(sent) - len(duplicates),
+                no_outbox_item=len(events) - len(outbox),
+                live=sum(1 for e in events if e.get('live')),
+                historical_only=sum(1 for e in events
+                                    if not e.get('live') and not e.get('duplicate_of')))
+
+
 def sections(st):
     """Plain-text sections shared by PDF, TXT and offline assertions."""
     setups = st.get('setups', {})
@@ -234,6 +256,7 @@ def sections(st):
                                    for sym, x in st.get('feed_health', {}).items() if sym not in dormant))
     dormant_note = f"; dormant excluded: {sorted(dormant)}" if dormant else ""
     outbox = st.get('outbox', {})
+    counts = delivery_counts(st)
     sent = [v for v in outbox.values() if v.get('status') == 'sent' or 'sent' in (v.get('deliveries') or {}).values()]
     duplicates = [e for e in events if e.get('duplicate_of')]
     modes = dict(Counter(e.get('sector_mode') or st.get('sector_mode') or 'unknown' for e in events)) or {
@@ -274,9 +297,9 @@ def sections(st):
                 f"Persistence-only sector board required: {st.get('sector_gate_required', False)}; decisions: {dict(Counter(e.get('sector_gate', {}).get('status', 'legacy') for e in events))}; snapshots: {len(st.get('sector_snapshots', []))}",
                 f"Event types: {dict(Counter(e.get('kind', '?') for e in events))}",
                 f"Recorded completed candles: {sum(len(b) for b in bars.values())} across {len(bars)} symbols.",
-                f"Alerts delivered: {len(sent)}; duplicate-suppressed (same candle already delivered): {len(duplicates)}; "
-                f"not delivered: {len(outbox) - len(sent) - len(duplicates)}; events with no outbox item: {len(events) - len(outbox)}",
-                f"Promoted after a board wait (live flag): {sum(bool(e.get('live')) for e in events)}; historical only: {sum(not bool(e.get('live')) and not e.get('duplicate_of') for e in events)}",
+                f"Alerts delivered: {counts['delivered']}; duplicate-suppressed (same candle already delivered): {counts['duplicate_suppressed']}; "
+                f"not delivered: {counts['not_delivered']}; events with no outbox item: {counts['no_outbox_item']}",
+                f"Promoted after a board wait (live flag): {counts['live']}; historical only: {counts['historical_only']}",
                 f"Delayed re-entry alerts (BOS found late, priced at discovery): {sum(bool(e.get('late')) for e in events)}"
                 + (f" | delays {dict(Counter(round(e['late']['delay_minutes'], 1) for e in events if e.get('late')))}" if any(e.get('late') for e in events) else ""),
                 f"Monitoring last checked: {st.get('monitoring_health', {}).get('at', st.get('health_notice', {}).get('checked_at', '?'))}; affected symbols: {len(st.get('monitoring_health', {}).get('affected', st.get('health_notice', {}).get('affected', [])))}",

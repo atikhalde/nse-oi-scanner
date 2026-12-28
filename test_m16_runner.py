@@ -2213,6 +2213,74 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(st['eod_done'])
 
 
+class EodReportTruthTests(unittest.TestCase):
+    """The delivered files must not contradict each other about one day.
+
+    2026-12-28: `telemetry_M16_2026-12-28_*.json` said `alerts: 104` next to an
+    EOD comparison that said 13 delivered, `symbols_with_feed: 0` next to 350
+    symbols, and `movers.ok: false / fetched: false` next to a movers tape with
+    62 exchange buckets. Each of those is a field a reader (or a later model)
+    would take as fact.
+    """
+
+    def test_symbols_with_feed_counts_the_field_the_runner_writes(self):
+        st = M.fresh_state(DAY)
+        st["feed_health"] = {"AXISBANK": dict(last_success=at("10:00").isoformat(), ok=True),
+                             "TCS": dict(last_success=None, ok=False)}
+        audit = R.telemetry_audit_block(st)
+        # `record_feed_success` writes last_success/ok; nothing writes last_ok,
+        # which is what the counter used to read (0 in every shipped file).
+        self.assertEqual(audit["symbols_with_feed"], 1)
+        self.assertEqual(audit["symbols"], 2)
+
+    def test_the_json_and_the_txt_agree_on_what_was_delivered(self):
+        import m16_audit
+        st = M.fresh_state(DAY)
+        delivered = dict(id="a", symbol="AXISBANK", side="BUY", kind="DIRECT_BOS_CONFIRMED",
+                         bar=at("09:50").isoformat(), price=100.0, live=True)
+        historical = dict(id="b", symbol="TCS", side="SELL", kind="CLOSE_CONFIRMED",
+                          bar=at("10:00").isoformat(), price=200.0, live=False)
+        duplicate = dict(historical, id="c", duplicate_of="b")
+        st["events"] = [delivered, historical, duplicate]
+        st["outbox"] = {"a": dict(event=delivered, status="sent"),
+                        "b": dict(event=historical, status="expired_unsent"),
+                        "c": dict(event=duplicate, status="duplicate_suppressed")}
+        audit = R.telemetry_audit_block(st)
+        counts = m16_audit.delivery_counts(st)
+        self.assertEqual(audit["delivery"], counts)
+        self.assertEqual((counts["recorded_events"], counts["delivered"]), (3, 1))
+        self.assertEqual(counts["duplicate_suppressed"], 1)
+        self.assertEqual(counts["historical_only"], 1)
+        # `alerts` is every recorded observation, and says so.
+        self.assertEqual(audit["alerts"], 3)
+        self.assertIn("delivery.delivered", audit["counts_note"])
+
+    def test_a_post_session_review_reports_the_tape_not_an_empty_live_view(self):
+        audit = dict(movers=dict(ok=False, source=None,
+                                 exchange=dict(fetched=False), own_bars=dict(available=False)))
+        coverage = dict(candles_with_list=62, candles_expected=62, pct=100.0,
+                        sources={"NSE": 62}, list_status={"OK": 62})
+        R.attach_movers_day_tape(audit, coverage)
+        self.assertTrue(audit["movers"]["ok"])
+        self.assertEqual(audit["movers"]["source"], "exchange tape (recorded during the session)")
+        self.assertEqual(audit["movers"]["day_tape"]["candles_with_list"], 62)
+        self.assertFalse(audit["movers"]["ok_at_review"])
+        self.assertIn("note", audit["movers"])
+
+    def test_a_live_review_keeps_its_own_verdict(self):
+        audit = dict(movers=dict(ok=True, source="NSE", exchange=dict(fetched=True)))
+        before = json.loads(json.dumps(audit))
+        R.attach_movers_day_tape(audit, dict(candles_with_list=72, pct=100.0, sources={"NSE": 72}))
+        self.assertEqual(audit["movers"]["source"], before["movers"]["source"])
+        self.assertNotIn("day_tape", audit["movers"])
+
+    def test_an_empty_tape_leaves_the_honest_failure_alone(self):
+        audit = dict(movers=dict(ok=False, source=None))
+        R.attach_movers_day_tape(audit, dict(candles_with_list=0, pct=0.0, sources={}))
+        self.assertFalse(audit["movers"]["ok"])
+        self.assertEqual(audit["movers"]["source"], None)
+
+
 class EodReviewCatchUpTests(unittest.TestCase):
     """The EOD bundle must survive a shift that died before its own review.
 

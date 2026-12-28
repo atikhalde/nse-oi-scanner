@@ -328,6 +328,37 @@ def _gap_minutes(older, newer):
     return (h2 * 60 + m2) - (h1 * 60 + m1)
 
 
+def session_labels(first=FIRST_CANDLE, last=LAST_CANDLE):
+    """Every five-minute bucket of a full session, inclusive."""
+    def minutes(hhmm):
+        hh, mm = (int(x) for x in hhmm.split(":"))
+        return hh * 60 + mm
+    out, minute = [], minutes(first)
+    while minute <= minutes(last):
+        out.append(f"{minute // 60:02d}:{minute % 60:02d}")
+        minute += CANDLE_MIN
+    return out
+
+
+def session_truth(candles, expected=None):
+    """What this trail actually covers, against a full session.
+
+    `session.last_bar` is the scheme's closing bar, not a claim about the day,
+    and `coverage.candles_expected` counted the cells against the candles that
+    were recorded — so a shift that stopped at 14:27 read as 97% complete in
+    every field while ten buckets were simply absent. On 2026-12-28 the movers
+    PDF was the only document that said "63/73 … 10 missing".
+    """
+    expected = session_labels() if expected is None else expected
+    recorded = [c for c in candles if c]
+    missing = [b for b in expected if b not in set(recorded)]
+    return dict(buckets_expected=len(expected), buckets_recorded=len(recorded),
+                buckets_missing=len(missing),
+                recorded_first_bar=recorded[0] if recorded else None,
+                recorded_last_bar=recorded[-1] if recorded else None,
+                complete=not missing, missing_labels=missing)
+
+
 def _wrap(day, kind, candles, series, groups, total_symbols):
     recorded = sum(len(v["cells"]) if isinstance(v, dict) and "cells" in v else len(v)
                    for v in series.values())
@@ -337,7 +368,10 @@ def _wrap(day, kind, candles, series, groups, total_symbols):
         "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
         "session": {"first_bar": FIRST_CANDLE, "last_bar": LAST_CANDLE,
                     "interval_minutes": CANDLE_MIN, "candles": len(candles),
-                    "candle_labels": candles},
+                    "candle_labels": candles,
+                    "note": "first_bar/last_bar are the scheme's session; "
+                            "recorded_* and buckets_missing say what this file has",
+                    **session_truth(candles)},
         "fields": {"sector": "persist_bull/persist_bear, rank_bull/rank_bear, "
                               "slope_bull_15/slope_bear_15, breadth_bull/breadth_bear, day_ret",
                    "stock": "score_buy/score_sell, rank_buy/rank_sell, of_buy/of_sell, close, "
@@ -352,7 +386,15 @@ def _wrap(day, kind, candles, series, groups, total_symbols):
                   "vwap_dist_pct": "percent from the session VWAP"},
         "coverage": {"series": total_symbols, "candles_expected": expected,
                      "cells_recorded": recorded,
-                     "pct": round(recorded / expected * 100, 2) if expected else None},
+                     "pct": round(recorded / expected * 100, 2) if expected else None,
+                     # `pct` is against the candles that made it into the file;
+                     # `pct_of_session` is against the full session, so a day
+                     # that ended early cannot read as complete.
+                     "pct_of_session": round(recorded / (total_symbols * len(session_labels())) * 100, 2)
+                     if total_symbols else None,
+                     "buckets_expected": len(session_labels()),
+                     "buckets_recorded": len(candles),
+                     "buckets_missing": len(session_truth(candles, session_labels())["missing_labels"])},
         "series": series,
     }
     return payload
@@ -630,7 +672,10 @@ def build_movers(day, records):
                 generated=datetime.now().astimezone().isoformat(timespec="seconds"),
                 session={"first_bar": FIRST_CANDLE, "last_bar": LAST_CANDLE,
                          "interval_minutes": CANDLE_MIN, "candles": len(candles),
-                         "candle_labels": candles},
+                         "candle_labels": candles,
+                         "note": "first_bar/last_bar are the scheme's session; "
+                                 "recorded_* and buckets_missing say what this file has",
+                         **session_truth(candles, session_labels(FIRST_CANDLE, "15:15"))},
                 fields={"list": "rank, symbol, series, ltp, prev_close, per_change, "
                                 "turnover, volume - as the exchange published it",
                         "series": "rank_first/rank_last/rank_best/rank_worst, "
@@ -640,6 +685,11 @@ def build_movers(day, records):
                        "candles": "5-minute candles the symbol was on that list"},
                 lists=lists, series=series,
                 coverage=dict(candles_expected=len(candles),
+                              buckets_expected=len(session_labels(FIRST_CANDLE, "15:15")),
+                              buckets_recorded=len(candles),
+                              buckets_missing=len(session_truth(
+                                  candles, session_labels(FIRST_CANDLE, "15:15"))["missing_labels"]),
+                              pct_of_session=round(len(candles) / len(session_labels(FIRST_CANDLE, "15:15")) * 100, 1),
                               candles_with_list=sources.get("NSE", 0),
                               candles_derived=sources.get("own-bars", 0),
                               pct=round(sources.get("NSE", 0) / len(candles) * 100, 1) if candles else 0.0,

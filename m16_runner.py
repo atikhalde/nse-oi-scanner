@@ -227,19 +227,60 @@ def telemetry_audit_block(st):
                       enabled=m16_movers.enabled())
     except Exception as exc:
         movers = dict(error=f"{type(exc).__name__}: {exc}"[:120])
+    try:
+        import m16_audit
+        delivery = m16_audit.delivery_counts(st)
+    except Exception as exc:
+        delivery = dict(error=f"{type(exc).__name__}: {exc}"[:120])
     return dict(date=st.get("date"), alerts=len(st.get("events", [])), kinds=kinds, movers=movers,
+                delivery=delivery,
+                counts_note="`alerts` and `entries` count every recorded observation, blocked and "
+                            "historical included; `delivery.delivered` is what reached the chats and "
+                            "`entries` counts observations of entry kinds, not delivered entries",
                 entries=kinds.get("CLOSE_CONFIRMED", 0) + kinds.get("CLOSE_ONLY", 0)
                         + kinds.get("DIRECT_BOS_CONFIRMED", 0),
                 tracked_setups=len(setups), setup_phases=phases,
                 sector_snapshots=len(st.get("sector_snapshots") or []),
                 telemetry_candles=len(st.get("telemetry_candles") or []),
                 sector_mode=sector_mode(), sector_refresh_failures=len(st.get("sector_refresh_failures") or []),
-                symbols_with_feed=sum(1 for rec in health.values() if rec.get("last_ok")),
+                # `record_feed_success` writes `last_success`/`ok`; the old
+                # predicate read a `last_ok` key nothing ever set, so this
+                # counter was 0 in every file ever delivered (2026-12-24 and
+                # 2026-12-28 both ship `symbols_with_feed: 0` with 350 symbols).
+                symbols_with_feed=sum(1 for rec in health.values()
+                                      if rec.get("last_success") or rec.get("ok")),
                 symbols=len(health),
                 audit_files=[f"reports/M16/activity_M16_{st.get('date')}.txt",
                              f"reports/M16/audit_M16_{st.get('date')}.pdf",
                              f"reports/M16/telemetry_M16_{st.get('date')}_stocks.json",
                              f"reports/M16/telemetry_M16_{st.get('date')}_sectors.json"])
+
+
+def attach_movers_day_tape(audit, coverage):
+    """The day's tape is the evidence when the review runs after the bell.
+
+    `audit.movers` is `m16_movers.health()` — the live process's view at review
+    time. On 2026-12-28 the review was rebuilt from committed state at 19:30, so
+    it read `ok=false, fetched=false, source=null` while the same document's
+    `movers_lists` showed 62 of 62 buckets taken from the exchange that session.
+    A reader had two contradictory claims about one day in one file.
+    """
+    movers = audit.get("movers")
+    if not isinstance(movers, dict) or not isinstance(coverage, dict):
+        return audit
+    counted = int(coverage.get("candles_with_list") or 0)
+    movers["ok_at_review"] = bool(movers.get("ok"))
+    if counted and not movers.get("ok"):
+        movers["day_tape"] = dict(candles_with_list=counted,
+                                  sources=coverage.get("sources") or {},
+                                  pct=coverage.get("pct"),
+                                  match=coverage.get("match"))
+        movers["ok"] = True
+        movers["source"] = "exchange tape (recorded during the session)"
+        movers["note"] = ("ok/source describe the live process at review time; when "
+                          "day_tape is present the tape is the day's evidence and a "
+                          "post-session review has no live list to show")
+    return audit
 
 
 def deliver_telemetry(st):
@@ -257,6 +298,7 @@ def deliver_telemetry(st):
     movers = m16_telemetry.build_movers(st["date"], records)
     audit = telemetry_audit_block(st)
     audit["movers_lists"] = movers["coverage"]
+    attach_movers_day_tape(audit, movers["coverage"])
     reports = {}
     for payload, kind, caption in (
             (stocks, "stocks", f"M16 telemetry {st['date']} - 349 stocks, every 5 min (JSON)"),
