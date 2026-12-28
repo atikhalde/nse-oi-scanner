@@ -322,3 +322,9 @@ before; a pair identical to an existing destination is deduplicated. With both
 secrets absent — the default — the destination list is byte-for-byte what it was
 before this bot existed. `readiness-check` exposes the state as
 `environment.bos_telegram_configured`.
+
+To prove either scoped bot can actually deliver — readiness only says the
+variables are present, and `test-alert` pings the primary and mirror only — run
+the manual workflow mode **`probe-bots`** (`python m16_runner.py --probe-bots`).
+It sends one labelled message per configured destination, names the scope being
+verified, and fails loudly on a chat that refuses.

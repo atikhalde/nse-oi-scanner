@@ -2645,6 +2645,82 @@ class MoversSendGateTests(unittest.TestCase):
         self.assertEqual(st['outbox']['dup']['status'], 'movers_rejected')
 
 
+class BotProbeTests(unittest.TestCase):
+    """--probe-bots is the only way to prove a scoped bot really delivers.
+
+    The self-test deliberately stays on the primary and mirror, so nothing else
+    can tell an operator whether a BOS/pullback-only chat id works before the
+    first live entry of the day.
+    """
+
+    def configure(self, **extra):
+        env = dict(M16_BOT_TOKEN='primary-secret', M16_CHAT_ID='primary-chat')
+        env.update(extra)
+        patcher = patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_probe_reaches_every_configured_destination_once(self):
+        self.configure(M16_BOT_TOKEN_2='mirror-secret', M16_CHAT_ID_2='mirror-chat',
+                       M16_PULLBACK_BOT_TOKEN='pullback-secret',
+                       M16_PULLBACK_CHAT_ID='pullback-chat',
+                       M16_BOS_BOT_TOKEN='bos-secret', M16_BOS_CHAT_ID='bos-chat')
+        with patch.object(R.tg, 'send_message_to', return_value=True) as send:
+            self.assertTrue(R.probe_bots())
+        self.assertEqual([c.args[0] for c in send.call_args_list],
+                         ['primary-secret', 'mirror-secret', 'pullback-secret', 'bos-secret'])
+        texts = {c.args[0]: c.args[2] for c in send.call_args_list}
+        # Each message says which scope that chat is being verified for, so an
+        # operator who configured the wrong chat can tell from the message.
+        self.assertIn('PULLBACK_* re-entries only', texts['pullback-secret'])
+        self.assertIn('RUNNING_BREAK', texts['bos-secret'])
+        self.assertIn('DIRECT_BOS_CONFIRMED', texts['bos-secret'])
+        self.assertIn('not a signal', texts['bos-secret'])
+        self.assertIn('everything', texts['primary-secret'])
+
+    def test_absent_scoped_bots_are_simply_not_probed(self):
+        self.configure()
+        with patch.object(R.tg, 'send_message_to', return_value=True) as send:
+            self.assertTrue(R.probe_bots())
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['primary-secret'])
+
+    def test_half_configured_scoped_bot_is_skipped_with_a_warning(self):
+        self.configure(M16_BOS_BOT_TOKEN='bos-secret')
+        with patch.object(R.tg, 'send_message_to', return_value=True) as send,                 patch('builtins.print') as output:
+            self.assertTrue(R.probe_bots())
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['primary-secret'])
+        self.assertIn('M16 BOS bot incomplete',
+                      '\n'.join(str(c.args[0]) for c in output.call_args_list))
+
+    def test_a_repeated_destination_is_probed_once(self):
+        self.configure(M16_BOS_BOT_TOKEN='primary-secret', M16_BOS_CHAT_ID='primary-chat')
+        with patch.object(R.tg, 'send_message_to', return_value=True) as send:
+            self.assertTrue(R.probe_bots())
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['primary-secret'])
+
+    def test_a_failing_destination_is_named_and_fails_the_probe(self):
+        self.configure(M16_BOS_BOT_TOKEN='bos-secret', M16_BOS_CHAT_ID='bos-chat')
+
+        def send(token, chat, text, silent=False):
+            return token != 'bos-secret'
+
+        with patch.object(R.tg, 'send_message_to', side_effect=send), \
+                patch.object(R.tg, 'last_fail',
+                             return_value='sendMessage HTTP 404 \u2014 Not Found'), \
+                patch('builtins.print') as output:
+            self.assertFalse(R.probe_bots())
+        printed = '\n'.join(str(c.args[0]) for c in output.call_args_list)
+        self.assertIn('BOS bot', printed)
+        self.assertIn('FAILED', printed)
+        self.assertIn('HTTP 404', printed)
+
+    def test_dry_run_touches_no_destination(self):
+        self.configure(M16_BOS_BOT_TOKEN='bos-secret', M16_BOS_CHAT_ID='bos-chat')
+        with patch.object(R.tg, 'send_message_to') as send:
+            self.assertTrue(R.probe_bots(dry_run=True))
+        send.assert_not_called()
+
+
 class MirrorTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, dict(M16_BOT_TOKEN='primary-secret', M16_CHAT_ID='primary-chat',
@@ -3933,6 +4009,25 @@ class OperationalHygieneTests(unittest.TestCase):
         pr = (root / ".github/workflows/16_m16_checks.yml").read_text()
         self.assertIn('M16_PULLBACK_BOT_TOKEN: ""', pr)
         self.assertIn('M16_PULLBACK_CHAT_ID: ""', pr)
+
+    def test_bot_probe_workflow_mode_is_wired(self):
+        # --probe-bots is the only way to prove a scoped bot delivers before its
+        # first live entry, so the manual mode must exist in the dispatch list,
+        # run on any day, and stay out of the session and EOD steps.
+        import yaml
+        root = Path(__file__).parent
+        workflow = yaml.safe_load((root / ".github/workflows/16_live_m16.yml").read_text())
+        triggers = workflow.get("on") or workflow.get(True)
+        self.assertIn("probe-bots",
+                      triggers["workflow_dispatch"]["inputs"]["mode"]["options"])
+        steps = workflow["jobs"]["continuation"]["steps"]
+        market = next(s for s in steps if s.get("id") == "market")
+        self.assertIn('"probe-bots"', market["run"])
+        session = next(s for s in steps if "M16 dedicated session" in s.get("name", ""))
+        self.assertIn("probe-bots) python -u m16_runner.py --probe-bots", session["run"])
+        for name in ("Preserve M16 state and review", "Hand off supervised shift"):
+            step = next(s for s in steps if name in s.get("name", ""))
+            self.assertIn("inputs.mode != 'probe-bots'", step["if"])
 
     def test_bos_bot_workflow_wiring_is_offline_safe(self):
         # Same contract as the pullback bot: the live job may pass the real

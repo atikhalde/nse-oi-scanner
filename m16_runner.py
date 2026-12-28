@@ -725,6 +725,76 @@ def test_alert(dry_run=False):
     return all(results)
 
 
+def probe_bots(dry_run=False):
+    """Prove every configured destination really delivers — scoped bots included.
+
+    The self-test stays on the primary and mirror on purpose: a sample signal
+    must not reach an alert-only bot, or the promise that it receives BOS (or
+    pullback) alerts and nothing else would be false. That left no way to
+    confirm a scoped bot works before its first live entry, so this probe sends
+    one clearly-labelled connectivity message to each configured destination and
+    names the scope it is being verified for. Manual use only: no session path
+    calls it, and it writes nothing to state.
+    """
+    now = shared.now_ist()
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+    destinations = []
+    token, chat = credentials()
+    destinations.append(("primary (M16_BOT_TOKEN / M16_CHAT_ID)",
+                         "everything: entries, risk updates, reports, self-test",
+                         token, chat))
+    token, chat = os.getenv("M16_BOT_TOKEN_2", "").strip(), os.getenv("M16_CHAT_ID_2", "").strip()
+    if bool(token) != bool(chat):
+        print("M16 mirror incomplete: configure both M16_BOT_TOKEN_2 and M16_CHAT_ID_2; "
+              "mirror not probed")
+    elif token:
+        destinations.append(("mirror (M16_BOT_TOKEN_2 / M16_CHAT_ID_2)",
+                             "everything: entries, risk updates, reports, self-test",
+                             token, chat))
+    for prefix, label, scope in (
+            ("M16_PULLBACK", "pullback bot", "PULLBACK_* re-entries only"),
+            ("M16_BOS", "BOS bot",
+             "every BOS alert: RUNNING_BREAK, CLOSE_CONFIRMED, CLOSE_ONLY, "
+             "CLOSE_FAILED, CLOSE_UNAVAILABLE, DIRECT_BOS_CONFIRMED")):
+        token = os.getenv(f"{prefix}_BOT_TOKEN", "").strip()
+        chat = os.getenv(f"{prefix}_CHAT_ID", "").strip()
+        if bool(token) != bool(chat):
+            print(f"M16 {label} incomplete: configure both {prefix}_BOT_TOKEN and "
+                  f"{prefix}_CHAT_ID; {label} not probed")
+        elif token:
+            destinations.append((f"{label} ({prefix}_BOT_TOKEN / {prefix}_CHAT_ID)",
+                                 scope, token, chat))
+    results, seen = [], {}
+    for name, scope, token, chat in destinations:
+        key = target_id(token, chat)
+        if key in seen:
+            print(f"M16 bot probe: {name} repeats {seen[key]}; one message only")
+            continue
+        seen[key] = name
+        text = (f"M16 bot probe {stamp} IST\n"
+                f"destination: {name}\n"
+                f"will receive: {scope}\n"
+                "Connectivity check only — not a signal, no entry, no order.")
+        if dry_run:
+            print(f"[DRY] " + text.replace("\n", " | "))
+            continue
+        reason = ""
+        try:
+            ok = bool(tg.send_message_to(token, chat, text))
+            if not ok:
+                reason = tg.last_fail(chat) or "no failure detail"
+        except Exception as exc:
+            ok, reason = False, f"{type(exc).__name__}: {exc}"
+        results.append(ok)
+        print(f"M16 bot probe: {name} {'OK' if ok else 'FAILED'}"
+              + ("" if ok else f" ({reason})"))
+    if dry_run:
+        print(f"[DRY] M16 bot probe: {len(seen)} destination(s) would be contacted")
+        return True
+    print(f"M16 bot probe: {sum(results)}/{len(results)} destination(s) confirmed")
+    return all(results)
+
+
 def load(day):
     if not STATE.exists():
         return model.fresh_state(day)
@@ -3907,6 +3977,9 @@ def main():
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--test-alert", action="store_true")
+    parser.add_argument("--probe-bots", action="store_true",
+                        help="Send one labelled connectivity message to every configured "
+                             "destination, scoped bots included; no entry, no state")
     parser.add_argument("--probe-app-links", action="store_true")
     parser.add_argument("--probe-symbol", default="AXISBANK")
     parser.add_argument("--feed-probe", action="store_true")
@@ -3947,6 +4020,10 @@ def main():
     if args.test_alert:
         if not test_alert(args.dry_run):
             raise SystemExit("M16 test alert failed for one or more destinations")
+        return
+    if args.probe_bots:
+        if not probe_bots(args.dry_run):
+            raise SystemExit("M16 bot probe failed for one or more destinations")
         return
     now = shared.now_ist()
     status, reason = m16_calendar.session_status(now)
