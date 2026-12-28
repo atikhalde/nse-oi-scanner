@@ -301,3 +301,21 @@ not use the additional bot. If only one of its two credentials is present, it is
 ignored and the existing destinations continue as before. No credentials are
 stored in the repository; configure the two secrets in GitHub Actions before a
 live session.
+
+## 11. Additional BOS-only Telegram bot
+
+The mirror image of §10, for the other entry kind. An optional fourth
+destination can be configured with the GitHub Actions secrets
+`M16_BOS_BOT_TOKEN` and `M16_BOS_CHAT_ID`. It is added only while delivering an
+event whose kind is exactly `DIRECT_BOS_CONFIRMED` (the constant is
+`m16_model.BOS_ENTRY_KIND`).
+
+The existing primary and mirror destinations are unchanged: both still receive
+every BOS alert. Pullback re-entries, risk updates, reports, health notices,
+app-link probes and the normal self-test do not use the additional bot. If only
+one of its two credentials is present, it is ignored with an
+`M16 BOS bot incomplete` warning and the existing destinations continue as
+before; a pair identical to an existing destination is deduplicated. With both
+secrets absent — the default — the destination list is byte-for-byte what it was
+before this bot existed. `readiness-check` exposes the state as
+`environment.bos_telegram_configured`.

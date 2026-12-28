@@ -45,6 +45,11 @@ jobs:
       # Optional additional bot: PULLBACK_EMA_RECLAIM entry alerts only.
       M16_PULLBACK_BOT_TOKEN: ${{ secrets.M16_PULLBACK_BOT_TOKEN }}
       M16_PULLBACK_CHAT_ID: ${{ secrets.M16_PULLBACK_CHAT_ID }}
+      # Optional additional bot: DIRECT_BOS_CONFIRMED entry alerts only.
+      # Separate from the primary, the mirror and the pullback bot; leave the
+      # pair unset to keep exactly the destinations used before it existed.
+      M16_BOS_BOT_TOKEN: ${{ secrets.M16_BOS_BOT_TOKEN }}
+      M16_BOS_CHAT_ID: ${{ secrets.M16_BOS_CHAT_ID }}
       # Broker bars for the scanner (root cause #1, 2026-12-17): closed bars
       # come from Dhan — the broker the chart uses — whenever this is set, so
       # master_scanner sees the same bars as the chart. Yahoo stays the
@@ -262,6 +267,8 @@ jobs:
           M16_CHAT_ID_2: ""
           M16_PULLBACK_BOT_TOKEN: ""
           M16_PULLBACK_CHAT_ID: ""
+          M16_BOS_BOT_TOKEN: ""
+          M16_BOS_CHAT_ID: ""
         run: |
           TEST_ROOT=$(mktemp -d)
           trap 'rm -rf "$TEST_ROOT"' EXIT

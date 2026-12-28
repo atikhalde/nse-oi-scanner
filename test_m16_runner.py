@@ -2728,6 +2728,91 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in send.call_args_list],
                              ['primary-secret', 'mirror-secret', 'pullback-secret'])
 
+    def test_bos_destination_configuration_is_scoped(self):
+        existing = [('primary-secret', 'primary-chat'),
+                    ('mirror-secret', 'mirror-chat')]
+        with patch.dict(os.environ, {
+                'M16_BOS_BOT_TOKEN': 'bos-secret',
+                'M16_BOS_CHAT_ID': 'bos-chat'}):
+            # Reports, health notices, self-tests and non-BOS alerts keep the
+            # original destination list even when the BOS bot is configured.
+            self.assertEqual(R.telegram_targets(), existing)
+            self.assertEqual(R.telegram_targets(event_kind='CLOSE_CONFIRMED'), existing)
+            self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_RECLAIM_KIND), existing)
+            self.assertEqual(
+                R.telegram_targets(event_kind=M.BOS_ENTRY_KIND),
+                existing + [('bos-secret', 'bos-chat')])
+            # A bot that repeats an existing destination must not duplicate the
+            # Telegram send.
+            with patch.dict(os.environ, {'M16_BOS_BOT_TOKEN': 'primary-secret',
+                                         'M16_BOS_CHAT_ID': 'primary-chat'}):
+                self.assertEqual(
+                    R.telegram_targets(event_kind=M.BOS_ENTRY_KIND), existing)
+            # Partial optional configuration is a warning, never a fatal error,
+            # and never disables the existing bots.
+            with patch.dict(os.environ, {'M16_BOS_CHAT_ID': ''}), \
+                    patch('builtins.print') as output:
+                self.assertEqual(
+                    R.telegram_targets(event_kind=M.BOS_ENTRY_KIND), existing)
+                self.assertIn('M16 BOS bot incomplete',
+                              '\n'.join(str(call.args[0]) for call in output.call_args_list))
+
+    def test_only_bos_entry_alert_reaches_the_bos_bot(self):
+        with patch.dict(os.environ, {
+                'M16_BOS_BOT_TOKEN': 'bos-secret',
+                'M16_BOS_CHAT_ID': 'bos-chat'}):
+            for kind in ('CLOSE_CONFIRMED', M.PULLBACK_RECLAIM_KIND, 'RUNNING_BREAK',
+                         'CLOSE_FAILED'):
+                with self.subTest(kind=kind):
+                    st = self.event_state()
+                    event = next(iter(st['outbox'].values()))['event']
+                    event['kind'] = kind
+                    when = at('09:52:01')
+                    if kind != 'RUNNING_BREAK':
+                        # A close-based event is observed after the 09:50 bar
+                        # closes; the fixture above starts as a running break.
+                        event['observed'] = at('09:55:00').isoformat()
+                        when = at('09:55:01')
+                    with patch.object(R, 'save'), patch.object(
+                            R, 'alert_text', return_value='alert'), patch.object(
+                            R.tg, 'send_message_to', return_value=True) as send:
+                        R.flush(st, when)
+                    self.assertEqual([call.args[0] for call in send.call_args_list],
+                                     ['primary-secret', 'mirror-secret'])
+
+            st = self.event_state()
+            event = next(iter(st['outbox'].values()))['event']
+            event['kind'] = M.BOS_ENTRY_KIND
+            event['observed'] = at('09:55:00').isoformat()
+            with patch.object(R, 'save'), patch.object(
+                    R, 'alert_text', return_value='alert'), patch.object(
+                    R.tg, 'send_message_to', return_value=True) as send:
+                R.flush(st, at('09:55:01'))
+            # The primary and the mirror still receive the BOS entry exactly as
+            # before; the BOS-only bot is an additional destination, not a
+            # replacement.
+            self.assertEqual([call.args[0] for call in send.call_args_list],
+                             ['primary-secret', 'mirror-secret', 'bos-secret'])
+
+    def test_the_two_scoped_bots_are_independent(self):
+        existing = [('primary-secret', 'primary-chat'),
+                    ('mirror-secret', 'mirror-chat')]
+        with patch.dict(os.environ, {
+                'M16_BOS_BOT_TOKEN': 'bos-secret', 'M16_BOS_CHAT_ID': 'bos-chat',
+                'M16_PULLBACK_BOT_TOKEN': 'pullback-secret',
+                'M16_PULLBACK_CHAT_ID': 'pullback-chat'}):
+            self.assertEqual(R.telegram_targets(), existing)
+            self.assertEqual(R.telegram_targets(event_kind=M.BOS_ENTRY_KIND),
+                             existing + [('bos-secret', 'bos-chat')])
+            self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_RECLAIM_KIND),
+                             existing + [('pullback-secret', 'pullback-chat')])
+            self.assertEqual(R.telegram_targets(event_kind=M.OPT_PULLBACK_KIND),
+                             existing + [('pullback-secret', 'pullback-chat')])
+            self.assertEqual(R.telegram_targets(event_kind=M.PULLBACK_3DIP_SECTOR_KIND),
+                             existing + [('pullback-secret', 'pullback-chat')])
+            self.assertEqual(R.telegram_targets(event_kind='CLOSE_CONFIRMED'),
+                             existing)
+
     def test_alert_both_targets_and_failed_mirror_only_retry(self):
         st = self.event_state()
         with patch.object(R, 'save'), patch.object(R.tg, 'send_message_to', side_effect=[True, False, True]) as send:
@@ -3746,12 +3831,17 @@ class OperationalHygieneTests(unittest.TestCase):
         script = (Path(__file__).parent / "m16_regressions.sh").read_text()
         for cleared in ("-u M16_MOVERS_FETCH", "-u M16_MOVERS_GATE",
                         "-u M16_MOVERS_GATE_UNAVAILABLE", "-u M16_SECTOR_MODE",
-                        "-u M16_PULLBACK_BOT_TOKEN", "-u M16_PULLBACK_CHAT_ID"):
+                        "-u M16_PULLBACK_BOT_TOKEN", "-u M16_PULLBACK_CHAT_ID",
+                        "-u M16_BOS_BOT_TOKEN", "-u M16_BOS_CHAT_ID"):
             self.assertIn(cleared, script)
         self.assertIn("M16_MOVERS_GATE=gate", script)
         self.assertIn("M16_MOVERS_GATE_UNAVAILABLE=block", script)
         self.assertIn("M16_PULLBACK_BOT_TOKEN= ", script)
         self.assertIn("M16_PULLBACK_CHAT_ID= ", script)
+        # The BOS-only bot must be blank for the suite too: a developer with it
+        # exported would otherwise change which destinations the tests observe.
+        self.assertIn("M16_BOS_BOT_TOKEN= ", script)
+        self.assertIn("M16_BOS_CHAT_ID= ", script)
         self.assertIn("test_m16_movers", script)
 
     def test_pullback_bot_workflow_wiring_is_offline_safe(self):
@@ -3765,6 +3855,21 @@ class OperationalHygieneTests(unittest.TestCase):
         pr = (root / ".github/workflows/16_m16_checks.yml").read_text()
         self.assertIn('M16_PULLBACK_BOT_TOKEN: ""', pr)
         self.assertIn('M16_PULLBACK_CHAT_ID: ""', pr)
+
+    def test_bos_bot_workflow_wiring_is_offline_safe(self):
+        # Same contract as the pullback bot: the live job may pass the real
+        # secrets, but every offline step must blank them so the suite never
+        # observes a configured scoped destination.
+        root = Path(__file__).parent
+        live = (root / ".github/workflows/16_live_m16.yml").read_text()
+        self.assertIn("M16_BOS_BOT_TOKEN: ${{ secrets.M16_BOS_BOT_TOKEN }}", live)
+        self.assertIn("M16_BOS_CHAT_ID: ${{ secrets.M16_BOS_CHAT_ID }}", live)
+        offline = live.split("M16 offline regressions", 1)[1]
+        self.assertIn('M16_BOS_BOT_TOKEN: ""', offline)
+        self.assertIn('M16_BOS_CHAT_ID: ""', offline)
+        pr = (root / ".github/workflows/16_m16_checks.yml").read_text()
+        self.assertIn('M16_BOS_BOT_TOKEN: ""', pr)
+        self.assertIn('M16_BOS_CHAT_ID: ""', pr)
 
     def test_the_pull_request_gate_covers_every_module_the_suite_imports(self):
         # A paths filter is a promise that the gate runs whenever the suite
