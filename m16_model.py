@@ -73,7 +73,11 @@ def suppress_duplicates():
 # SELL-EX1 11/16, NORMAL SELL 8/12 at a +/-0.5% barrier) against the bare BUY-EX
 # base exception (15/38). Informational only: tier B is still delivered.
 TIER_A_SIGNALS = {"BUY-EX17", "SELL-EX1", "NORMAL SELL"}
-ENTRY_KINDS = {"RUNNING_BREAK", "CLOSE_CONFIRMED", "CLOSE_ONLY", "DIRECT_BOS_CONFIRMED"}
+# The BOS confirmation entry — the plain "price broke structure" alert. It has a
+# name of its own because an operator can route it to its own Telegram bot
+# (M16_BOS_BOT_TOKEN / M16_BOS_CHAT_ID) without touching the other destinations.
+BOS_ENTRY_KIND = "DIRECT_BOS_CONFIRMED"
+ENTRY_KINDS = {"RUNNING_BREAK", "CLOSE_CONFIRMED", "CLOSE_ONLY", BOS_ENTRY_KIND}
 
 # The pullback-reclaim entry is a SECOND, independent entry alert. It is not a
 # BOS confirmation: it fires when a dip after an original entry is reclaimed.

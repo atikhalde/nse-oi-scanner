@@ -650,6 +650,13 @@ Optional **third bot, pullback re-entry alerts only**:
 
 This destination is considered only for `PULLBACK_EMA_RECLAIM` entry alerts. It does not receive BOS/risk alerts, reports, health notices, app-link probes or the normal self-test. The primary and mirror behaviour above is unchanged; a half-configured pullback bot is ignored with a warning.
 
+Optional **fourth bot, BOS entry alerts only**:
+
+- `M16_BOS_BOT_TOKEN`
+- `M16_BOS_CHAT_ID`
+
+This destination is considered only for `DIRECT_BOS_CONFIRMED` entry alerts — the plain "price broke structure" alert. It does not receive pullback re-entries, risk alerts, reports, health notices, app-link probes or the normal self-test. The primary and mirror still receive every BOS alert exactly as before; this bot is an *additional* copy, not a replacement, so leaving both secrets unset changes nothing. A half-configured BOS bot is ignored with a warning (`M16 BOS bot incomplete`), and a pair that repeats an existing destination is deduplicated so one alert never produces two identical sends. `readiness-check` reports `bos_telegram_configured` and `pullback_telegram_configured` in its `environment` block; no credential is ever written to state or reports.
+
 Do **not** paste credentials in chat or commit them. These names never fall back to M6/default credentials. `DHAN_TOKEN` remains the optional shared market-data fallback token, not a bot token.
 
 After the code is merged and the secrets are set, manually run workflow **16. LIVE M16 — pullback BOS continuation (alerts-only)** with mode `test-alert`. Verify the dedicated bot receives it, then run mode `session` from 09:15 IST. Entries stop at 12:30, but seeded-stock observation continues to market close. Reports are generated at approximately 15:31 IST. The workflow includes a schedule backup and the existing M15 workflow-completion trigger, but GitHub scheduling is best effort. No bot creation or successful live send is implied by offline tests.

@@ -420,13 +420,39 @@ def credentials():
     return token, chat
 
 
-def telegram_targets(event_kind=None):
-    """Existing destinations, plus a pullback-only bot for reclaim entries.
+def _optional_bot(prefix, label, hint, targets):
+    """An extra destination from `<prefix>_BOT_TOKEN` + `<prefix>_CHAT_ID`.
 
-    The primary and optional mirror keep their original behaviour. The additional
-    bot is considered only for pullback re-entry kinds (including the additive
-    3-dip sector entry); reports, health notices, self-tests and every other
-    alert kind therefore never reach it.
+    A half-configured pair is ignored with a warning, never fatal, and a pair
+    that repeats an existing destination is deduplicated so one alert never
+    produces two identical sends.
+    """
+    token = os.getenv(f"{prefix}_BOT_TOKEN", "").strip()
+    chat = os.getenv(f"{prefix}_CHAT_ID", "").strip()
+    if bool(token) != bool(chat):
+        print(f"M16 {label} incomplete: configure both {prefix}_BOT_TOKEN and "
+              f"{prefix}_CHAT_ID; {hint}")
+        return None
+    if token and (token, chat) not in targets:
+        return (token, chat)
+    return None
+
+
+def telegram_targets(event_kind=None):
+    """Existing destinations, plus the optional scoped bots for entry alerts.
+
+    The primary and mirror keep their original behaviour and receive everything.
+    Two extra destinations may be configured, each scoped by the kind of the
+    event being delivered:
+
+      * `M16_PULLBACK_BOT_*`  — the pullback re-entry kinds (including the
+        additive 3-dip sector entry);
+      * `M16_BOS_BOT_*`       — the BOS confirmation entry only.
+
+    Both are considered only while delivering an alert of their own kind, so
+    reports, health notices, self-tests and every other alert kind never reach
+    them. With no `event_kind` (reports, probes, self-tests) the list is exactly
+    what it was before either bot existed.
     """
     targets = [credentials()]
     token = os.getenv("M16_BOT_TOKEN_2", "").strip()
@@ -437,13 +463,13 @@ def telegram_targets(event_kind=None):
         targets.append((token, chat))
     if event_kind in {model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
                       model.PULLBACK_3DIP_SECTOR_KIND}:
-        token = os.getenv("M16_PULLBACK_BOT_TOKEN", "").strip()
-        chat = os.getenv("M16_PULLBACK_CHAT_ID", "").strip()
-        if bool(token) != bool(chat):
-            print("M16 pullback bot incomplete: configure both M16_PULLBACK_BOT_TOKEN and "
-                  "M16_PULLBACK_CHAT_ID; pullback-only bot ignored")
-        elif token and (token, chat) not in targets:
-            targets.append((token, chat))
+        extra = _optional_bot("M16_PULLBACK", "pullback bot", "pullback-only bot ignored", targets)
+        if extra:
+            targets.append(extra)
+    if event_kind == model.BOS_ENTRY_KIND:
+        extra = _optional_bot("M16_BOS", "BOS bot", "BOS-only bot ignored", targets)
+        if extra:
+            targets.append(extra)
     return targets
 
 
@@ -1825,10 +1851,12 @@ def flush(st, now, dry_run=False):
                                         or "no definitive list pass")
                 return False
             return True
-        target_kwargs = ({"event_kind": e["kind"]}
-                         if e.get("kind") in {model.PULLBACK_RECLAIM_KIND,
-                                              model.OPT_PULLBACK_KIND,
-                                              model.PULLBACK_3DIP_SECTOR_KIND} else {})
+        # Only a scoped entry alert passes its kind: a BOS entry unlocks the
+        # BOS-only bot, a pullback entry the pullback-only bot, and every other
+        # kind keeps the original two destinations.
+        scoped = e.get("kind") in ({model.PULLBACK_RECLAIM_KIND, model.OPT_PULLBACK_KIND,
+                                    model.PULLBACK_3DIP_SECTOR_KIND, model.BOS_ENTRY_KIND})
+        target_kwargs = {"event_kind": e["kind"]} if scoped else {}
         delivered = deliver_targets(st, ledger, lambda token, chat:
                                     tg.send_message_to(token, chat, alert_text(e, markup=True)),
                                     can_send=can_send, **target_kwargs)
@@ -3830,6 +3858,11 @@ def readiness_check(target_day=None, probe_movers=None):
         environment=dict(
             primary_telegram_configured=bool(os.getenv("M16_BOT_TOKEN") and os.getenv("M16_CHAT_ID")),
             mirror_telegram_configured=bool(os.getenv("M16_BOT_TOKEN_2") and os.getenv("M16_CHAT_ID_2")),
+            # Scoped destinations: BOS entry alerts and pullback re-entry alerts
+            # each have an optional bot of their own. Absent is the normal state.
+            bos_telegram_configured=bool(os.getenv("M16_BOS_BOT_TOKEN") and os.getenv("M16_BOS_CHAT_ID")),
+            pullback_telegram_configured=bool(os.getenv("M16_PULLBACK_BOT_TOKEN")
+                                              and os.getenv("M16_PULLBACK_CHAT_ID")),
         ),
     )
     print(json.dumps(report, indent=2))
