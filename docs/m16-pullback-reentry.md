@@ -304,15 +304,18 @@ live session.
 
 ## 11. Additional BOS-only Telegram bot
 
-The mirror image of §10, for the other entry kind. An optional fourth
+The mirror image of §10, for the whole BOS family of alerts. An optional fourth
 destination can be configured with the GitHub Actions secrets
 `M16_BOS_BOT_TOKEN` and `M16_BOS_CHAT_ID`. It is added only while delivering an
-event whose kind is exactly `DIRECT_BOS_CONFIRMED` (the constant is
-`m16_model.BOS_ENTRY_KIND`).
+event whose kind is in `m16_model.BOS_ALERT_KINDS` — everything the BOS engine
+raises: `RUNNING_BREAK`, `CLOSE_CONFIRMED`, `CLOSE_ONLY`, `CLOSE_FAILED`,
+`CLOSE_UNAVAILABLE` and `DIRECT_BOS_CONFIRMED` (`BOS_ENTRY_KIND`). Scoping it to
+the confirmation alone would have shown the outcome without the running alert
+that preceded it.
 
 The existing primary and mirror destinations are unchanged: both still receive
-every BOS alert. Pullback re-entries, risk updates, reports, health notices,
-app-link probes and the normal self-test do not use the additional bot. If only
+every BOS alert. Pullback re-entries, reports, health notices, app-link probes
+and the normal self-test do not use the additional bot. If only
 one of its two credentials is present, it is ignored with an
 `M16 BOS bot incomplete` warning and the existing destinations continue as
 before; a pair identical to an existing destination is deduplicated. With both

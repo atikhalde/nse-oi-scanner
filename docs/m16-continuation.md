@@ -650,12 +650,12 @@ Optional **third bot, pullback re-entry alerts only**:
 
 This destination is considered only for `PULLBACK_EMA_RECLAIM` entry alerts. It does not receive BOS/risk alerts, reports, health notices, app-link probes or the normal self-test. The primary and mirror behaviour above is unchanged; a half-configured pullback bot is ignored with a warning.
 
-Optional **fourth bot, BOS entry alerts only**:
+Optional **fourth bot, BOS alerts only**:
 
 - `M16_BOS_BOT_TOKEN`
 - `M16_BOS_CHAT_ID`
 
-This destination is considered only for `DIRECT_BOS_CONFIRMED` entry alerts — the plain "price broke structure" alert. It does not receive pullback re-entries, risk alerts, reports, health notices, app-link probes or the normal self-test. The primary and mirror still receive every BOS alert exactly as before; this bot is an *additional* copy, not a replacement, so leaving both secrets unset changes nothing. A half-configured BOS bot is ignored with a warning (`M16 BOS bot incomplete`), and a pair that repeats an existing destination is deduplicated so one alert never produces two identical sends. `readiness-check` reports `bos_telegram_configured` and `pullback_telegram_configured` in its `environment` block; no credential is ever written to state or reports.
+This destination receives **every alert the BOS engine raises**, not just the final confirmation: the running break (`RUNNING_BREAK`), the close outcomes (`CLOSE_CONFIRMED`, `CLOSE_ONLY`) and the failure notices that end a BOS setup (`CLOSE_FAILED`, `CLOSE_UNAVAILABLE`), plus the direct BOS confirmation (`DIRECT_BOS_CONFIRMED`) — i.e. `m16_model.BOS_ALERT_KINDS`. It does not receive pullback re-entries, reports, health notices, app-link probes or the normal self-test. The primary and mirror still receive every BOS alert exactly as before; this bot is an *additional* copy, not a replacement, so leaving both secrets unset changes nothing. A half-configured BOS bot is ignored with a warning (`M16 BOS bot incomplete`), and a pair that repeats an existing destination is deduplicated so one alert never produces two identical sends. `readiness-check` reports `bos_telegram_configured` and `pullback_telegram_configured` in its `environment` block; no credential is ever written to state or reports.
 
 Do **not** paste credentials in chat or commit them. These names never fall back to M6/default credentials. `DHAN_TOKEN` remains the optional shared market-data fallback token, not a bot token.
 
