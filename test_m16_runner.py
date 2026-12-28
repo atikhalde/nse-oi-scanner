@@ -2829,6 +2829,49 @@ class MirrorTests(unittest.TestCase):
                     self.assertNotIn('bos-secret', sent)
                     self.assertEqual(set(sent) - {'primary-secret', 'mirror-secret'}, set())
 
+    def test_end_of_day_reports_never_reach_a_scoped_bot(self):
+        # The scoped bots are alert channels. An EOD document that went to a
+        # chat nobody watches would also mean a bad BOS/pullback chat id could
+        # hold eod_done open, exactly like the dead mirror did.
+        with patch.dict(os.environ, {
+                'M16_BOS_BOT_TOKEN': 'bos-secret', 'M16_BOS_CHAT_ID': 'bos-chat',
+                'M16_PULLBACK_BOT_TOKEN': 'pullback-secret',
+                'M16_PULLBACK_CHAT_ID': 'pullback-chat'}):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(
+                    R, 'STATE', Path(tmp)/'state16.json'), patch.object(
+                    R, 'deliver_movers_report', return_value=True), patch.object(
+                    R.time, 'sleep'), patch.object(
+                    R.tg, 'send_document_to', return_value=True) as doc:
+                st = self.event_state()
+                R.finish(st)
+                self.assertTrue(st['eod_done'])
+                self.assertEqual({call.args[0] for call in doc.call_args_list},
+                                 {'primary-secret', 'mirror-secret'})
+
+    def test_a_failing_bos_bot_cannot_block_the_day(self):
+        # A wrong/blocked BOS chat id must cost only the BOS copies: the
+        # primary and mirror still deliver, and the EOD bundle is unaffected.
+        def send(token, chat, text, silent=False):
+            if token == 'bos-secret':
+                raise RuntimeError('Forbidden: bot was blocked by the user')
+            return True
+        with patch.dict(os.environ, {'M16_BOS_BOT_TOKEN': 'bos-secret',
+                                     'M16_BOS_CHAT_ID': 'bos-chat'}):
+            st = self.event_state()
+            with patch.object(R, 'save'), patch.object(R.tg, 'send_message_to', side_effect=send):
+                R.flush(st, at('09:52:01'))
+            deliveries = next(iter(st['outbox'].values()))['deliveries']
+            self.assertEqual(deliveries[R.target_id('primary-secret', 'primary-chat')], 'sent')
+            self.assertEqual(deliveries[R.target_id('mirror-secret', 'mirror-chat')], 'sent')
+            self.assertEqual(deliveries[R.target_id('bos-secret', 'bos-chat')], 'failed')
+            with tempfile.TemporaryDirectory() as tmp, patch.object(
+                    R, 'STATE', Path(tmp)/'state16.json'), patch.object(
+                    R, 'deliver_movers_report', return_value=True), patch.object(
+                    R.time, 'sleep'), patch.object(
+                    R.tg, 'send_document_to', return_value=True):
+                R.finish(st)
+                self.assertTrue(st['eod_done'])
+
     def test_the_two_scoped_bots_are_independent(self):
         existing = [('primary-secret', 'primary-chat'),
                     ('mirror-secret', 'mirror-chat')]
