@@ -2800,6 +2800,35 @@ class MirrorTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in send.call_args_list],
                              ['primary-secret', 'mirror-secret'])
 
+    def test_the_bos_bot_never_receives_a_pullback_alert(self):
+        # The requirement in one place: the BOS bot follows BOS structure only.
+        # The two kind sets must stay disjoint, so no future entry kind (or an
+        # "just add it to ENTRY_KINDS" edit) can quietly let a pullback
+        # re-entry through to the BOS bot.
+        self.assertEqual(M.BOS_ALERT_KINDS & M.PULLBACK_ALERT_KINDS, set())
+        self.assertEqual(M.SCOPED_ALERT_KINDS,
+                         M.BOS_ALERT_KINDS | M.PULLBACK_ALERT_KINDS)
+        with patch.dict(os.environ, {'M16_BOS_BOT_TOKEN': 'bos-secret',
+                                     'M16_BOS_CHAT_ID': 'bos-chat'}):
+            for kind in sorted(M.PULLBACK_ALERT_KINDS):
+                with self.subTest(kind=kind):
+                    self.assertNotIn(('bos-secret', 'bos-chat'),
+                                     R.telegram_targets(event_kind=kind))
+                    st = self.event_state()
+                    event = next(iter(st['outbox'].values()))['event']
+                    event['kind'] = kind
+                    event['observed'] = at('09:55:00').isoformat()
+                    with patch.object(R, 'save'), patch.object(
+                            R, 'alert_text', return_value='alert'), patch.object(
+                            R.tg, 'send_message_to', return_value=True) as send:
+                        R.flush(st, at('09:55:01'))
+                    # The 3-dip sector entry can be held back by its own
+                    # sector contract, so only the destination is asserted:
+                    # whatever this alert does, it never reaches the BOS bot.
+                    sent = [c.args[0] for c in send.call_args_list]
+                    self.assertNotIn('bos-secret', sent)
+                    self.assertEqual(set(sent) - {'primary-secret', 'mirror-secret'}, set())
+
     def test_the_two_scoped_bots_are_independent(self):
         existing = [('primary-secret', 'primary-chat'),
                     ('mirror-secret', 'mirror-chat')]
