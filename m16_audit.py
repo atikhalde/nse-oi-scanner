@@ -246,6 +246,68 @@ def delivery_counts(st):
                                     if not e.get('live') and not e.get('duplicate_of')))
 
 
+ENTRY_KINDS = {"DIRECT_BOS_CONFIRMED", "CLOSE_CONFIRMED", "CLOSE_ONLY", "RUNNING_BREAK"}
+
+
+def structure_text(st):
+    """One line: how the bars were structure-annotated, and the two-view drift.
+
+    2026-12-29 (BEL) is why this line exists. The reference chart drew a
+    bearish BOS at 406.55 on the 10:00 candle; the live annotation had no break
+    on that bar, the structure gate therefore refused the direct entry, and the
+    alert arrived at 11:20 on the leg extreme — 1.4% worse and a loser. The
+    annotation is now the UNION of a fixed 10-session window and the day's own
+    bars, and every bar records which view(s) printed the break (`src`: "dw"
+    both, "w" window only, "d" day only). This line reports that mix, the
+    disagreements, and the tag/layer flavour of every recorded entry, so a
+    chart mismatch is visible in the report instead of invisible in the state.
+    """
+    total = annotated = 0
+    src_mix = Counter()
+    drift = []
+    annotated_bars = {}
+    for sym, rows in (st.get('audit_bars') or {}).items():
+        for stamp, bar in (rows or {}).items():
+            total += 1
+            if not isinstance(bar, dict) or 'smc_break' not in bar:
+                continue
+            annotated += 1
+            entry = bar.get('smc_break')
+            annotated_bars.setdefault(sym, {})[stamp] = entry
+            if not entry:
+                continue
+            src = str(entry.get('src') or '?')
+            src_mix[src] += 1
+            if src in {'w', 'd'}:
+                drift.append((sym, str(stamp)[11:16], src))
+    in_window = [d for d in drift if '09:20' <= d[1] <= '11:30']
+    flavours = Counter()
+    for e in st.get('events') or []:
+        if e.get('kind') not in ENTRY_KINDS or e.get('duplicate_of'):
+            continue
+        rows = annotated_bars.get(e.get('symbol')) or {}
+        if e.get('bar') not in rows:
+            continue                    # bar not recorded: nothing to claim
+        entry = rows.get(e.get('bar'))
+        side = -1 if str(e.get('side')).upper() == 'SELL' else 1
+        if not entry:
+            flavours['no break on the candle'] += 1
+            continue
+        tag = ('BOS' if side in (entry.get('bos') or ())
+               else 'CHoCH' if side in (entry.get('choch') or ()) else 'opposite direction only')
+        layers = sorted((entry.get('levels') or {}).keys())
+        flavours[f"{tag} ({'/'.join(layers) or 'level n/a'})"] += 1
+    examples = ', '.join(f"{sym} {hm} {'window-only' if src == 'w' else 'day-only'}"
+                         for sym, hm, src in in_window[:4])
+    line = (f"Structure annotation: {annotated} of {total} recorded bars carried a structure frame "
+            f"(both views {src_mix.get('dw', 0)}, window only {src_mix.get('w', 0)}, "
+            f"day only {src_mix.get('d', 0)}, no break on the candle {annotated - sum(src_mix.values())}); "
+            f"the two views disagreed on {len(drift)} bars, {len(in_window)} of them inside the "
+            f"09:20-11:30 entry window" + (f" ({examples})" if examples else ""))
+    if flavours:
+        line += f"; structure flavour of recorded entries: {dict(flavours)}"
+    return line
+
 def sections(st):
     """Plain-text sections shared by PDF, TXT and offline assertions."""
     setups = st.get('setups', {})
@@ -305,6 +367,7 @@ def sections(st):
                 f"Monitoring last checked: {st.get('monitoring_health', {}).get('at', st.get('health_notice', {}).get('checked_at', '?'))}; affected symbols: {len(st.get('monitoring_health', {}).get('affected', st.get('health_notice', {}).get('affected', [])))}",
                 f"Provider results (latest response, not a latency guarantee): {provider_counts}{dormant_note}; full per-symbol details in appendix",
                 "Late backfill cannot reconstruct missed intrabar crossings; wall-clock-expired setups may remain expired, so historical matches are not a complete opportunity count.",
+                structure_text(st),
                 f"Diagnostic records omitted by retention cap: {st.get('diagnostics_omitted', 0)}",
                 "Coverage is OBSERVED data only. Discovery covers the universe before 11:00; seeded stocks are then watched through market close.",
                 "Entry confirmation cutoff remains strictly before 11:35. Later prices are research observations, NOT new entries or trades.",
@@ -321,6 +384,7 @@ def sections(st):
         'All final chart labels/EX variants seed tracking; previews 90/290 excluded. Seed confirmed before 11:00; BOS confirmation before 11:35.',
         'Pre-pullback rally: >=3 completed candles, >=2 directional advances, >=0.3% progress, efficiency >=0.65 and both EMA slopes directional.',
         'From seed through confirmation, BUY closes >= both EMA9/10; SELL closes <= both. Wick touches allowed. Missing continuity invalidates.',
+        'Structure confirmation: the entry candle must carry a same-direction structure break from the SMC engine (internal or swing layer) — BOS or CHoCH, because the tag is a function of carried bias and not a stable fact; the break itself is. The annotation is the UNION of a fixed 10-session window and the day\'s own bars, so a chart-visible break a stale leg state lost is still annotated. A candle with no break at all still blocks the entry.',
         'Fib 0.150-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. ' + advisory_rule,
         'Duplicate policy: one alert per symbol/side/candle. When a running alert was already delivered for that candle, its close confirmation is recorded as duplicate_suppressed instead of sent again (M16_SUPPRESS_DUPLICATES=0 keeps both). A CLOSE_FAILED risk update is never suppressed.',
         'RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.',

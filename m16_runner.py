@@ -908,41 +908,171 @@ def _scanner_closed(symbol, yahoo_closed, cursor, now):
     return df
 
 
-def smc_bos_index(frame):
-    """{bar Timestamp: tuple of dirs} for SMC structure BOS breaks (causal).
+# ------------------------------------------------------------------ structure
+# The chart's SMC engine (m6_choch, the port of the LuxAlgo script) is
+# *positional*: a pivot registers only when the leg flips, and the leg/bias/
+# crossed state is carried in from every bar before it. So the same prices can
+# print a break in one frame and nothing in another. 2026-12-29, BEL: the 10:00
+# candle closed 406.50 through the 09:25 low 406.55 — the exact line the
+# reference chart draws as a bearish BOS — yet the live annotation recorded no
+# BOS at all, so the structure gate refused the direct entry that the chart
+# shows, and the alert only came at 11:20 on the leg extreme (401.65).
+#
+# Two decisions keep the annotation reproducible and chart-faithful:
+#
+#   * the frame is a FIXED window — the last STRUCTURE_SESSIONS *complete*
+#     sessions plus the session being annotated — instead of "whatever the
+#     history cache happens to hold". A session that stops mid-day corrupts
+#     every pivot registered after it (m6_choch.frame_complete), so incomplete
+#     older sessions are dropped whole rather than silently shortening a leg
+#     window.
+#   * the day's own bars are evaluated separately and the two views are
+#     UNIONED per bar. An intraday pivot the multi-session leg state lost is
+#     still annotated, and every disagreement is recorded on the bar
+#     (`src`: "dw" both views, "w" window only, "d" day only) so the audit can
+#     count drift instead of it disappearing. On 29/12 the two views disagreed
+#     on 352 of 18,476 bars across 350 symbols — 100 inside the 09:20-11:30
+#     entry window.
+#
+# The tag (BOS vs CHoCH) is NOT a stable fact either: it is a function of the
+# carried bias, and the reference app's bias depends on how many bars it has
+# loaded. The bar-level breakout LEVEL is stable. The gate therefore accepts
+# any same-direction structure break and records which flavour it was.
+STRUCTURE_SESSIONS = 10
 
-    Runs `m6_choch.structure_events` once over the structure frame; an entry
-    alert may only fire on a bar carrying a same-direction BOS.
 
-    Returns **None** when the frame is too short for the structure engine to
-    have registered a pivot at all (fewer than `INTERNAL_SIZE + 2` bars): the
-    bar stays UNANNOTATED and the gate stays open, exactly as before.  When the
-    engine could run, the dict is authoritative: a bar missing from it printed
-    no BOS and the gate blocks (2026-12-22 — reading that `None` as
-    "unannotated" made the whole gate inert).
+def _structure_frame(frame):
+    """Normalize a frame (DatetimeIndex or 'dt' column) to a dt-column frame."""
+    f = frame
+    if "dt" not in getattr(f, "columns", ()):
+        f = f.rename_axis("dt").reset_index()
+    f = f.copy()
+    f["dt"] = pd.to_datetime(f["dt"], utc=True).dt.tz_convert(model.IST)
+    cols = [c for c in ("dt", "open", "high", "low", "close", "volume") if c in f.columns]
+    return (f[cols].dropna(subset=["dt"]).drop_duplicates("dt")
+            .sort_values("dt").reset_index(drop=True))
+
+
+def structure_window(frame, sessions=STRUCTURE_SESSIONS):
+    """Last `sessions` COMPLETE sessions of `frame`, plus the session it ends in.
+
+    Complete means a contiguous 09:15..15:25 day (the single trailing 15:30 bar
+    Yahoo mirrors into the history feed is tolerated, exactly as
+    `m6_choch._session_times_ok` does). The final session is kept as the
+    partial prefix it is: that is the session being annotated, and deleting its
+    bars would delete the decision itself.
     """
+    f = _structure_frame(frame)
+    if f.empty:
+        return f
+    days = f["dt"].dt.strftime("%Y-%m-%d")
+    last = days.iloc[-1]
+    complete = []
+    for day in sorted(set(days)):
+        if day == last:
+            continue
+        times = f.loc[days == day, "dt"].dt.strftime("%H:%M").tolist()
+        if m6_choch._session_times_ok(times, m6_choch._expected_times("09:15", "15:25")):
+            complete.append(day)
+    keep = set(complete[-(max(1, sessions) - 1):]) | {last}
+    return f[days.isin(keep)].reset_index(drop=True)
+
+
+def _structure_events_by_bar(frame):
+    """{bar stamp: {'bos': dirs, 'choch': dirs, 'levels': {...}}} or None.
+
+    Runs the SMC port once over `frame` (which must already be the frame the
+    caller wants — see :func:`structure_window`) and groups the events per bar.
+
+    Returns **None** when the frame is too short for the engine to register a
+    pivot at all (fewer than `INTERNAL_SIZE + 2` bars) *or* the engine raised:
+    the bar stays UNANNOTATED and the gate stays open. A frame the engine could
+    run on is authoritative — a bar missing from the dict printed no break.
+    """
+    f = _structure_frame(frame)
+    if len(f) <= m6_choch.INTERNAL_SIZE + 1:
+        return None
     try:
-        f = frame
-        if "dt" not in getattr(f, "columns", ()):
-            f = f.rename_axis("dt").reset_index()
-        if len(f) <= m6_choch.INTERNAL_SIZE + 1:
-            return None            # engine cannot have produced a pivot yet
-        f = f.copy()
-        f["dt"] = pd.to_datetime(f["dt"], utc=True).dt.tz_convert(model.IST)
-        f = (f.dropna(subset=["dt"]).drop_duplicates("dt")
-              .sort_values("dt").reset_index(drop=True))
-        if len(f) <= m6_choch.INTERNAL_SIZE + 1:
-            return None
         events = m6_choch.structure_events(f)
     except Exception:
         return None
     out = {}
     for ev in events:
-        if ev.get("tag") != "BOS":
-            continue
         key = model.stamp(ev["bar"])
-        out.setdefault(key, set()).add(int(ev["dir"]))
-    return {k: tuple(sorted(v)) for k, v in out.items()}
+        entry = out.setdefault(key, {"bos": set(), "choch": set(), "levels": {}})
+        entry["bos" if ev.get("tag") == "BOS" else "choch"].add(int(ev["dir"]))
+        try:
+            entry["levels"][str(ev["layer"])] = round(float(ev["level"]), 2)
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def structure_union_enabled():
+    """`M16_STRUCTURE_UNION=0` annotates from the fixed window only."""
+    return (os.getenv("M16_STRUCTURE_UNION") or "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def structure_annotation(frame, day_frame):
+    """Per-bar structure annotation for the decision, from two unioned views.
+
+    `frame` is the history cache + today's closed prefix (the multi-session
+    view, trimmed to the fixed window by :func:`structure_window`); `day_frame`
+    is the same session's own bars. A break either view prints is annotated, so
+    a chart-visible break cannot be deleted by leg state the cache dragged in —
+    and the bar records which view(s) saw it.
+
+    Returns ``{bar stamp: {"dirs", "bos", "choch", "levels", "src"}}``; the
+    values are JSON-safe (tuples/lists, a short source tag). `None` means
+    neither view was runnable, and the bar therefore stays unannotated.
+    """
+    multi = _structure_events_by_bar(structure_window(frame))
+    day = _structure_events_by_bar(day_frame) if structure_union_enabled() else None
+    if multi is None and day is None:
+        return None
+    merged = {}
+    for tag, view in (("w", multi), ("d", day)):
+        if not view:
+            continue
+        for key, entry in view.items():
+            slot = merged.setdefault(key, dict(bos=set(), choch=set(), levels={}, src=set()))
+            slot["bos"] |= entry["bos"]
+            slot["choch"] |= entry["choch"]
+            slot["levels"].update(entry["levels"])
+            slot["src"].add(tag)
+    return {key: {"dirs": tuple(sorted(slot["bos"] | slot["choch"])),
+                  "bos": tuple(sorted(slot["bos"])),
+                  "choch": tuple(sorted(slot["choch"])),
+                  "levels": slot["levels"],
+                  "src": "".join(sorted(slot["src"]))}
+            for key, slot in merged.items()}
+
+
+def annotate_structure_bar(frame, day_frame, stamp_key):
+    """(available, `smc_break` value, `smc_bos` value) for one bar.
+
+    `available=False` means neither structure view was runnable: the caller
+    must OMIT both keys so the gate stays open. When available, a `None` break
+    value means "the engine printed no break on this candle" (the gate blocks).
+    """
+    index = structure_annotation(frame, day_frame)
+    if index is None:
+        return False, None, None
+    entry = index.get(stamp_key)
+    return True, entry, (entry["bos"] if entry else None)
+
+
+def smc_bos_index(frame):
+    """{bar Timestamp: tuple of BOS dirs} — the pre-2026-12-29 compatibility view.
+
+    Kept for callers and tests that only want BOS breaks from one frame. The
+    decision path uses :func:`structure_annotation`, which also keeps CHoCH,
+    the levels and the two-view provenance.
+    """
+    index = _structure_events_by_bar(frame)
+    if index is None:
+        return None
+    return {key: tuple(sorted(entry["bos"])) for key, entry in index.items() if entry["bos"]}
 
 
 _LABEL_CODE = {name: code for code, name in scanner.SCAN_CODE_NAME.items()}
@@ -1008,15 +1138,17 @@ def analyze(job):
     if closed is None or closed.empty or not cache.get("ok"):
         return symbol, []
     output = []
-    bos_ready = False
-    bos_index = None
-    _idx_frame = None
+    structure_ready = False
+    structure_index = None
     for i, row in closed.iterrows():
         t = model.stamp(row["dt"])
-        if not bos_ready:
-            bos_ready = True
-            _idx_frame = shared.engine_frame(cache, closed)
-            bos_index = smc_bos_index(_idx_frame) if len(_idx_frame) >= 2 else None
+        if not structure_ready:
+            structure_ready = True
+            try:
+                _idx_frame = shared.engine_frame(cache, closed)
+                structure_index = structure_annotation(_idx_frame, closed)
+            except Exception:
+                structure_index = None
         if cursor and t <= model.stamp(cursor):
             continue
         prefix = closed.iloc[:i+1]
@@ -1042,13 +1174,17 @@ def analyze(job):
         s_buy, s_buy_at, s_sell, s_sell_at = model.struct_levels(frame)
         bar.update(struct_buy=float(s_buy), struct_buy_at=s_buy_at,
                    struct_sell=float(s_sell), struct_sell_at=s_sell_at)
-        # SMC structure BOS on this exact candle. `bos_index is None` means the
-        # frame was too short for the structure engine to register a pivot:
-        # the key is then OMITTED (unannotated -> gate stays open). Otherwise
-        # the key is set, and a missing bar (None) means "no BOS printed",
-        # which BLOCKS the entry (2026-12-22).
-        if bos_index is not None:
-            bar["smc_bos"] = bos_index.get(t)
+        # SMC structure on this exact candle, from the fixed-window and the
+        # day-only views unioned (see structure_annotation). `structure_index
+        # is None` means neither view was runnable: the keys are OMITTED
+        # (unannotated -> gate stays open). Otherwise a missing bar (None) means
+        # "no break printed on this candle", which BLOCKS the entry (2026-12-22).
+        # `smc_break` carries both tags, the levels and the view provenance;
+        # `smc_bos` is kept as the BOS-only compatibility view.
+        if structure_index is not None:
+            entry = structure_index.get(t)
+            bar["smc_break"] = entry
+            bar["smc_bos"] = entry["bos"] if entry else None
         # Closed session context only; includes pre-label pattern evidence for
         # original signals that first appear on the BOS breakout itself.
         pattern = prefix.tail(24).copy()
@@ -1244,10 +1380,12 @@ def observe_running(st, symbol, bars, now, cache=None):
         try:
             frame = shared.engine_frame(cache, bars)
             if len(frame) >= 2:
-                idx = smc_bos_index(frame)
-                if idx is not None:
+                available, entry, bos = annotate_structure_bar(
+                    frame, bars, model.stamp(current["dt"]))
+                if available:
                     bar = current.to_dict() if hasattr(current, "to_dict") else dict(current)
-                    bar["smc_bos"] = idx.get(model.stamp(current["dt"]))
+                    bar["smc_break"] = entry
+                    bar["smc_bos"] = bos
                     current = bar
         except Exception:
             pass
