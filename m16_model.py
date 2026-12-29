@@ -159,44 +159,68 @@ def ema_holds(bar, sign, tolerance_pct=0.0):
     return c <= min(e9, e10)*(1+tol) + 1e-10
 
 
-def structure_bos_ok(bar, sign):
-    """True unless the bar is structure-annotated and lacks a same-bar BOS.
+def structure_tag_mode():
+    """`M16_STRUCTURE_TAGS`: "break" (default) accepts BOS and CHoCH; "bos" is
+    the pre-2026-12-29 policy (a CHoCH-only candle blocks the entry)."""
+    return (os.getenv("M16_STRUCTURE_TAGS") or "break").strip().lower() or "break"
 
-    The runner annotates every closed bar with `smc_bos`: the directions in
-    which `m6_choch.structure_events` (the SMC port of the chart's own
-    internal/swing structure engine) printed a **BOS** at that exact bar.
-    An entry alert is a BOS alert: it may only fire on a candle where the
-    chart's structure engine confirms a BOS in the same direction (internal
-    or swing layer). A CHoCH-only break, or no break at all, is not a BOS
-    alert (2026-12-21: 12 of 16 delivered alerts had no same-bar BOS on the
-    chart; ATHERENERG's 09:55 was a CHoCH).
 
-    Bars WITHOUT the `smc_bos` key (pure model callers, replay fixtures
-    without a structure frame, or a structure-engine failure) keep the
-    previous behaviour and stay open.
+def structure_dirs(bar):
+    """The same-direction structure breaks annotated on `bar`, or None.
 
-    A bar that carries the key was annotated by the runner: a missing value
-    (`None`) or an empty tuple means the structure engine printed **no BOS on
-    this candle**, which BLOCKS the entry. Until 2026-12-22 `None` was read as
-    "unannotated" and opened the gate, so the structure gate added on 21/12 was
-    inert: on 22/12 21 of 29 delivered entries fired on a candle with
-    `smc_bos=None` (SWIGGY 09:45, 360ONE 10:05 "NO BOS", CROMPTON, BOSCHLTD,
-    CAMS, YESBANK, MANAPPURAM, JUBLFOOD, DATAPATTNS, ADANIENT …) — the one-way
-    SELL entries with no BOS and no pullback structure on the chart.
+    `None` means the bar carries no annotation at all (a pure model caller, a
+    replay fixture without a structure frame, or an engine the runner could not
+    run): the gate stays open. An empty tuple means the bar IS annotated and
+    the structure engine printed no break on that candle: the gate blocks
+    (2026-12-22 — reading `smc_bos=None` as "unannotated" made the gate inert).
     """
     try:
+        if "smc_break" in bar:
+            entry = bar.get("smc_break") if hasattr(bar, "get") else None
+            if entry is None:
+                return ()
+            if hasattr(entry, "get"):
+                if structure_tag_mode() == "bos":
+                    return tuple(entry.get("bos") or ())
+                return tuple(entry.get("dirs") or ())
+            return tuple(entry or ())
         if "smc_bos" not in bar:
-            return True
+            return None
+        value = bar.get("smc_bos") if hasattr(bar, "get") else None
     except TypeError:
-        return True
+        return None
+    if value is None:
+        return ()
+    if isinstance(value, (int, float)):
+        return (int(value),)
     try:
-        dirs = bar.get("smc_bos") if hasattr(bar, "get") else None
-    except Exception:
-        return True
+        return tuple(value)
+    except TypeError:
+        return ()
+
+
+def structure_bos_ok(bar, sign):
+    """True unless the bar is annotated and lacks a same-direction break.
+
+    Until 2026-12-29 this gate demanded the literal tag **BOS**, and a CHoCH
+    was treated as "not a BOS alert" (2026-12-21 ruling). BEL 2026-12-29 shows
+    why that cannot work: the 10:00 candle closed 406.50 through the 09:25 low
+    of 406.55 — the exact bearish BOS line the reference chart draws — and the
+    live frame labelled that identical break CHoCH (bias is carried in from
+    history), so the gate refused the chart's own signal and the alert came
+    only at 11:20 on the leg extreme (401.65), 1.4% worse and a loser.
+
+    BOS vs CHoCH is a function of the carried bias, which on the reference app
+    depends on how many bars it has loaded: the tag is not a stable fact. The
+    break itself — close through a registered pivot, in the trade direction —
+    is. So the gate now accepts a break in the same direction whichever tag the
+    engine printed, and the runner records which flavour it was on the bar
+    (`smc_break`). A bar with no break at all still blocks, and an unannotated
+    bar still keeps the previous behaviour (open).
+    """
+    dirs = structure_dirs(bar)
     if dirs is None:
-        return False          # annotated bar, no BOS printed on this candle
-    if isinstance(dirs, (int, float)):
-        dirs = (dirs,)
+        return True
     try:
         return int(sign) in {int(d) for d in dirs}
     except (TypeError, ValueError):

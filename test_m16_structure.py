@@ -407,6 +407,134 @@ class StructureBosGateTests(unittest.TestCase):
             self.assertEqual([e["kind"] for e in st["events"]], ["RUNNING_BREAK"])
 
 
+# BEL 2026-12-29, 09:15..10:00, verbatim from state16.json's audit_bars.
+# The chart draws a bearish BOS at 406.55 (the 09:25 low) and breaks it on the
+# 10:00 candle (close 406.50) — the same candle that seeded SELL-EX2.
+BEL_2912_OPEN = [
+    ("09:15", 411.05, 411.80, 408.40, 408.80),
+    ("09:20", 408.80, 409.15, 407.40, 407.50),
+    ("09:25", 407.45, 407.55, 406.55, 406.80),
+    ("09:30", 406.85, 408.75, 406.75, 408.40),
+    ("09:35", 408.40, 408.95, 407.85, 408.65),
+    ("09:40", 408.65, 409.00, 408.55, 408.85),
+    ("09:45", 408.80, 409.20, 408.60, 409.10),
+    ("09:50", 409.10, 409.10, 408.00, 408.00),
+    ("09:55", 408.20, 408.20, 407.30, 407.70),
+    ("10:00", 407.65, 407.80, 406.30, 406.50),
+]
+
+
+def bel_frame(rows=None):
+    rows = rows or BEL_2912_OPEN
+    return pd.DataFrame([dict(dt=str(pd.Timestamp(f"2026-12-29 {t}", tz=M.IST)),
+                              open=o, high=h, low=l, close=c, volume=1000.0)
+                         for t, o, h, l, c in rows])
+
+
+class StructureBreakParityTests(unittest.TestCase):
+    """2026-12-29 BEL: the chart's BOS must be annotatable and must pass the gate.
+
+    The reference chart drew a bearish BOS at 406.55 (the 09:25 low) and broke
+    it on the 10:00 candle (close 406.50), seeding SELL-EX2 there. The live
+    annotation recorded no BOS on that bar — the carried bias made the same
+    break a CHoCH — so the BOS-only gate deleted the chart's own signal, and the
+    alert only came at 11:20 on the leg extreme 401.65 (1.4% worse, a loser).
+    """
+
+    def test_choch_break_satisfies_the_gate(self):
+        bar = dict(smc_break=dict(dirs=(-1,), bos=(), choch=(-1,),
+                                  levels={"internal": 406.55}, src="dw"))
+        self.assertTrue(M.structure_bos_ok(bar, -1))
+        self.assertFalse(M.structure_bos_ok(bar, 1))
+
+    def test_smc_break_takes_precedence_over_the_legacy_field(self):
+        bar = dict(smc_bos=(1,), smc_break=dict(dirs=(-1,), bos=(-1,), choch=(), src="dw"))
+        self.assertTrue(M.structure_bos_ok(bar, -1))
+        self.assertFalse(M.structure_bos_ok(bar, 1))
+
+    def test_annotated_bar_without_any_break_still_blocks(self):
+        self.assertFalse(M.structure_bos_ok(dict(smc_break=None), -1))
+        self.assertFalse(M.structure_bos_ok(dict(smc_break=dict(dirs=(), bos=(), choch=())), 1))
+
+    def test_bel_10_00_break_is_annotated_at_the_chart_level(self):
+        frame = bel_frame()
+        index = R.structure_annotation(frame, frame)
+        entry = index[pd.Timestamp("2026-12-29 10:00", tz=M.IST)]
+        self.assertEqual(entry["dirs"], (-1,))
+        self.assertEqual(entry["levels"]["internal"], 406.55)
+        self.assertEqual(entry["src"], "dw")     # both views printed it
+        self.assertTrue(M.structure_bos_ok(dict(smc_break=entry), -1))
+
+    def test_window_drops_an_incomplete_older_session(self):
+        # A prior session that stops at 11:00 corrupts every pivot registered
+        # after it (m6_choch.frame_complete), so it is dropped whole instead of
+        # silently shortening a leg window.
+        rows = []
+        for day, end in (("2026-12-24", "15:25"), ("2026-12-26", "11:00")):
+            for t in pd.date_range(f"{day} 09:15", f"{day} {end}", freq="5min", tz=M.IST):
+                rows.append(dict(dt=str(t), open=100.0, high=101.0, low=99.0,
+                                 close=100.0, volume=1.0))
+        rows += [dict(b) for b in bel_frame().to_dict("records")]
+        frame = pd.DataFrame(rows)
+        window = R.structure_window(frame)
+        days = set(pd.to_datetime(window["dt"]).dt.strftime("%Y-%m-%d"))
+        self.assertEqual(days, {"2026-12-24", "2026-12-29"})
+
+    def test_union_keeps_a_break_only_the_days_own_bars_print(self):
+        # The live frame lost BEL's 10:00 pivot; the day's own bars printed it.
+        # The union must keep it and record which view saw it.
+        t = pd.Timestamp("2026-12-29 10:00", tz=M.IST)
+        day_view = {t: {"bos": {-1}, "choch": set(), "levels": {"internal": 406.55}}}
+        calls = []
+
+        def fake(frame, *a, **k):
+            calls.append(1)
+            return day_view if len(calls) > 1 else {}
+
+        with patch.object(R, "_structure_events_by_bar", side_effect=fake):
+            index = R.structure_annotation(bel_frame(), bel_frame())
+        self.assertEqual(index[t]["dirs"], (-1,))
+        self.assertEqual(index[t]["src"], "d")
+        self.assertTrue(M.structure_bos_ok(dict(smc_break=index[t]), -1))
+
+    def test_day_only_view_is_authoritative_when_the_window_has_none(self):
+        t = pd.Timestamp("2026-12-29 10:00", tz=M.IST)
+        day_view = {t: {"bos": {-1}, "choch": set(), "levels": {"internal": 406.55}}}
+        with patch.object(R, "_structure_events_by_bar",
+                          side_effect=lambda *a, **k: None):
+            self.assertIsNone(R.structure_annotation(bel_frame(), bel_frame()))
+        with patch.object(R, "_structure_events_by_bar", side_effect=[None, day_view]):
+            index = R.structure_annotation(bel_frame(), bel_frame())
+        self.assertEqual(index[t]["src"], "d")
+
+    def test_bos_only_mode_restores_the_old_policy(self):
+        # The rollback switch: M16_STRUCTURE_TAGS=bos is the pre-2026-12-29 rule
+        # and must still refuse a CHoCH-only candle.
+        import os
+        bar = dict(smc_break=dict(dirs=(-1,), bos=(), choch=(-1,), src="dw"))
+        self.assertTrue(M.structure_bos_ok(bar, -1))
+        with patch.dict(os.environ, {"M16_STRUCTURE_TAGS": "bos"}):
+            self.assertFalse(M.structure_bos_ok(bar, -1))
+            self.assertTrue(M.structure_bos_ok(
+                dict(smc_break=dict(dirs=(-1,), bos=(-1,), choch=(), src="dw")), -1))
+
+    def test_union_switch_disables_the_day_only_view(self):
+        import os
+        t = pd.Timestamp("2026-12-29 10:00", tz=M.IST)
+        day_view = {t: {"bos": {-1}, "choch": set(), "levels": {"internal": 406.55}}}
+        with patch.object(R, "_structure_events_by_bar", side_effect=[{}, day_view]):
+            with patch.dict(os.environ, {"M16_STRUCTURE_UNION": "0"}):
+                self.assertEqual(R.structure_annotation(bel_frame(), bel_frame()), {})
+        with patch.object(R, "_structure_events_by_bar", side_effect=[{}, day_view]):
+            index = R.structure_annotation(bel_frame(), bel_frame())
+        self.assertEqual(index[t]["src"], "d")
+
+    def test_legacy_smc_bos_index_is_unchanged(self):
+        index = R.smc_bos_index(bel_frame())
+        self.assertEqual(index[pd.Timestamp("2026-12-29 10:00", tz=M.IST)], (-1,))
+        self.assertIsNone(R.smc_bos_index(bel_frame(BEL_2912_OPEN[:6])))
+
+
 class SessionPrevCloseFreezeTests(unittest.TestCase):
     """A mid-session history refresh must not move the session's prev_close.
 

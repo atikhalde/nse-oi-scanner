@@ -164,6 +164,35 @@ class AuditTests(unittest.TestCase):
         rules = '\n'.join(A.section(st, 'Rules and interpretation'))
         self.assertIn('M16_SECTOR_MODE=gate', rules)
 
+    def test_structure_drift_and_entry_flavour_are_reported(self):
+        """2026-12-29 BEL: the report must show where the two structure views
+        disagreed and which flavour (BOS/CHoCH) the delivered entry carried."""
+        st = M.fresh_state(DAY)
+        st['audit_bars'] = {
+            'BEL': {
+                at('10:00').isoformat(): dict(bar('10:00', c=406.5),
+                    smc_break=dict(dirs=(-1,), bos=(), choch=(-1,),
+                                   levels={'internal': 406.55}, src='d')),
+                at('11:15').isoformat(): dict(bar('11:15', c=401.4), smc_break=None),
+            },
+        }
+        st['events'] = [dict(id='E1', symbol='BEL', side='SELL', kind='CLOSE_ONLY',
+                             bar=at('10:00').isoformat(), live=True)]
+        line = A.structure_text(st)
+        self.assertIn('day only 1', line)
+        self.assertIn('11:15' not in line and '1 of them inside the 09:20-11:30 entry window', line)
+        self.assertIn('BEL 10:00 day-only', line)
+        self.assertIn("CHoCH (internal)", line)
+
+    def test_structure_line_states_the_window_and_day_union(self):
+        st = M.fresh_state(DAY)
+        st['audit_bars'] = {'BEL': {at('10:00').isoformat(): dict(
+            bar('10:00'),
+            smc_break=dict(dirs=(-1,), bos=(-1,), choch=(), levels={'internal': 406.55}, src='dw'))}}
+        line = A.structure_text(st)
+        self.assertIn('both views 1', line)
+        self.assertIn('the two views disagreed on 0 bars', line)
+
     def test_large_appendix_pdf_builds_fast_with_wide_unicode_lines(self):
         import time
         st = M.fresh_state(DAY)
