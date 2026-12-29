@@ -300,22 +300,33 @@ column because the difference between those two readings is itself the finding.
 
 ### 6.1 Cohorts — the finding that drives the layout
 
-On 29/12/2026 the tape held **101 entry signals but only 17 delivered** alerts,
-and the sign of the day flips between them:
+On 29/12/2026 the tape held **101 book signals but only 18 alerts reached
+Telegram**, and only **10** of those became book entries. The sign of the day
+flips between the two populations (all book rows vs the delivered subset), which
+is why the report never shows one without saying which it is.
 
-| cohort | n | SL | T1 (1:2) | EMA9 | EOD |
-|---|---|---|---|---|---|
-| all signals | 101 | −0.12R | −0.15R | **−0.08R** | −0.38R |
-| delivered only | 17 | +0.38R | +0.58R | **+0.38R** | +0.97R |
+**Definition, and it is not the emit-time flag.** An alert counts as delivered
+only when some destination in its outbox `deliveries` map recorded `sent`. The
+outbox `status` field is *not* used: on 29/12 it reads `expired_unsent` on all 18
+because it tracks the mirror's retry loop, and the mirror `639d4a2f…` failed all
+18 with HTTP 404 while the primary bot recorded `sent` on all 18.
 
-Movers/sector gating is what rescues the day. A report that ranks streams on
-all signals therefore measures signals the bot never took, and a report that
-ranks on delivered only hides signal quality behind the gate. **Both cohorts are
-printed for every stream**, and the ledger records
-`delivered=true|false` per trade so the paper book reconciles to the EOD
-compare. The layout sample prints delivered / blocked counts per stream (§8 of the
-PDF); the full 4-rule × 2-cohort grid is still to be added in the production PDF —
-it is listed as an open item, not silently dropped.
+| what reached Telegram | alerts | of those, a book entry |
+|---|---|---|
+| BOS (incl. close-confirmed, close-only) | 5 | 4 |
+| CHoCH | 0 | 0 |
+| PB_EMA | 0 | 0 |
+| PB_OPT | 5 | 5 |
+| 3DIP | 1 | 1 |
+| not a book stream (running break, close-failed) | 7 | 0 |
+| **total** | **18** | **10** |
+
+A report that ranks streams on all rows therefore measures signals the bot never
+sent, and a report that ranks on delivered only hides signal quality behind the
+gate. The rule that resolved this: **counts per stream, roster of the delivered
+alerts, no per-stream delivered performance** — at 4 / 0 / 0 / 5 / 1 delivered
+rows per stream, delivered-vs-all performance columns would be arithmetic on
+single trades (§6.3.2, §8 row 13).
 
 ### 6.2 Columns per trade — one scan row plus two detail lines
 
@@ -429,6 +440,26 @@ PB_OPT second; PB_EMA and 3DIP swap third and fourth depending on whether the
 column is rupees or R, which is precisely the kind of gap a one-session sample
 cannot settle.
 
+### 6.3.2 Page 11 — delivered to Telegram
+
+One page, immediately before the stream groups, answering *which alerts actually
+reached me*:
+
+1. a four-row-per-stream count table — alerts delivered, how many of those are
+   book entries, mean R and NET ₹ on those entries;
+2. the **roster**: all 18 delivered alerts in send order, with time, symbol, side,
+   alert type, price at the alert, and what the book did with it — either
+   *yes, `<stream>` entry, EMA9 exit at ₹x, +rR, net ₹y*, or *no* plus the reason
+   (provisional running break / close failed / duplicate / candle traded under
+   another alert);
+3. how far each message got: primary `sent` 18/18, mirror `failed` 18/18
+   (HTTP 404), kind-scoped bot 12 BOS-family + 6 pullback;
+4. why 18 messages produce 10 trades — running breaks repeat as close alerts on
+   the same candle and booking both inflates the BOS stream by ~40%.
+
+No P&L is invented for the 8 delivered-but-untraded alerts; they are messages,
+not trades.
+
 ### 6.4 What "ranking basis" means
 
 Three separate choices hide behind that phrase, so here they are in plain words:
@@ -488,8 +519,9 @@ edge. No stream is declared better than another on a week of data.
 | 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Prototype: `analysis/paper_report_sample.py`; sample: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
 | 11 | PB_EMA group | **decided** — all three pullback streams (PB_EMA · PB_OPT · 3DIP) keep separate, complete books; the 19 shared candles are disclosed in the group header and never netted away (§6.2.1) |
 | 12 | cumulative page budget | **open** — three lines per trade means a full-detail cumulative book grows fast. Proposal: current session in full detail, the last five sessions detail-level, older sessions rolled into the summary + exit-rule tables, JSONL always complete |
-| 13 | delivered vs all cohort grid per stream | **open** — promised in §6.1, not yet in the layout |
+| 13 | delivered vs all cohort grid per stream | **decided against performance, delivered as a roster** — per-stream delivered performance is not printed because the delivered counts are 4/0/0/5/1; the delivery page (§6.3.2) prints counts + the 18-alert roster instead |
 | 14 | final summary page | **locked** — all five streams side by side, ranked by NET ₹ and by mean R, with the stream × rule grid and the UNDECIDED note (§6.3.1) |
+| 15 | delivered-to-Telegram page | **locked** — counts per stream + the 18-alert roster + per-destination evidence (§6.3.2) |
 
 ## 9. Implementation sketch (not written yet)
 
