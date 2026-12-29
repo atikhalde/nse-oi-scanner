@@ -440,25 +440,28 @@ PB_OPT second; PB_EMA and 3DIP swap third and fourth depending on whether the
 column is rupees or R, which is precisely the kind of gap a one-session sample
 cannot settle.
 
-### 6.3.2 Page 11 — delivered to Telegram
+### 6.3.2 Page 11 — delivered to Telegram **and traded**
 
-One page, immediately before the stream groups, answering *which alerts actually
-reached me*:
+One page, immediately before the stream groups, listing **only alerts that both
+reached Telegram and became a book entry** — on 29/12 that is 10 of 18 delivered,
+10 of 101 rows. Delivered means a destination in the outbox `deliveries` map
+recorded `sent`; the outbox `status` is never used (it reads `expired_unsent`
+because it tracks the mirror).
 
-1. a four-row-per-stream count table — alerts delivered, how many of those are
-   book entries, mean R and NET ₹ on those entries;
-2. the **roster**: all 18 delivered alerts in send order, with time, symbol, side,
-   alert type, price at the alert, and what the book did with it — either
-   *yes, `<stream>` entry, EMA9 exit at ₹x, +rR, net ₹y*, or *no* plus the reason
-   (provisional running break / close failed / duplicate / candle traded under
-   another alert);
-3. how far each message got: primary `sent` 18/18, mirror `failed` 18/18
-   (HTTP 404), kind-scoped bot 12 BOS-family + 6 pullback;
-4. why 18 messages produce 10 trades — running breaks repeat as close alerts on
-   the same candle and booking both inflates the BOS stream by ~40%.
+1. count table: stream · delivered-and-traded · mean R (EMA9) · NET ₹, plus a
+   total row — BOS 4 · PB_OPT 5 · 3DIP 1 = **10 entries, +0.40R, +₹1,851**;
+2. the roster: those 10 in send order with time, symbol, side, alert type, entry
+   ₹, qty, EMA9 exit ₹, R, NET ₹ — every row is a trade, so every row carries a
+   P&L;
+3. proof of sending: primary `sent` 18/18, mirror `failed` 18/18 (HTTP 404),
+   kind-scoped bot 12 BOS-family + 6 pullback;
+4. one line on what is excluded: 8 delivered alerts became no entry of their own
+   (6 provisional running breaks, 1 close-failed, 1 duplicate), counted in the
+   funnel and never given a P&L.
 
-No P&L is invented for the 8 delivered-but-untraded alerts; they are messages,
-not trades.
+The earlier draft listed all 18 delivered alerts and was rejected — it answered
+"what was sent", not "what was sent **and** traded", and mixed messages with
+trades in one table. Rejected layout kept out of the report.
 
 ### 6.4 What "ranking basis" means
 
@@ -519,9 +522,9 @@ edge. No stream is declared better than another on a week of data.
 | 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Prototype: `analysis/paper_report_sample.py`; sample: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
 | 11 | PB_EMA group | **decided** — all three pullback streams (PB_EMA · PB_OPT · 3DIP) keep separate, complete books; the 19 shared candles are disclosed in the group header and never netted away (§6.2.1) |
 | 12 | cumulative page budget | **open** — three lines per trade means a full-detail cumulative book grows fast. Proposal: current session in full detail, the last five sessions detail-level, older sessions rolled into the summary + exit-rule tables, JSONL always complete |
-| 13 | delivered vs all cohort grid per stream | **decided against performance, delivered as a roster** — per-stream delivered performance is not printed because the delivered counts are 4/0/0/5/1; the delivery page (§6.3.2) prints counts + the 18-alert roster instead |
+| 13 | delivered vs all cohort grid per stream | **decided against performance, delivered as a roster** — per-stream delivered performance is not printed because the delivered counts are 4/0/0/5/1; the delivery page (§6.3.2) prints the 10 delivered-and-traded entries with P&L instead |
 | 14 | final summary page | **locked** — all five streams side by side, ranked by NET ₹ and by mean R, with the stream × rule grid and the UNDECIDED note (§6.3.1) |
-| 15 | delivered-to-Telegram page | **locked** — counts per stream + the 18-alert roster + per-destination evidence (§6.3.2) |
+| 15 | delivered-to-Telegram page | **locked** — delivered-**and-traded** only: 10-row roster with P&L, counts per stream, per-destination evidence, one line on the 8 excluded messages (§6.3.2) |
 
 ## 9. Implementation sketch (not written yet)
 
