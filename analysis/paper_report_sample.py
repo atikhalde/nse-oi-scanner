@@ -623,14 +623,14 @@ def render(trades, funnel, state, out_path, sha):
         'production file includes CHoCH from the M6 state, so the five-stream layout is preserved.', lab))
 
     story.append(PageBreak())
-    story.append(Paragraph('11 · Delivered to Telegram — which alerts actually reached you', h2))
+    story.append(Paragraph('11 · Delivered to Telegram and traded — the 10 alerts that became entries', h2))
     story.append(Paragraph(
-        'Every row below is one alert the runner recorded as <b>sent to at least one Telegram '
-        'destination</b>. The evidence is the per-destination <b>deliveries</b> map on each outbox '
-        'entry, not the emit-time flag: an alert counts as delivered only when some destination '
-        'answered sent. Of the 115 alerts raised on this tape, <b>18 got out</b>. The other 97 '
-        'never reached Telegram — most were held back by the movers gate — and they are still in '
-        'the paper book above, because the book measures the strategy, not the delivery policy.', lab))
+        'Only alerts that <b>both reached Telegram and became a paper-book entry</b> are on this page. '
+        'Delivered means a destination in the outbox <b>deliveries</b> map recorded sent — not the '
+        'emit-time flag, and not the outbox status, which reads expired_unsent on every entry because it '
+        'tracks the mirror retry loop. Of the 115 alerts raised on this tape, 18 reached Telegram and '
+        '<b>10 are trades</b>. These are the 10, and they are the only trades here a subscriber could '
+        'actually have taken.', lab))
     story.append(Spacer(1, 3))
 
     ob = state.get('outbox') or {}
@@ -639,118 +639,99 @@ def render(trades, funnel, state, out_path, sha):
     for t in trades:
         row_by_key.setdefault((t['symbol'], t['side'], t['time']), t)
     send = Counter()
-    roster = []
+    delivered, not_traded = [], []
     for _id, item in ob.items():
         ev = item.get('event') or {}
         deliv = item.get('deliveries') or {}
-        good = [b for b, stt in deliv.items() if stt == 'sent']
-        if not good:
+        if not [b for b, stt in deliv.items() if stt == 'sent']:
             continue
         for b, stt in deliv.items():
             send[(b, stt)] += 1
         kind = ev.get('kind') or ''
         hm = str(ev.get('bar') or '')[11:16]
         tr = row_by_key.get((ev.get('symbol'), ev.get('side'), hm))
-        full = ev_by_id.get(_id) or ev
+        rec = {'hm': hm, 'symbol': str(ev.get('symbol') or ''), 'side': ev.get('side'),
+               'kind': kind, 'px': float(ev.get('price') or 0.0), 'tr': tr}
         if tr is not None and tr['kind'] == kind:
-            s_, note = 'booked', ''
-        elif tr is not None:
-            s_, note = 'candle', f'the candle is in the book as a {tr["stream"]} trade'
+            ex = tr['plans'][HEAD]['EMA9']
+            sg = 1 if tr['side'] == 'BUY' else -1
+            rec.update(ex=ex, net=sg * tr['qty'] * (ex['px'] - tr['px'])
+                       - friction(tr['qty'], tr['px'], ex['px']))
+            delivered.append(rec)
         else:
-            s_ = 'none'
+            full = ev_by_id.get(_id) or ev
             if kind in EXCLUDED_KINDS:
-                note = {'RUNNING_BREAK': 'a provisional running break — it repeats as a close '
-                                         'alert on the same candle',
-                        'CLOSE_FAILED': 'the close failed, so there is no entry'}.get(kind, '')
+                why = ('running break' if kind == 'RUNNING_BREAK' else 'close failed')
             elif full.get('duplicate_of'):
-                note = 'the runner marked it a duplicate of an earlier alert'
+                why = 'duplicate'
             else:
-                note = 'no book row'
-        roster.append({'hm': hm, 'symbol': str(ev.get('symbol') or ''), 'side': ev.get('side'),
-                       'kind': kind, 'px': float(ev.get('price') or 0.0), 'tr': tr,
-                       'state': s_, 'note': note, 'stream': STREAM_OF.get(kind, '')})
-    roster.sort(key=lambda r: r['hm'])
+                why = 'no book row'
+            rec['why'] = why
+            not_traded.append(rec)
+    delivered.sort(key=lambda r: r['hm'])
+    not_traded.sort(key=lambda r: r['hm'])
 
     ALERT = dict(KSHORT, RUNNING_BREAK='RUN-BRK', CLOSE_FAILED='CLS-FAIL')
     dsum = {}
-    for r in roster:
-        b = r['stream'] or 'not a book stream'
-        d = dsum.setdefault(b, {'n': 0, 'booked': 0, 'net': 0.0, 'r': []})
+    for r in delivered:
+        b = r['tr']['stream']
+        d = dsum.setdefault(b, {'n': 0, 'net': 0.0, 'r': []})
         d['n'] += 1
-        if r['state'] == 'booked':
-            t = r['tr']
-            ex = t['plans'][HEAD]['EMA9']
-            sg = 1 if t['side'] == 'BUY' else -1
-            net = sg * t['qty'] * (ex['px'] - t['px']) - friction(t['qty'], t['px'], ex['px'])
-            d['booked'] += 1
-            d['net'] += net
-            d['r'].append(ex['r'])
+        d['net'] += r['net']
+        d['r'].append(r['ex']['r'])
 
-    srows = [['what reached Telegram', 'alerts', 'of those, a book entry', 'NET Rs on those entries']]
+    srows = [['stream', 'delivered and traded', 'mean R (EMA9)', 'NET Rs']]
     style_d = []
-    for b in [x for x in order] + ['not a book stream']:
+    for b in order:
         d = dsum.get(b)
         if not d:
-            srows.append([b, '0', '—', '—'])
             continue
-        srows.append([b, str(d['n']),
-                      f'{d["booked"]}  ({st.mean(d["r"]):+.2f}R)' if d['booked'] else '0',
-                      f'{d["net"]:+,.0f}' if d['booked'] else '—'])
-        i = len(srows) - 1
-        if d['booked']:
-            style_d.append(('TEXTCOLOR', (3, i), (3, i), GRN if d['net'] > 0 else RED))
-    tn = sum(d['n'] for d in dsum.values())
-    tb = sum(d['booked'] for d in dsum.values())
-    tnet = sum(d['net'] for d in dsum.values())
-    allr = [x for d in dsum.values() for x in d['r']]
-    srows.append(['all delivered', str(tn), f'{tb}  ({(st.mean(allr)):+.2f}R)', f'{tnet:+,.0f}'])
+        srows.append([b, str(d['n']), f'{st.mean(d["r"]):+.2f}R', f'{d["net"]:+,.0f}'])
+        i2 = len(srows) - 1
+        style_d += [('TEXTCOLOR', (2, i2), (2, i2), GRN if st.mean(d['r']) > 0 else RED),
+                    ('TEXTCOLOR', (3, i2), (3, i2), GRN if d['net'] > 0 else RED)]
+    tnet = sum(r['net'] for r in delivered)
+    tr_all = [r['ex']['r'] for r in delivered]
+    srows.append([f'all five streams', str(len(delivered)), f'{st.mean(tr_all):+.2f}R', f'{tnet:+,.0f}'])
     style_d += [('BACKGROUND', (0, len(srows) - 1), (-1, len(srows) - 1), band),
+                ('TEXTCOLOR', (2, len(srows) - 1), (2, len(srows) - 1), GRN if st.mean(tr_all) > 0 else RED),
                 ('TEXTCOLOR', (3, len(srows) - 1), (3, len(srows) - 1), GRN if tnet > 0 else RED)]
-    story.append(tbl(srows, [70 * mm, 20 * mm, 46 * mm, 46 * mm], fs=7.2, style=style_d))
+    story.append(tbl(srows, [46 * mm, 40 * mm, 34 * mm, 34 * mm], fs=7.4, style=style_d))
     story.append(Spacer(1, 4))
 
-    story.append(Paragraph('The 18 alerts, in the order they were sent', h2s))
-    rrows = [['Time', 'Symbol', 'Sd', 'Alert', 'Price at alert', 'In the paper book?']]
+    story.append(Paragraph('The 10 trades, in the order the alert was sent', h2s))
+    rrows = [['Time', 'Symbol', 'Sd', 'Alert', 'Entry Rs', 'Qty', 'Exit Rs (EMA9)', 'R', 'Net Rs']]
     style_r = []
-    for r in roster:
-        if r['state'] == 'booked':
-            t = r['tr']
-            ex = t['plans'][HEAD]['EMA9']
-            sg = 1 if t['side'] == 'BUY' else -1
-            net = sg * t['qty'] * (ex['px'] - t['px']) - friction(t['qty'], t['px'], ex['px'])
-            last = (f'yes — {t["stream"]} entry, EMA9 exit at Rs{ex["px"]:.2f}, '
-                    f'{ex["r"]:+.2f}R, net Rs{net:+,.0f}')
-            rrows.append([r['hm'], r['symbol'], r['side'], ALERT.get(r['kind'], r['kind'][:8]),
-                          f'{r["px"]:.2f}', last])
-            i = len(rrows) - 1
-            style_r += [('TEXTCOLOR', (5, i), (5, i), GRN if net > 0 else RED)]
-        else:
-            rrows.append([r['hm'], r['symbol'], r['side'], ALERT.get(r['kind'], r['kind'][:8]),
-                          f'{r["px"]:.2f}', f'no — {r["note"]}'])
-            style_r += [('TEXTCOLOR', (5, len(rrows) - 1), (5, len(rrows) - 1), mute)]
-    story.append(tbl(rrows, [16 * mm, 28 * mm, 11 * mm, 24 * mm, 26 * mm, 172 * mm],
-                     fs=6.8, style=style_r))
+    for r in delivered:
+        t = r['tr']
+        rrows.append([r['hm'], r['symbol'], r['side'], ALERT.get(r['kind'], r['kind'][:8]),
+                      f'{t["px"]:.2f}', str(t['qty']), f'{r["ex"]["px"]:.2f}',
+                      f'{r["ex"]["r"]:+.2f}', f'{r["net"]:+,.0f}'])
+        i2 = len(rrows) - 1
+        style_r += [('TEXTCOLOR', (7, i2), (7, i2), GRN if r['ex']['r'] > 0 else RED),
+                    ('TEXTCOLOR', (8, i2), (8, i2), GRN if r['net'] > 0 else RED),
+                    ('BACKGROUND', (8, i2), (8, i2), GRNBG if r['net'] > 0 else red)]
+    story.append(tbl(rrows, [18 * mm, 30 * mm, 12 * mm, 24 * mm, 26 * mm, 16 * mm, 30 * mm,
+                             18 * mm, 30 * mm], fs=7.0, style=style_r))
     story.append(Spacer(1, 3))
 
-    prim = [(b, stt, n) for (b, stt), n in send.items()]
-    n_ok = sum(n for b, stt, n in prim if stt == 'sent' and n == max(x[2] for x in prim))
+    sent_hi = max(n for (b, stt), n in send.items() if stt == 'sent')
+    n_fail = sum(n for (b, stt), n in send.items() if stt == 'failed')
     story.append(Paragraph(
-        '<b>How far each one got.</b> Three destinations are tried per alert. The primary bot '
-        'recorded <b>sent on all 18</b> — that is the one that reached you every time. The mirror '
-        'recorded <b>failed on all 18</b> (HTTP 404); that single failure is why M16 still reports red '
-        'on the mirror while you received every alert. The third destination is scoped to the alert '
-        'kind: the BOS bot carried 12 of the 18, the pullback bot 6. The outbox <b>status</b> still '
-        'reads expired_unsent on all 18 because that field tracks the mirror retry loop, not your '
-        'phone — this page never uses it.', lab))
+        f'<b>Proof they were sent.</b> Three destinations are tried per alert. The primary bot '
+        f'recorded <b>sent on all {sent_hi}</b>; the mirror recorded <b>{n_fail} failures</b> '
+        f'(HTTP 404), which is why M16 still reports red on the mirror while you received every alert. '
+        f'The third destination is scoped to the alert kind — the BOS bot carried 12, the pullback bot 6. '
+        f'The outbox status still reads expired_unsent on all of them because it tracks the mirror, so '
+        f'this page uses the per-destination map instead.', lab))
     story.append(Spacer(1, 2))
+    why_n = Counter(r['why'] for r in not_traded)
     story.append(Paragraph(
-        '<b>Why 18 delivered but only 10 in the book.</b> 6 of the delivered alerts were provisional '
-        'running breaks. A running break repeats as a close-confirmed alert on the same candle, so the '
-        'book keeps only the close alert — booking both would inflate the BOS stream by roughly 40%. '
-        '1 was a close-failed alert, and 1 was a close-confirmed alert the runner itself marked a '
-        'duplicate. Those 8 are real Telegram messages with no trade behind them; three of the running '
-        'breaks sit on candles the book does trade, under the BOS alert rather than as their own '
-        'entry. That is the honest shape of a delivery book: messages out &gt; trades taken.', lab2))
+        f'<b>What is not here.</b> {len(not_traded)} further alerts reached Telegram but never became '
+        f'an entry of their own: {why_n.get("running break", 0)} running breaks, {why_n.get("close failed", 0)} '
+        f'close-failed, {why_n.get("duplicate", 0)} duplicate. A running break repeats as a close '
+        f'alert on the same candle and the book keeps only the close alert — booking both would inflate '
+        f'BOS by roughly 40%. They are counted in the funnel on page 3 and nowhere given a P&L.', lab2))
 
     story.append(PageBreak())
 
