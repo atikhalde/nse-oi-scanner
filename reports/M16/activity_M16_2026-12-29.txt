@@ -12,6 +12,7 @@ Delayed re-entry alerts (BOS found late, priced at discovery): 0
 Monitoring last checked: 2026-12-29T15:30:51.401929+05:30; affected symbols: 0
 Provider results (latest response, not a latency guarantee): {'usable': 350}; dormant excluded: ['HEG', 'ICICIPRULI']; full per-symbol details in appendix
 Late backfill cannot reconstruct missed intrabar crossings; wall-clock-expired setups may remain expired, so historical matches are not a complete opportunity count.
+Structure annotation: 0 of 18476 recorded bars carried a structure frame (both views 0, window only 0, day only 0, no break on the candle 0); the two views disagreed on 0 bars, 0 of them inside the 09:20-11:30 entry window
 Diagnostic records omitted by retention cap: 0
 Coverage is OBSERVED data only. Discovery covers the universe before 11:00; seeded stocks are then watched through market close.
 Entry confirmation cutoff remains strictly before 11:35. Later prices are research observations, NOT new entries or trades.
@@ -23,6 +24,7 @@ Missing candles, unobserved sessions and legacy-state details are not fabricated
 All final chart labels/EX variants seed tracking; previews 90/290 excluded. Seed confirmed before 11:00; BOS confirmation before 11:35.
 Pre-pullback rally: >=3 completed candles, >=2 directional advances, >=0.3% progress, efficiency >=0.65 and both EMA slopes directional.
 From seed through confirmation, BUY closes >= both EMA9/10; SELL closes <= both. Wick touches allowed. Missing continuity invalidates.
+Structure confirmation: the entry candle must carry a same-direction structure break from the SMC engine (internal or swing layer) — BOS or CHoCH, because the tag is a function of carried bias and not a stable fact; the break itself is. The annotation is the UNION of a fixed 10-session window and the day's own bars, so a chart-visible break a stale leg state lost is still annotated. A candle with no break at all still blocks the entry.
 Fib 0.150-0.382 band or EMA9/10 wick touch; freeze prior extreme as BOS. >50% retracement invalidates. Default sector mode is ADVISORY: every fresh legacy signal is delivered and the M6 persistence board appears as context (score, 15-minute slope, rank, board breadth). Setting M16_SECTOR_MODE=gate restores the fail-closed board (score >70 and top-3 rank, waiting for publication). The additive 3-dip sector entry is separate: its directional rank/persistence test is mandatory even in advisory mode.
 Duplicate policy: one alert per symbol/side/candle. When a running alert was already delivered for that candle, its close confirmation is recorded as duplicate_suppressed instead of sent again (M16_SUPPRESS_DUPLICATES=0 keeps both). A CLOSE_FAILED risk update is never suppressed.
 RUNNING_BREAK is provisional. CLOSE_CONFIRMED and CLOSE_FAILED describe the SAME candle. CLOSE_ONLY means no intrabar crossing was observed.
