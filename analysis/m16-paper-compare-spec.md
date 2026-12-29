@@ -370,17 +370,26 @@ So 115 events produced **101 stream rows but only 82 distinct entry candles**, a
 **PB_EMA had zero entries of its own** — its 19 rows were trades already counted
 under 3DIP.
 
-Rules:
-- each group still lists **every entry its own stream alerted**, because that is
-  the strategy being measured, but a row a second stream also claimed carries the
-  twin's tag in `also`;
-- precedence for the additive book is **BOS > CHoCH > 3DIP > PB_OPT > PB_EMA**;
-- every group prints **both** numbers — the total on all its rows, and the
-  **additive contribution** (rows no higher-precedence stream owns);
-- the report says plainly that group totals are **not** additive, and the funnel
-  publishes 82 unique entries beside 101 stream rows.
+**All three pullback streams keep a separate, complete book.** PB_EMA · PB_OPT ·
+3DIP are the three pullback detectors and each is measured on every alert it
+raised — PB_EMA's 19 entries are booked under PB_EMA even though 3DIP alerted the
+same candles. Rules:
 
-Without this the book double-counted 19 trades and invented about ₹28,000 of losses.
+- a group always lists **every entry its own stream alerted**; a row a second
+  stream also claimed carries the twin's tag in `also` and a `shared rows` count
+  in its header;
+- the three pullback books therefore **overlap by 19 candles** on this tape, and
+  the report says so in the group header, in the funnel and on the summary page —
+  the books must never be summed;
+- the one place a candle is counted once is the **report-wide** total: 82 distinct
+  entry candles from 101 stream rows, attributed by precedence
+  **BOS > CHoCH > 3DIP > PB_OPT > PB_EMA** so the pooled statistic cannot
+  double-count.
+
+Without the disclosure the book double-counted 19 trades and invented about
+₹28,000 of losses; with the earlier netting, PB_EMA was reported as ₹0 and could
+not be compared at all. Both were rejected — the books are complete and the
+overlap is printed.
 
 ### 6.3 Per-stream totals (end of report)
 
@@ -399,6 +408,26 @@ off) · the additive contribution when a group shares candles.
 
 Sample size and the day-clustered CI sit beside the totals (§6.5) so a small lead
 is not read as an edge.
+
+### 6.3.1 Final page — all five streams side by side
+
+The last page of the PDF exists to answer one question: **which stream did
+best**. One table, one row per stream (BOS · CHoCH · PB_EMA · PB_OPT · 3DIP):
+
+rank by NET ₹ · rank by mean R · entries · gross ₹ · costs ₹ · **NET ₹** ·
+NET per entry · **mean R (EMA9)** · 95% CI · win% · best exit rule on that
+stream · NET on that rule · **shared rows** (how much of the book another
+stream also alerted).
+
+Below it, a stream × rule grid of NET ₹ for all four exits, so a stream that
+wins only because of one exit rule is visible rather than averaged away. Then the
+two orderings in plain words, and why they are not yet a verdict: one session,
+101 rows collapsing to 82 distinct entry candles, within-day intervals, and the
+three pullback books overlapping. The verdict stays **UNDECIDED** until §12 is
+satisfied. On 29/12 both orderings put BOS first (+₹7,007, +0.50R) and both put
+PB_OPT second; PB_EMA and 3DIP swap third and fourth depending on whether the
+column is rupees or R, which is precisely the kind of gap a one-session sample
+cannot settle.
 
 ### 6.4 What "ranking basis" means
 
@@ -457,9 +486,10 @@ edge. No stream is declared better than another on a week of data.
 | 5 | margin / concurrency | **closed** — no constraint, paper experiment (§4.2) |
 | 9 | decision rule | **locked** — paired ΔR, day-clustered CI, DECIDED/LEANING/UNDECIDED verdicts, plateau + parsimony guards (§12) |
 | 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Prototype: `analysis/paper_report_sample.py`; sample: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
-| 11 | PB_EMA group | **open** — PB_EMA produced **0 entries of its own** on 29/12 (all 19 shared with 3DIP). Keep the group with its 0-unique flag, or fold it into 3DIP as a tag (§6.2.1) |
+| 11 | PB_EMA group | **decided** — all three pullback streams (PB_EMA · PB_OPT · 3DIP) keep separate, complete books; the 19 shared candles are disclosed in the group header and never netted away (§6.2.1) |
 | 12 | cumulative page budget | **open** — three lines per trade means a full-detail cumulative book grows fast. Proposal: current session in full detail, the last five sessions detail-level, older sessions rolled into the summary + exit-rule tables, JSONL always complete |
 | 13 | delivered vs all cohort grid per stream | **open** — promised in §6.1, not yet in the layout |
+| 14 | final summary page | **locked** — all five streams side by side, ranked by NET ₹ and by mean R, with the stream × rule grid and the UNDECIDED note (§6.3.1) |
 
 ## 9. Implementation sketch (not written yet)
 

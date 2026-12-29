@@ -641,17 +641,16 @@ def render(trades, funnel, state, out_path, sha):
                               ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
                               ('LINEBELOW', (0, 0), (-1, -1), 1.2, ink)])
         out.append(band(gtxt))
-        if sh and own == len(sub):
+        if sh:
             out.append(Paragraph(
-                f'{sole} only this stream · {sh} of {len(sub)} were the same candle that '
-                f'{"/".join(twins)} also alerted — counted once here, twins named on the detail line', lab2))
-        elif sh:
-            out.append(Paragraph(
-                f'{own} counted here · {len(sub) - own} of {len(sub)} are the same candles that '
-                f'{"/".join(twins)} alerted first — already counted there, so this group is not '
-                f'additive', lab2))
+                f'<b>{len(sub)} entries, all booked here.</b> {sole} were alerted by {name} alone; '
+                f'{sh} were also alerted by {"/".join(twins)} on the same candle at the same price, '
+                f'and are tagged on the detail line. The three pullback streams keep separate books, '
+                f'so those {sh} candles appear in two of them — the books overlap, they are never '
+                f'summed.', lab2))
         else:
-            out.append(Paragraph(f'{sole} entries, all unique to this stream', lab))
+            out.append(Paragraph(
+                f'{len(sub)} entries, none of them alerted by another stream', lab))
 
         # 17 scan columns; everything else lives on the two-line detail paragraph beneath
         head = ['Date', 'Symbol', 'Sd', 'Signal', 'Setup', 'Mover', 'Entry time', 'Entry Rs',
@@ -831,12 +830,14 @@ def render(trades, funnel, state, out_path, sha):
             f'<b>Rs {cost_t:,.0f}</b> · <b>NET Rs {net_t:,.0f}</b> · mean {mean_r:+.2f}R · '
             f'wins {wins}/{len(rs)} ({100 * wins / max(len(rs), 1):.0f}%) · EMA9 exit mix: '
             f'{mixline}', small))
-        if own != len(sub):
+        if sum(1 for t in sub if t['shared']):
+            _o = sorted({x for t in sub for x in t['also']})
             out.append(Paragraph(
-                f'<b>Additive contribution of {name}: {own} entries, NET P&amp;L Rs {u_net:,.0f}.</b> '
-                f'The other {len(sub) - own} rows are the same candles a higher-precedence stream owns, '
-                f'so they are already in that group. Sum the additive numbers, never the "all" numbers.',
-                lab2))
+                f'<b>Shared rows:</b> {sum(1 for t in sub if t["shared"])} of these {len(sub)} entries '
+                f'also sit in {"/".join(_o)}&#39;s book. Each stream is measured on every alert it '
+                f'raised, so the three pullback books overlap by that many candles and must not be '
+                f'added together. Report-wide the five books hold {n} rows for '
+                f'{funnel.get("unique_entries", n)} distinct entry candles.', lab2))
         return out
 
     first_stream = True
@@ -935,6 +936,120 @@ def render(trades, funnel, state, out_path, sha):
           ['ledger', 'production keeps append-only JSONL outside state16.json; this PDF is rendered '
                      'from it, never hand-edited']]
     story.append(tbl([[a, Paragraph(b, tiny)] for a, b in dq], [30 * mm, 216 * mm]))
+
+    # ================= final page: all five streams, side by side =================
+    story.append(PageBreak())
+    story.append(Paragraph('16 · All five streams — total performance, side by side', h2))
+    story.append(Paragraph(
+        'This page answers one question: which stream did best on this tape. Every stream is measured '
+        'on every alert it raised, under the same plan, the same 1:2 target, the same four exits and '
+        'the same Rs2,50,000 notional net of the same charges. Only the stream changes.', lab))
+
+    sc = []
+    for sname in order:
+        sub = [t for t in trades if t['stream'] == sname and HEAD in t['plans']]
+        if not sub:
+            sc.append({'name': sname, 'n': 0})
+            continue
+        rule_net = {}
+        for rule in ('SL', 'T1', 'EMA9', 'EOD'):
+            gg = cc = 0.0
+            for t in sub:
+                o = t['plans'][HEAD][rule]
+                sg_ = 1 if t['side'] == 'BUY' else -1
+                gg += sg_ * t['qty'] * (o['px'] - t['px'])
+                cc += friction(t['qty'], t['px'], o['px'])
+            rule_net[rule] = gg - cc
+        g_ = c_ = 0.0
+        rl, wn = [], 0
+        for t in sub:
+            ex = t['plans'][HEAD]['EMA9']
+            sg_ = 1 if t['side'] == 'BUY' else -1
+            gg = sg_ * t['qty'] * (ex['px'] - t['px'])
+            cc = friction(t['qty'], t['px'], ex['px'])
+            g_ += gg
+            c_ += cc
+            rl.append(ex['r'])
+            wn += 1 if gg - cc > 0 else 0
+        br = max(rule_net, key=rule_net.get)
+        sc.append({'name': sname, 'n': len(sub), 'gross': g_, 'cost': c_, 'net': g_ - c_,
+                   'mean': st.mean(rl), 'win': wn, 'ring': ci95(rl), 'best': br,
+                   'bestnet': rule_net[br], 'rule_net': rule_net,
+                   'shared': sum(1 for t in sub if t['shared'])})
+
+    live = [x for x in sc if x['n']]
+    by_net = sorted(live, key=lambda x: -x['net'])
+    by_r = sorted(live, key=lambda x: -x['mean'])
+    rank_net = {x['name']: i + 1 for i, x in enumerate(by_net)}
+    rank_r = {x['name']: i + 1 for i, x in enumerate(by_r)}
+
+    rows = [['stream', 'rank NET', 'rank mean R', 'entries', 'gross Rs', 'costs Rs', 'NET Rs',
+             'NET per entry', 'mean R (EMA9)', '95% CI', 'win%', 'best exit rule',
+             'NET on best rule', 'shared rows']]
+    style_sc = []
+    for x in sc:
+        if not x['n']:
+            rows.append([x['name'], '—', '—', '0', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'])
+            continue
+        rows.append([x['name'], f'#{rank_net[x["name"]]}', f'#{rank_r[x["name"]]}', str(x['n']),
+                     f'{x["gross"]:,.0f}', f'-{x["cost"]:,.0f}', f'{x["net"]:,.0f}',
+                     f'{x["net"] / x["n"]:,.0f}', f'{x["mean"]:+.2f}R',
+                     f'{x["mean"] - x["ring"]:+.2f} to {x["mean"] + x["ring"]:+.2f}',
+                     f'{100 * x["win"] / x["n"]:.0f}%', x['best'], f'{x["bestnet"]:,.0f}',
+                     str(x['shared'])])
+        i = len(rows) - 1
+        style_sc += [('TEXTCOLOR', (6, i), (6, i), GRN if x['net'] > 0 else RED),
+                     ('TEXTCOLOR', (7, i), (7, i), GRN if x['net'] > 0 else RED),
+                     ('TEXTCOLOR', (8, i), (8, i), GRN if x['mean'] > 0 else RED),
+                     ('TEXTCOLOR', (12, i), (12, i), GRN if x['bestnet'] > 0 else RED),
+                     ('BACKGROUND', (0, i), (-1, i), GRNBG if x['net'] > 0 else red)]
+    story.append(tbl(rows, [26 * mm, 15 * mm, 19 * mm, 15 * mm, 22 * mm, 20 * mm, 22 * mm,
+                            22 * mm, 25 * mm, 34 * mm, 14 * mm, 20 * mm, 24 * mm, 18 * mm],
+                     fs=6.6, style=style_sc))
+    story.append(Spacer(1, 4))
+
+    # the same five streams against all four exits, so "best stream" is not an artefact of one rule
+    story.append(Paragraph('Every stream against every exit rule — NET Rs on the same entries', h2s))
+    mx = [['stream', 'SL', 'T1 1:2', 'EMA9 (booked)', 'EOD']]
+    style_mx = []
+    for x in sc:
+        if not x['n']:
+            mx.append([x['name'], '—', '—', '—', '—'])
+            continue
+        row = [x['name']]
+        for rule in ('SL', 'T1', 'EMA9', 'EOD'):
+            row.append(f'{x["rule_net"][rule]:,.0f}')
+        mx.append(row)
+        i = len(mx) - 1
+        for j, rule in enumerate(('SL', 'T1', 'EMA9', 'EOD')):
+            style_mx += [('TEXTCOLOR', (j + 1, i), (j + 1, i),
+                          GRN if x['rule_net'][rule] > 0 else RED)]
+        style_mx += [('BACKGROUND', (3, i), (3, i), colors.HexColor('#e0f2fe'))]
+    story.append(tbl(mx, [60 * mm, 45 * mm, 45 * mm, 45 * mm, 45 * mm], fs=7, style=style_mx))
+    story.append(Spacer(1, 4))
+
+    best_n, best_r = by_net[0], by_r[0]
+    pb_shared = next((x.get('shared', 0) for x in sc if x['name'] == 'PB_EMA'), 0)
+    agree = best_n['name'] == best_r['name']
+    story.append(Paragraph(
+        '<b>Read this as a description of one session, not a verdict.</b> ', lab2))
+    story.append(Paragraph(
+        f'By <b>NET rupees</b> the order is '
+        + ' · '.join(f'{i + 1}. {x["name"]} {x["net"]:+,.0f}' for i, x in enumerate(by_net))
+        + f'.  By <b>mean R</b> the order is '
+        + ' · '.join(f'{i + 1}. {x["name"]} {x["mean"]:+.2f}' for i, x in enumerate(by_r))
+        + ('.  Both orders put the same stream first, which is the only agreement that would matter '
+           'if the sample were big enough.' if agree else
+           '.  The two orders disagree, which is exactly why neither is called "best" yet.'), small))
+    story.append(Spacer(1, 3))
+    story.append(Paragraph(
+        f'<b>Why this cannot decide anything yet.</b> The tape is one session. The '
+        f'{n} rows resolve to {funnel.get("unique_entries", n)} distinct entry candles, so the real '
+        f'sample is closer to that than to {n}; the intervals above are within-day and understated; '
+        f'and the three pullback books overlap — PB_EMA and 3DIP share {pb_shared} '
+        f'candles, so PB_EMA is measured on a subset of 3DIP&#39;s entries rather than against it. '
+        f'The verdict stays <b>UNDECIDED</b> until the day-clustered CI separates from zero and the '
+        f'sign holds on most days (§12 of the spec).', lab))
 
     doc.build(story)
     return out_path
