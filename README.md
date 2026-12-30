@@ -1,5 +1,77 @@
 # Workflow checkout/race fix
 
+## 2026-12-30 — F&O list updated to the 30-Dec-2026 NSE list (224 names)
+
+`fno_universe.csv` is now the NSE equity-derivatives list effective
+**30 December 2026**: 224 names (was 217 at the 02-Dec lock). The scan universe
+(`fno_sector_map.csv` = F&O + `m16_extra_universe.csv`) moves 352 -> **360 =
+224 F&O + 136 extras**; `analysis/m16_verify_universe.py` locks the new numbers
+and its `LOCK_DATE` is 2026-12-30. Synthetic-basket membership moves 67 -> 71.
+
+The 30-Dec changes proper (NSE circular NSE/FAOP/77862, 9-Dec-2026; lots in the
+29-Dec circular):
+
+| Add effective 30-Dec-2026 | Lot | Already scanned as an extra? |
+| --- | --- | --- |
+| CUPID | 1,200 | no — new to the scan |
+| GROWW | 2,200 | no — new to the scan |
+| HBLENGINE | 700 | no — new to the scan |
+| LENSKART | 725 | no — new to the scan |
+| LLOYDSME | 350 | yes (MET) — extra -> F&O |
+| TDPOWERSYS | 800 | no — new to the scan |
+| WOCKPHARMA | 225 | yes (PHA) — extra -> F&O |
+
+| Remove effective 30-Dec-2026 | Why |
+| --- | --- |
+| INOXWIND | Excluded (NSE/FAOP/77091, 23-Oct-2026) after the Dec expiry. Dropped from the scan too: ~Rs 49.50 on 29-Dec breaks the extras' Rs 100 price floor. |
+
+**POLYCAB is not removed.** Its exclusion was announced on 12-Oct-2026
+(NSE/FAOP/76865) and then **withdrawn** on 30-Oct-2026 (NSE/FAOP/77218) after
+the NCLAT set aside the NCLT's IBC admission order; Jan-2027 contracts were
+restored from 02-Nov-2026. Early-October headlines saying "Polycab exits F&O on
+30-Dec" are superseded.
+
+Reconciled in the same update, because the 02-Dec lock had already fallen
+behind the circulars (netting to the official 218-name list of 24-Dec, then
+218 + 7 - 1 = 224 on 30-Dec):
+
+- In 28-Oct-2026 (missed at the lock): **CUB**, **SYRMA** — the other four
+  October names were already moved on 02-Dec.
+- In 25-Nov-2026: **ACUTAAS**, **APARINDS**.
+- Out 28-Oct-2026: **BAJAJHLDNG**. Out 25-Nov-2026: **IEX**, **IREDA**
+  (NSE/FAOP/76497). These three stay in the scan as extras (cash names, M16
+  only) — see the floor caveat in `m16_extra_universe.csv`.
+- Renamed 23-Oct-2026: **ICICIPRULI -> ICICILIFE** (NSE/CML/76967), same scrip
+  and securityId (18652). This is the name the Dec-10 postmortem chased as
+  "merged/renamed, no bars": Yahoo serves it under ICICILIFE.NS now. The old
+  ticker stays in `m16_dormant_symbols.txt` (the file's own rule: list the OLD
+  symbol); ICICILIFE itself is a live, non-dormant F&O name.
+
+Sectors for the names new to the map follow the precedents already in
+`fno_sector_map.csv`: CUPID -> FMCG (personal products), GROWW -> CAPMKTS
+(broker, like ANGELONE), HBLENGINE / TDPOWERSYS / APARINDS / SYRMA -> CAPGOODS
+(electrical equipment / EMS, like ABB and KAYNES), LENSKART -> CONSUMPTION
+(specialty eyewear retail), ACUTAAS -> CHEMICALS, CUB -> BANK.
+
+Dhan ids: LLOYDSME (17313), WOCKPHARMA (7506) and ICICILIFE (18652) carried
+over. The nine other additions have a blank securityId, following the
+ANANDRATHI/ATHERENERG precedent — `live_runner.SID` already treats a blank as
+"Yahoo primary, no Dhan fallback" and the bootstrap's Dhan-master refresh
+(`dhan_ids.py`) fills `dhan_security_ids.csv` from the instrument master.
+No lot sizes are stored in the repo (there is no lot column in any universe
+file); the lots above are for reference only.
+
+**Not applied — announced but effective later, do not pre-empt them:**
+seven additions from 27-Jan-2027 (announced 28-Dec-2026: Great Eastern
+Shipping, Himadri, Meesho, Ola Electric, Thermax, Tata Motors Commercial
+Vehicle, Welspun Corp), GODFRYPHLP leaving 27-Jan-2027, and NBCC leaving
+24-Feb-2027 (NSE/FAOP/78126). Apply those on their effective dates.
+
+Operational note: run workflow 2 Bootstrap before the next session so the
+history cache covers the new names (and ICICILIFE under its new symbol).
+Until then a new name simply produces no seeds, which is the existing
+behaviour for any name without history.
+
 ## 2026-12-10 (later) — every model now recovers a cold cache itself
 
 The transport fixed above was wired but **untimed and unrecoverable**. Real
