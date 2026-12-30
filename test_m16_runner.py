@@ -647,6 +647,26 @@ class DhanIdTests(unittest.TestCase):
             # …and the map keeps the trusted id, never the master's.
             self.assertEqual(dhan_ids.load(Path(tmp) / "ids.csv"), {"AXISBANK": 5900})
 
+    def test_refresh_keeps_a_master_id_for_a_name_whose_fno_id_is_blank(self):
+        # A blank fno_universe id means "not pinned yet", not "authoritative":
+        # the refresh must write the master's id for ACUTAAS-style names instead
+        # of overwriting it with the blank.
+        master = ("SEM_EXM_EXCH_ID,SEM_SEGMENT,SEM_SMST_SECURITY_ID,SEM_TRADING_SYMBOL,"
+                  "SEM_CUSTOM_SYMBOL,SEM_INSTRUMENT_NAME\n"
+                  "NSE,E,5900,AXISBANK,AXISBANK,EQUITY\n"
+                  "NSE,E,777,ACUTAAS,ACUTAAS,EQUITY\n")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                dhan_ids, "MAP_FILE", Path(tmp) / "ids.csv"), patch.object(
+                dhan_ids, "_MIN_AGREED", 1), patch.object(
+                dhan_ids, "fetch_text", return_value=(master, "test://master")), \
+                patch.object(R.shared.L, "FNO_SID", {"AXISBANK": 5900, "ACUTAAS": ""}), \
+                patch.object(R.shared.L, "bootstrap_symbols",
+                             return_value=["AXISBANK", "ACUTAAS"]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(R.shared.L.mode_refresh_dhan_ids())
+            self.assertEqual(dhan_ids.load(Path(tmp) / "ids.csv"),
+                             {"AXISBANK": 5900, "ACUTAAS": 777})
+
     def test_refresh_uses_the_second_master_for_a_name_the_first_one_lacks(self):
         def fake(urls=dhan_ids.MASTER_URLS, timeout=90):
             if "detailed" in urls[0]:
