@@ -385,8 +385,12 @@ def mode_refresh_dhan_ids():
     diff = ids.disagreements(parsed, FNO_SID)
     # The map file must never carry an id that contradicts fno_universe.csv: an
     # F&O name's trusted id wins here too (SID already prefers it at runtime), so
-    # a master quirk cannot leave a wrong id lying in the committed map.
-    parsed.update({s: FNO_SID[s] for s in parsed if s in FNO_SID})
+    # a master quirk cannot leave a wrong id lying in the committed map. A BLANK
+    # F&O id is not a trusted id, though: it must not clobber the id the master
+    # just resolved for that name (the SID construction at import follows the
+    # same rule), or ACUTAAS-style blanks would be re-written blank forever.
+    parsed.update({s: FNO_SID[s] for s in parsed
+                   if str(FNO_SID.get(s, "")).isdigit()})
     written = ids.save(parsed, bootstrap_symbols(), ROOT / ids.MAP_FILE)
     missing = [s for s in bootstrap_symbols() if s not in parsed]
     print(f"DHAN IDS ok={written} agreed={agreed}/{checked} source={url} "
