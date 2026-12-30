@@ -159,9 +159,10 @@ def read_receipt(path, date):
     return value
 
 
-def render_report(state16, state6, output, revision):
+def render_report(state16, state6, output, revision, fno_universe=None):
     Path(output).parent.mkdir(parents=True, exist_ok=True)
-    trades, funnel, recorded = paper.build_report_trades(state16, state6)
+    trades, funnel, recorded = paper.build_report_trades(
+        state16, state6, fno_universe=fno_universe)
     paper.render(trades, funnel, state16, Path(output), revision,
                  recorded_only=recorded)
     return len(trades), len(recorded), funnel
@@ -226,7 +227,8 @@ def run(args):
     revision = source_revision(args.source_revision)
     if mode == "dry-run":
         # A dry run must not require credentials, write a receipt, or send.
-        count, recorded, funnel = render_report(state16, state6, output, revision)
+        count, recorded, funnel = render_report(
+            state16, state6, output, revision, fno_universe=args.fno_universe)
         print(f"[DRY] {output} rows={count} recorded_only={recorded} "
               f"m6_entries={funnel.get('m6_entries', 0)} source={revision}")
         return 0
@@ -237,7 +239,8 @@ def run(args):
         raise ValueError(
             "Configure M16_BOT_TOKEN and M16_CHAT_ID; the M16 primary report was not sent")
 
-    count, recorded, funnel = render_report(state16, state6, output, revision)
+    count, recorded, funnel = render_report(
+        state16, state6, output, revision, fno_universe=args.fno_universe)
     receipt = {
         "date": date,
         "report": "M16/M6 paper-trade comparison",
@@ -269,6 +272,8 @@ def main(argv=None):
     parser.add_argument("--now", default=None,
                         help="ISO timestamp for deterministic offline tests")
     parser.add_argument("--source-revision", default=None)
+    parser.add_argument("--fno-universe", default=str(paper.DEFAULT_FNO_UNIVERSE),
+                        help="CSV containing the explicit F&O eligibility universe")
     args = parser.parse_args(argv)
     try:
         return run(args)

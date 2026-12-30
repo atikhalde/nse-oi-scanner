@@ -7,12 +7,14 @@ ledger, or send Telegram notifications.
     python3 analysis/paper_report_sample.py <state16.json> <out.pdf> \
         [--m6-state state6.json]
 
-M6 entries with path=choch are simulated only when their entry-time OHLC/EMA9
-bars exist in the M16 audit data. Other M6 entries are returned as recorded-only
-and are never assigned invented P&L.
+The performance book contains only explicit F&O rows with per-destination
+``sent`` delivery evidence. M6 entries with path=choch need the same evidence;
+without it they are returned as audit-only rows with no invented stop, exit, R,
+or P&L. The live runners and Telegram behaviour are not changed.
 """
 from __future__ import annotations
 
+import csv
 import json
 import math
 import statistics as st
@@ -46,6 +48,27 @@ RULES = ('SL', 'T1', 'EMA9', 'EOD')
 # who owns a candle claimed by several streams (structure outranks the reclaim variants)
 PRECEDENCE = ['BOS', 'CHoCH', '3DIP', 'PB_OPT', 'PB_EMA']
 SHORT = {'BOS': 'BOS', 'CHoCH': 'CHoCH', '3DIP': '3DP', 'PB_OPT': 'PBO', 'PB_EMA': 'PEM'}
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_FNO_UNIVERSE = ROOT / 'fno_universe.csv'
+
+
+def load_fno_symbols(path=None):
+    """Read the explicit F&O eligibility universe; never infer it from a signal."""
+    path = Path(path) if path is not None else DEFAULT_FNO_UNIVERSE
+    with path.open(newline='', encoding='utf-8') as fh:
+        return {row['symbol'].strip() for row in csv.DictReader(fh)
+                if (row.get('symbol') or '').strip()}
+
+
+def has_sent_destination(item):
+    """Return true only for an explicit per-destination ``sent`` result."""
+    deliveries = (item or {}).get('deliveries') or {}
+    for result in deliveries.values():
+        if result == 'sent':
+            return True
+        if isinstance(result, dict) and result.get('status') == 'sent':
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- simulation
@@ -142,7 +165,7 @@ def build_trades(state):
     outbox = set(state.get('outbox') or {})
     sent_ids = {
         event_id for event_id, item in (state.get('outbox') or {}).items()
-        if any(status == 'sent' for status in (item.get('deliveries') or {}).values())
+        if has_sent_destination(item)
     }
     snap_ts = [(pd.Timestamp(s['close']), s.get('sectors') or {}) for s in snaps]
     edge = state.get('edge_latest') or {}
@@ -229,6 +252,9 @@ def build_trades(state):
             'blocked': bool(ev.get('movers_blocked_at_emit')),
             'sent': ev.get('id') in sent_ids,
             'outbox_present': ev.get('id') in outbox,
+            'live': ev.get('live'),
+            'movers_action': mg.get('action'),
+            'movers_exempt': bool(ev.get('movers_exempt_reversal')),
             'price_mismatch': abs(float(ev['price']) - rows[i][1]['close']) > 0.01,
             'movers_on': bool(mg.get('on_list')), 'movers_rank': mg.get('rank'),
             'movers_of': mg.get('of'), 'movers_reason': ('not on list' if 'not on the' in (mg.get('reason') or '')
@@ -275,42 +301,138 @@ def tag_overlaps(trades, funnel):
     return bybar
 
 
+REASON_TEXT = {
+    'not_alerted': 'not alerted / no eligible entry outbox',
+    'movers_blocked': 'movers gate blocked at emit',
+    'not_delivered': 'no per-destination sent result',
+    'delivery_unknown': 'per-destination delivery unknown',
+    'non_fno': 'not in fno_universe.csv',
+}
+
+
+def eligibility_reasons(row, fno_symbols):
+    """Return every failed eligibility check for a simulated source row.
+
+    The checks are deliberately independent: a row can be both unsent and
+    non-F&O, and the audit should not hide either fact.  PB_OPT's documented
+    movers exemption is not treated as a block merely because its movers list
+    verdict says ``block``; an actual outbox delivery is the evidence that the
+    alert was emitted.  ``movers_blocked_at_emit`` remains a hard exclusion.
+    """
+    reasons = []
+    if row.get('source') == 'M6':
+        if row.get('sent') is not True:
+            reasons.append('not_delivered' if row.get('outbox_present')
+                           else 'delivery_unknown')
+    else:
+        if not row.get('outbox_present') or row.get('live') is False:
+            reasons.append('not_alerted')
+        if row.get('blocked'):
+            reasons.extend(['not_alerted', 'movers_blocked'])
+        if not row.get('sent'):
+            reasons.append('not_delivered')
+    if row.get('symbol') not in fno_symbols:
+        reasons.append('non_fno')
+    # Preserve order while avoiding duplicate labels when several checks fail.
+    return list(dict.fromkeys(reasons))
+
+
+def record_exclusions(funnel, row, reasons, prefix=''):
+    """Count a unique excluded row and each independent failed check."""
+    funnel[f'{prefix}excluded:eligibility'] += 1
+    for reason in reasons:
+        funnel[f'{prefix}excluded:{reason}'] += 1
+        stream = row.get('stream')
+        if stream:
+            funnel[f'{prefix}excluded:{stream}:{reason}'] += 1
+
+
+def audit_row(row, reasons, native_exit=None):
+    """Make an audit-only row with no plans, exits, R, or P&L attached."""
+    result = {key: row.get(key) for key in (
+        'date', 'bar', 'time', 'symbol', 'side', 'px', 'signal', 'source',
+        'event_id', 'm6_key', 'sent', 'outbox_present', 'delivery_known',
+        'price_mismatch', 'bar_close')}
+    result['reason'] = '; '.join(REASON_TEXT.get(reason, reason) for reason in reasons)
+    if native_exit is not None:
+        result['native_exit'] = native_exit
+    return result
+
+
 # --------------------------------------------------------------- M6 source
 
-def build_report_trades(state, m6_state=None):
-    """Build the common-rule book from M16 plus M6's independent CHoCH ledger.
+def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=None):
+    """Build the eligible delivered-F&O book and an M6 audit roster.
 
-    M16 events and M6 trades are different paths.  M6 stores a CHoCH entry in
-    ``state6.json['trades']`` with ``path == 'choch'``; it is not an M16 event.
-    We adapt those ledger entries to the same simulator only when the entry
-    candle exists in M16's recorded bars.  An entry without that candle is
-    returned separately as recorded-only: its entry is real, but no OHLC-based
-    stop, exit or P&L is invented for it.
+    A source row is a performance candidate only when it is in the explicit
+    F&O universe and has evidence of an actual alert delivery.  M16 uses its
+    durable outbox; M6 uses an explicit per-destination outbox/delivery map when
+    one is supplied.  The M6 ``alerts`` registry and ``path=choch`` ledger are
+    not delivery evidence.  Ineligible M6 entries are returned without plans or
+    P&L so missing bars or delivery evidence are never filled in by guesswork.
     """
-    m16_trades, m16_funnel, _ = build_trades(state)
-    for t in m16_trades:
+    if fno_symbols is None:
+        fno_symbols = load_fno_symbols(fno_universe)
+    else:
+        fno_symbols = set(fno_symbols)
+
+    raw_m16, raw_m16_funnel, _ = build_trades(state)
+    for t in raw_m16:
         t['source'] = 'M16'
         t['delivery_known'] = True
         t['entry_source'] = 'M16 event'
 
+    eligible_m16 = []
+    m16_excluded = 0
+    raw_unique = raw_m16_funnel.get('unique_entries', 0)
+    raw_shared = raw_m16_funnel.get('shared_entries', 0)
+    for t in raw_m16:
+        reasons = eligibility_reasons(t, fno_symbols)
+        if reasons:
+            record_exclusions(raw_m16_funnel, t, reasons)
+            m16_excluded += 1
+        else:
+            eligible_m16.append(t)
+
+    # Overlap ownership is computed on the eligible book only.  Preserve the
+    # raw candidate counts separately for the signal-funnel audit table.
+    m16_counts = Counter(raw_m16_funnel)
+    tag_overlaps(eligible_m16, m16_counts)
+    m16_counts['m16_candidates'] = len(raw_m16)
+    m16_counts['m16_eligible'] = len(eligible_m16)
+    m16_counts['m16_excluded'] = m16_excluded
+    m16_counts['m16_raw_unique_entries'] = raw_unique
+    m16_counts['m16_raw_shared_entries'] = raw_shared
+    m16_counts['m16_unique_entries'] = m16_counts.get('unique_entries', 0)
+
     empty = Counter({
         'm16_events': len(state.get('events') or []),
-        'm6_entries': 0, 'm6_simulated': 0, 'm6_recorded_only': 0,
-        'm6_delivery_unknown': 0, 'm6_price_mismatch': 0,
+        'm6_entries': 0, 'm6_simulated': 0, 'm6_simulated_candidates': 0,
+        'm6_recorded_only': 0, 'm6_delivery_unknown': 0,
+        'm6_price_mismatch': 0,
     })
     if not m6_state or m6_state.get('date') != state.get('date'):
-        empty.update(m16_funnel)
-        empty['m16_unique_entries'] = m16_funnel.get('unique_entries', 0)
-        empty['recorded_unique_entries'] = m16_funnel.get('unique_entries', 0)
-        empty['entry_times'] = len({(t['date'], t['time']) for t in m16_trades if t['owner']})
-        return m16_trades, empty, []
+        empty.update(m16_counts)
+        empty['recorded_unique_entries'] = m16_counts.get('unique_entries', 0)
+        empty['entry_times'] = len({
+            (t['date'], t['time']) for t in eligible_m16 if t['owner']})
+        empty['recorded_entry_times'] = empty['entry_times']
+        return eligible_m16, empty, []
 
     events, native = [], {}
+    source_outbox = m6_state.get('outbox') or {}
+    m6_outbox = {}
     for tkey, tr in sorted((m6_state.get('trades') or {}).items()):
         if tr.get('path') != 'choch':
             continue
         bar = f"{m6_state['date']}T{tr['time']}:00+05:30"
         event_id = f'M6:{tkey}:ENTRY'
+        # Accept the same durable outbox shape as M16, keyed by either the
+        # ledger id or the report event id.  No outbox means delivery unknown.
+        for key in (event_id, tkey, f'{tkey}:ENTRY', f'M6:{tkey}'):
+            if key in source_outbox:
+                m6_outbox[event_id] = source_outbox[key]
+                break
         ev = {
             'id': event_id, 'symbol': tr['symbol'], 'side': tr['side'],
             'bar': bar, 'observed': bar, 'seed': None, 'price': float(tr['entry']),
@@ -323,56 +445,75 @@ def build_report_trades(state, m6_state=None):
         events.append(ev)
         native[event_id] = (tkey, tr)
 
-    # Reuse the exact M16 simulator, with only the M6 entry ledger in this pass.
+    # Reuse the exact simulator, but supply only explicit M6 delivery records.
     m6_source = dict(state)
-    m6_source.update(date=m6_state['date'], events=events, outbox={})
+    m6_source.update(date=m6_state['date'], events=events, outbox=m6_outbox)
     m6_trades, m6_funnel, _ = build_trades(m6_source)
     traded_ids = {t['event_id'] for t in m6_trades}
-    recorded = []
+    eligible_m6, recorded = [], []
+
+    for t in m6_trades:
+        t['source'] = 'M6'
+        t['entry_source'] = 'M6 ledger'
+        t['delivery_known'] = bool(t['outbox_present'])
+        if not t['outbox_present']:
+            # None means unknown, not "not sent" and never evidence of sending.
+            t['sent'] = None
+        reasons = eligibility_reasons(t, fno_symbols)
+        if reasons:
+            record_exclusions(m6_funnel, t, reasons, prefix='m6_')
+            tkey, tr = native[t['event_id']]
+            recorded.append(audit_row(t, reasons, tr.get('exit_text') or 'not closed'))
+        else:
+            eligible_m6.append(t)
+
+    # Entries without a usable entry bar/plan also remain visible, but never
+    # receive an invented stop, exit, R, or P&L.
     for ev in events:
         if ev['id'] in traded_ids:
             continue
         tkey, tr = native[ev['id']]
-        sym_rows = (state.get('audit_bars') or {}).get(tr['symbol']) or {}
-        has_entry_bar = any(pd.Timestamp(ts) == pd.Timestamp(ev['bar']) for ts in sym_rows)
-        reason = ('M6 entry candle is absent from state16 audit_bars'
-                  if not has_entry_bar else
-                  'risk cap >2% or no valid stop plan; recorded without common-rule P&L')
-        recorded.append({
+        item = m6_outbox.get(ev['id'])
+        pseudo = {
             'date': m6_state['date'], 'bar': pd.Timestamp(ev['bar']),
             'time': tr['time'], 'symbol': tr['symbol'], 'side': tr['side'],
             'px': float(tr['entry']), 'signal': tr.get('signal') or 'CHoCH',
-            'm6_key': tkey, 'reason': reason,
-            # Native exit text is retained as provenance only; it is never used
-            # as a common-rule exit or included in a P&L total.
-            'native_exit': tr.get('exit_text') or 'not closed',
-        })
+            'source': 'M6', 'event_id': ev['id'], 'm6_key': tkey,
+            'sent': has_sent_destination(item) if item is not None else None,
+            'outbox_present': item is not None,
+            'delivery_known': item is not None,
+        }
+        reasons = eligibility_reasons(pseudo, fno_symbols)
+        record_exclusions(m6_funnel, pseudo, reasons, prefix='m6_')
+        sym_rows = (state.get('audit_bars') or {}).get(tr['symbol']) or {}
+        has_entry_bar = any(pd.Timestamp(ts) == pd.Timestamp(ev['bar']) for ts in sym_rows)
+        if not has_entry_bar:
+            reasons.append('M6 entry candle is absent from state16 audit_bars')
+        else:
+            reasons.append('risk cap >2% or no valid stop plan')
+        recorded.append(audit_row(pseudo, reasons, tr.get('exit_text') or 'not closed'))
 
-    for t in m6_trades:
-        t['source'] = 'M6'
-        # state6 has an alert registry, not a per-destination delivery ledger.
-        # None means unknown, not "not sent" and not evidence of delivery.
-        t['sent'] = None
-        t['outbox_present'] = False
-        t['delivery_known'] = False
-        t['entry_source'] = 'M6 ledger'
-
-    trades = m16_trades + m6_trades
-    funnel = Counter(m16_funnel)
-    funnel['m16_unique_entries'] = m16_funnel.get('unique_entries', 0)
+    trades = eligible_m16 + eligible_m6
+    funnel = Counter(m16_counts)
     funnel['m16_events'] = len(state.get('events') or [])
     funnel['m6_entries'] = len(events)
-    funnel['m6_simulated'] = len(m6_trades)
+    funnel['m6_simulated_candidates'] = len(m6_trades)
+    funnel['m6_simulated'] = len(eligible_m6)
     funnel['m6_recorded_only'] = len(recorded)
-    funnel['m6_delivery_unknown'] = len(events)
+    funnel['m6_delivery_unknown'] = sum(
+        1 for ev in events if ev['id'] not in m6_outbox)
+    funnel['m6_not_delivered'] = sum(
+        1 for ev in events if ev['id'] in m6_outbox
+        and not has_sent_destination(m6_outbox[ev['id']]))
+    funnel['m6_non_fno'] = sum(1 for ev in events if ev['symbol'] not in fno_symbols)
     funnel['m6_price_mismatch'] = sum(1 for t in m6_trades if t['price_mismatch'])
     funnel['m6_excluded:no_bars'] = m6_funnel.get('excluded:no_bars', 0)
     funnel['m6_excluded:risk_cap'] = m6_funnel.get('excluded:risk_cap', 0)
     # Keep the original M16 event count in `events`; M6 is a separate ledger.
-    funnel['events'] = m16_funnel.get('events', 0)
-    funnel['outbox'] = m16_funnel.get('outbox', 0)
+    funnel['events'] = m16_counts.get('events', 0)
+    funnel['outbox'] = m16_counts.get('outbox', 0)
     tag_overlaps(trades, funnel)
-    funnel['m6_shared'] = sum(1 for t in m6_trades if t['shared'])
+    funnel['m6_shared'] = sum(1 for t in eligible_m6 if t.get('shared'))
 
     all_recorded = trades + recorded
     funnel['recorded_unique_entries'] = len({
@@ -420,6 +561,76 @@ def net_wins(trades, plan, rule='EMA9'):
 def win_rate(trades, plan, rule='EMA9'):
     n = sum(1 for t in trades if plan in t['plans'])
     return 100 * net_wins(trades, plan, rule) / n if n else 0.0
+
+
+def build_delivery_roster(trades, state, head='A'):
+    """Return delivered/eligible rows and delivered-but-ineligible audit rows.
+
+    Matching is by the durable event ID, never by symbol and time: duplicate
+    alerts can share both and must not be collapsed into one performance row.
+    M6 rows are added only when their own row carries explicit sent evidence.
+    """
+    outbox = state.get('outbox') or {}
+    events_by_id = {e.get('id'): e for e in (state.get('events') or [])}
+    rows_by_event = {t['event_id']: t for t in trades if t.get('event_id')}
+    send = Counter()
+    delivered, not_traded = [], []
+    delivery_alerts = 0
+
+    for event_id, item in outbox.items():
+        event = item.get('event') or {}
+        deliveries = item.get('deliveries') or {}
+        if not has_sent_destination(item):
+            continue
+        delivery_alerts += 1
+        for destination, result in deliveries.items():
+            status = result.get('status') if isinstance(result, dict) else result
+            send[(destination, status)] += 1
+        kind = event.get('kind') or ''
+        hm = str(event.get('bar') or '')[11:16]
+        trade = rows_by_event.get(event_id)
+        record = {
+            'hm': hm, 'symbol': str(event.get('symbol') or ''),
+            'side': event.get('side'), 'kind': kind,
+            'px': float(event.get('price') or 0.0), 'tr': trade,
+        }
+        if trade is not None and trade['kind'] == kind and head in trade['plans']:
+            exit_row = trade['plans'][head]['EMA9']
+            sign = 1 if trade['side'] == 'BUY' else -1
+            record.update(
+                ex=exit_row,
+                net=sign * trade['qty'] * (exit_row['px'] - trade['px'])
+                - friction(trade['qty'], trade['px'], exit_row['px']),
+            )
+            delivered.append(record)
+        else:
+            full_event = events_by_id.get(event_id) or event
+            if kind in EXCLUDED_KINDS:
+                reason = 'running break' if kind == 'RUNNING_BREAK' else 'close failed'
+            elif full_event.get('duplicate_of'):
+                reason = 'duplicate'
+            elif trade is not None and trade['kind'] == kind:
+                reason = 'no headline-plan row'
+            else:
+                reason = 'no eligible book row'
+            record['why'] = reason
+            not_traded.append(record)
+
+    for trade in trades:
+        if trade.get('source') != 'M6' or trade.get('sent') is not True:
+            continue
+        exit_row = trade['plans'][head]['EMA9']
+        sign = 1 if trade['side'] == 'BUY' else -1
+        delivered.append({
+            'hm': trade['time'], 'symbol': trade['symbol'], 'side': trade['side'],
+            'kind': trade['kind'], 'px': trade['px'], 'tr': trade, 'ex': exit_row,
+            'net': sign * trade['qty'] * (exit_row['px'] - trade['px'])
+            - friction(trade['qty'], trade['px'], exit_row['px']),
+        })
+
+    delivered.sort(key=lambda row: (row['hm'], row['symbol']))
+    not_traded.sort(key=lambda row: (row['hm'], row['symbol']))
+    return delivered, not_traded, send, delivery_alerts
 
 
 def paired(trades, a, b, rule='EMA9'):
@@ -503,10 +714,11 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     n = len(trades)
     has_m6 = bool(funnel.get('m6_entries', 0))
     m6_limit_note = (
-        f'{funnel.get("m6_recorded_only", 0)} M6 CHoCH entries without a common-rule simulation '
-        'are listed in the §11 recorded-only roster and excluded from every P&L total.'
+        f'{funnel.get("m6_simulated", 0)} M6 CHoCH entries are eligible; '
+        f'{funnel.get("m6_recorded_only", 0)} are audit-only in §11 with no P&L. '
+        f'{funnel.get("m6_delivery_unknown", 0)} have unknown per-destination delivery.'
         if has_m6 else
-        'No M6 state was supplied, so CHoCH is empty; this is not a zero-performance result.'
+        'No M6 state was supplied, so CHoCH has no eligible rows; this is not a zero-performance result.'
     )
 
     def tbl(data, widths, style=None, header=True, fs=6.6):
@@ -560,19 +772,19 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     ) or 'no M6/M16 overlap on this tape'
 
     # ---------------- page 1
-    story.append(Paragraph('M16 PAPER-TRADE COMPARISON', h1))
+    story.append(Paragraph('M16/M6 ELIGIBLE PAPER-TRADE COMPARISON', h1))
     story.append(Paragraph(
-        f'<font color="#164e63"><b>Recorded-session paper-trade report — reports only.</b></font><br/>'
-        f'{dates[0] if dates else "?"} · {n} common-rule rows · '
-        f'{funnel.get("unique_entries", n)} simulated entry candles · '
+        f'<font color="#164e63"><b>Delivered F&O entries only — reports only.</b></font><br/>'
+        f'{dates[0] if dates else "?"} · {n} eligible common-rule rows · '
+        f'{funnel.get("unique_entries", n)} eligible entry candles · '
         f'{funnel.get("m6_entries", 0)} M6 CHoCH ledger entries '
-        f'({funnel.get("m6_recorded_only", 0)} recorded-only) · '
+        f'({funnel.get("m6_recorded_only", 0)} audit-only) · '
         f'{funnel.get("m16_events", funnel.get("events", 0))} M16 events · '
         f'build {sha} · {datetime.now().strftime("%Y-%m-%d %H:%M")} · '
         f'headline plan <b>{HEAD}</b>', lab))
     story.append(Spacer(1, 4))
 
-    best_s, best_stream = -9e9, '?'
+    best_s, best_stream = -9e9, '—'
     for s in order:
         sub = [t for t in trades if t['stream'] == s]
         v = agg(sub, HEAD)
@@ -582,18 +794,22 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     b_ci = ci95(b_v)
     s_v = agg(owner_trades, HEAD)
     s_ci = ci95(s_v)
+    best_mean = st.mean(b_v) if b_v else None
+    stop_mean = st.mean(s_v) if s_v else None
     verdict = [
-        ('ENTRY', f'{best_stream} on {HEAD}', f'{st.mean(b_v):+.2f}R',
-         f'[{st.mean(b_v) - b_ci:+.2f}, {st.mean(b_v) + b_ci:+.2f}]',
-         f'z={st.mean(b_v) / (b_ci / 1.96):+.2f}' if b_ci else '—', 'UNDECIDED',
-         f'n={len(b_v)}, 1 day'),
-        ('STOP', f'{HEAD} ({dict((p, l) for p, l, _ in PLANS)[HEAD]})', f'{st.mean(s_v):+.2f}R',
-         f'[{st.mean(s_v) - s_ci:+.2f}, {st.mean(s_v) + s_ci:+.2f}]',
-         f'z={st.mean(s_v) / (s_ci / 1.96):+.2f}' if s_ci else '—', 'UNDECIDED',
-         f'n={len(s_v)} unique candles'),
+        ('ENTRY', f'{best_stream} on {HEAD}' if best_stream != '—' else 'no eligible stream',
+         f'{best_mean:+.2f}R' if best_mean is not None else '—',
+         f'[{best_mean - b_ci:+.2f}, {best_mean + b_ci:+.2f}]' if best_mean is not None else '—',
+         f'z={best_mean / (b_ci / 1.96):+.2f}' if b_ci and best_mean is not None else '—',
+         'UNDECIDED', f'n={len(b_v)}, 1 day'),
+        ('STOP', f'{HEAD} ({dict((p, l) for p, l, _ in PLANS)[HEAD]})',
+         f'{stop_mean:+.2f}R' if stop_mean is not None else '—',
+         f'[{stop_mean - s_ci:+.2f}, {stop_mean + s_ci:+.2f}]' if stop_mean is not None else '—',
+         f'z={stop_mean / (s_ci / 1.96):+.2f}' if s_ci and stop_mean is not None else '—',
+         'UNDECIDED', f'n={len(s_v)} unique candles'),
         ('TARGET', 'pinned 1:2 from entry candle', '—', 'ladder recorded, never ranked', '', '', ''),
         ('DATA', f'{n} rows / {funnel.get("unique_entries", n)} candles',
-         f'{funnel.get("m6_recorded_only", 0)} M6 recorded-only',
+         f'{funnel.get("m6_recorded_only", 0)} M6 audit-only',
          f'{funnel.get("entry_times", 0)} distinct entry times', '', '1 day of the 20 needed', ''),
     ]
     vrows = [[Paragraph(f'<b>{a}</b>', mono), Paragraph(b, mono), Paragraph(f'<b>{c}</b>', mono),
@@ -665,12 +881,13 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(tbl(brows, [22 * mm, 11 * mm, 22 * mm, 18 * mm, 20 * mm, 22 * mm, 20 * mm,
                              21 * mm, 28 * mm, 22 * mm]))
     story.append(Paragraph(
-        'Every stream on the same basis: plan ' + HEAD + ', EMA9 exit, one row per alert it raised. '
-        'Win% counts a trade that made money after friction, so it can only be read with the net '
-        'column. Which plan each stream likes best is section 4, not a separate basis for this table. ' +
-        (f'CHoCH uses {funnel.get("m6_simulated", 0)} available-bar simulations; '
-         f'{funnel.get("m6_recorded_only", 0)} recorded-only entries are excluded from its P&L.'
-         if has_m6 else 'No M6 state was supplied; CHoCH has no rows in this build.'),
+        'Every stream on the same basis: plan ' + HEAD + ', EMA9 exit, one row per eligible '
+        'delivered F&O alert. Win% counts a trade that made money after friction, so it can only '
+        'be read with the net column. Which plan each stream likes best is section 4, not a separate '
+        'basis for this table. ' +
+        (f'CHoCH has {funnel.get("m6_simulated", 0)} eligible rows; '
+         f'{funnel.get("m6_recorded_only", 0)} audit-only entries are excluded from its P&L.'
+         if has_m6 else 'No M6 state was supplied; CHoCH has no eligible rows in this build.'),
         lab))
     story.append(Spacer(1, 4))
 
@@ -724,16 +941,27 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
            ['excluded: CLOSE_FAILED', str(funnel.get('excluded:CLOSE_FAILED', 0)),
             'risk update, not an entry'],
            ['excluded: duplicate_of', str(funnel.get('excluded:duplicate', 0)), 'same event re-emitted'],
-           ['excluded: M16 no bars', str(funnel.get('excluded:no_bars', 0)), 'symbol not on the M16 tape'],
-           ['excluded: M16 risk > 2%', str(funnel.get('excluded:risk_cap', 0)),
-            'counted, not silently dropped'],
+           ['M16 simulated candidates', str(funnel.get('m16_candidates', 0)),
+            f'after kind guards; no-bars {funnel.get("excluded:no_bars", 0)}, '
+            f'risk-cap {funnel.get("excluded:risk_cap", 0)}'],
+           ['excluded: not alerted / emit-blocked',
+            f'{funnel.get("excluded:not_alerted", 0)} / {funnel.get("excluded:movers_blocked", 0)}',
+            'overlapping checks: no eligible outbox or movers_blocked_at_emit'],
+           ['excluded: no sent destination', str(funnel.get('excluded:not_delivered', 0)),
+            'includes rows with no outbox; delivery is never inferred'],
+           ['excluded: non-F&O', str(funnel.get('excluded:non_fno', 0)),
+            'symbol absent from fno_universe.csv; checks can overlap'],
+           ['M16 eligible rows', str(funnel.get('m16_eligible', 0)),
+            f'{funnel.get("m16_excluded", 0)} unique candidates excluded; '
+            'the three eligibility checks above are not additive'],
            ['M6 CHoCH ledger', str(funnel.get('m6_entries', 0)),
-            f'{funnel.get("m6_simulated", 0)} simulated with entry bars + '
-            f'{funnel.get("m6_recorded_only", 0)} recorded-only (§11 recorded-only roster); no P&L for the latter'],
-           ['stream rows kept', str(n),
-              f'{funnel.get("unique_entries", n)} distinct simulated entry candles — '
-              f'{funnel.get("shared_entries", 0)} shared; '
-              f'{funnel.get("recorded_unique_entries", funnel.get("unique_entries", n))} including recorded-only']]
+            f'{funnel.get("m6_simulated", 0)} eligible + '
+            f'{funnel.get("m6_recorded_only", 0)} audit-only; '
+            f'{funnel.get("m6_delivery_unknown", 0)} delivery unknown; no audit P&L'],
+           ['eligible stream rows kept', str(n),
+            f'{funnel.get("unique_entries", n)} distinct eligible candles; '
+            f'{funnel.get("shared_entries", 0)} shared; '
+            f'{funnel.get("recorded_unique_entries", funnel.get("unique_entries", n))} including audit-only']]
     story.append(tbl([[a, b, Paragraph(c, tiny)] for a, b, c in fun],
                      [46 * mm, 20 * mm, 180 * mm]))
     story.append(Spacer(1, 4))
@@ -761,18 +989,19 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(tbl(ov, [40 * mm, 28 * mm, 62 * mm, 32 * mm, 48 * mm],
                      style=[('BACKGROUND', (0, -1), (-1, -1), band)]))
     story.append(Paragraph(
-        f'M16 emitted {funnel.get("m16_events", funnel.get("events", 0))} events for '
+        f'M16 has {funnel.get("m16_candidates", 0)} simulated candidates; after alert, delivery and '
+        f'F&O eligibility, <b>{funnel.get("m16_eligible", 0)} rows</b> remain for '
         f'<b>{funnel.get("m16_unique_entries", 0)} distinct entry candles</b>. M6 contributes '
-        f'{funnel.get("m6_entries", 0)} CHoCH ledger entries: {funnel.get("m6_simulated", 0)} are '
-        f'simulated and {funnel.get("m6_recorded_only", 0)} are recorded-only. The combined common-rule '
-        f'book has {n} rows for <b>{funnel.get("unique_entries", 0)} distinct candles</b>, with '
+        f'{funnel.get("m6_entries", 0)} CHoCH ledger entries: {funnel.get("m6_simulated", 0)} eligible '
+        f'and {funnel.get("m6_recorded_only", 0)} audit-only. The combined eligible book has {n} rows '
+        f'for <b>{funnel.get("unique_entries", 0)} distinct candles</b>, with '
         f'{funnel.get("shared_entries", 0)} shared candles ({funnel.get("m6_shared", 0)} of them M6/M16). '
-        f'PB_EMA and 3DIP still share every PB_EMA candle; {cross_overlap_note}. Each group '
-        f'is a complete book for its detector, so stream books are never added together. Only the pooled '
-        f'line counts a candle once; recorded-only entries have no P&L and are not in that book.', lab))
+        f'{cross_overlap_note}. Each group contains only its eligible delivered F&O entries, so stream '
+        f'books are never added together. Only the pooled line counts a candle once; audit-only entries '
+        f'have no P&L and are not in that book.', lab))
     story.append(Spacer(1, 4))
 
-    story.append(Paragraph('8 · Flags and exceptions by stream', h2))
+    story.append(Paragraph('8 · Eligibility and exception flags by stream', h2))
     flag = [['stream', 'n', 'blocked at emit', 'not in outbox', 'amb bar', 'gap fill',
              'widened', 'lag > 30m', 'risk > A-width']]
     for sname in order:
@@ -791,10 +1020,11 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(tbl(flag, [26 * mm, 12 * mm, 22 * mm, 20 * mm, 16 * mm, 16 * mm, 15 * mm,
                             18 * mm, 24 * mm]))
     story.append(Paragraph(
-        'Every exception is counted rather than filtered. "not in outbox" counts only explicit M16 '
-        'non-delivery, including movers-blocked rows. ' +
-        ('M6 CHoCH delivery is unknown because state6.json has no per-destination delivery ledger; '
-         'it is not counted as either sent or unsent.' if has_m6 else
+        'Every included row passed the F&O, alert/outbox and per-destination sent checks; the zero '
+        'blocked/not-in-outbox counts are a scope check, not a claim that other signals did not exist. '
+        'Excluded candidates are counted in §6. ' +
+        ('M6 CHoCH entries without explicit delivery evidence are audit-only and have no P&L; unknown '
+         'is not counted as either sent or unsent.' if has_m6 else
          'No M6 state was supplied, so no M6 delivery status is inferred.'), lab))
     story.append(Spacer(1, 4))
 
@@ -832,60 +1062,20 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(tbl(covrows, [62 * mm, 16 * mm, 168 * mm]))
     story.append(Paragraph(
         (f'M6 CHoCH is read from state6.json trades with path=choch, not from the M16 event path. '
-         f'{funnel.get("m6_simulated", 0)} entries have the bars needed for the common simulator; '
-         f'{funnel.get("m6_recorded_only", 0)} are recorded-only in the §11 recorded-only roster. '
-         f'M6 seed times, movers ranks and per-chat delivery are not present in that ledger and are '
-         f'shown as unknown, not guessed.'
+         f'{funnel.get("m6_simulated_candidates", 0)} entries have bars for the simulator; '
+         f'{funnel.get("m6_simulated", 0)} are eligible and {funnel.get("m6_recorded_only", 0)} '
+         f'are audit-only in §11. Seed times and movers ranks remain unknown when absent; '
+         f'per-chat delivery is required for eligibility and is never guessed.'
          if has_m6 else
-         'No M6 state was supplied. Use --m6-state to add only path=choch ledger entries; '
-         'M6 seed times, movers ranks and per-chat delivery remain unknown rather than guessed.'), lab))
+         'No M6 state was supplied. Use --m6-state with an explicit per-destination delivery map '
+         'to add eligible CHoCH entries; ledger entries alone are not delivery evidence.'), lab))
 
     story.append(PageBreak())
 
-    ob = state.get('outbox') or {}
-    ev_by_id = {e.get('id'): e for e in (state.get('events') or [])}
-    row_by_key = {}
-    row_by_event = {}
-    for t in trades:
-        row_by_key.setdefault((t['symbol'], t['side'], t['time']), t)
-        if t.get('event_id'):
-            row_by_event[t['event_id']] = t
-    send = Counter()
-    delivered, not_traded = [], []
-    delivery_alerts = 0
-    for _id, item in ob.items():
-        ev = item.get('event') or {}
-        deliv = item.get('deliveries') or {}
-        if not any(status == 'sent' for status in deliv.values()):
-            continue
-        delivery_alerts += 1
-        for b, stt in deliv.items():
-            send[(b, stt)] += 1
-        kind = ev.get('kind') or ''
-        hm = str(ev.get('bar') or '')[11:16]
-        tr = row_by_event.get(_id) or row_by_key.get((ev.get('symbol'), ev.get('side'), hm))
-        rec = {'hm': hm, 'symbol': str(ev.get('symbol') or ''), 'side': ev.get('side'),
-               'kind': kind, 'px': float(ev.get('price') or 0.0), 'tr': tr}
-        if tr is not None and tr['kind'] == kind and HEAD in tr['plans']:
-            ex = tr['plans'][HEAD]['EMA9']
-            sg = 1 if tr['side'] == 'BUY' else -1
-            rec.update(ex=ex, net=sg * tr['qty'] * (ex['px'] - tr['px'])
-                       - friction(tr['qty'], tr['px'], ex['px']))
-            delivered.append(rec)
-        else:
-            full = ev_by_id.get(_id) or ev
-            if kind in EXCLUDED_KINDS:
-                why = ('running break' if kind == 'RUNNING_BREAK' else 'close failed')
-            elif full.get('duplicate_of'):
-                why = 'duplicate'
-            elif tr is not None and tr['kind'] == kind:
-                why = 'no headline-plan row'
-            else:
-                why = 'no book row'
-            rec['why'] = why
-            not_traded.append(rec)
-    delivered.sort(key=lambda r: r['hm'])
-    not_traded.sort(key=lambda r: r['hm'])
+    delivered, not_traded, send, delivery_alerts = build_delivery_roster(
+        trades, state, head=HEAD)
+    m6_delivered = sum(1 for row in delivered if row['tr'].get('source') == 'M6')
+    m16_delivered_count = sum(1 for row in delivered if row['tr'].get('source') == 'M16')
 
     ALERT = dict(KSHORT, RUNNING_BREAK='RUN-BRK', CLOSE_FAILED='CLS-FAIL')
     dsum = {}
@@ -918,28 +1108,28 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                  GRN if tnet > 0 else RED)]
 
     m6_delivery_note = (
-        'M6 CHoCH is not in this delivered roster: state6.json has no per-destination delivery '
-        'ledger, so no M6 sent claim is made. Its entries are shown in the CHoCH group and the §11 '
-        'recorded-only roster.' if has_m6 else
-        'No M6 state was supplied; no M6 delivery claim is made.'
+        f'{m6_delivered} M6 CHoCH entries have explicit sent evidence and are included; '
+        f'{funnel.get("m6_recorded_only", 0)} are audit-only, including '
+        f'{funnel.get("m6_delivery_unknown", 0)} with unknown delivery.'
+        if has_m6 else 'No M6 state was supplied; no M6 delivery claim is made.'
     )
     story.append(Paragraph(
-        f'11 · Delivered to Telegram and traded — the {len(delivered)} alerts that became entries', h2))
+        f'11 · Delivered to Telegram and traded — the {len(delivered)} eligible entries', h2))
     story.append(Paragraph(
-        'Only alerts that <b>both reached Telegram and became a paper-book entry</b> are on this page. '
-        'Delivered means a destination in the outbox <b>deliveries</b> map recorded sent — not the '
-        'emit-time flag, and not the outbox status, which tracks the mirror retry loop. Of the '
-        f'{funnel.get("m16_events", funnel.get("events", 0))} M16 alerts raised on this tape, '
-        f'<b>{delivery_alerts} reached Telegram</b> and <b>{len(delivered)} are trades</b>. '
-        'These are the M16 trades here a subscriber could actually have taken. ' + m6_delivery_note,
-        lab))
+        'Only F&O alerts that <b>both reached Telegram and became an eligible paper-book entry</b> '
+        'are on this page. Delivered means a destination in the outbox <b>deliveries</b> map '
+        'recorded sent — not the emit-time flag, outbox status, or an M6 :ENTRY marker. Of the '
+        f'{funnel.get("m16_events", funnel.get("events", 0))} M16 events on this tape, '
+        f'<b>{delivery_alerts} have a sent destination</b> and <b>{m16_delivered_count} M16 rows '
+        f'are eligible trades</b>. Across M16 and M6, {len(delivered)} eligible delivered entries '
+        'are listed. ' + m6_delivery_note, lab))
     story.append(Spacer(1, 3))
     story.append(tbl(srows, [46 * mm, 40 * mm, 34 * mm, 34 * mm], fs=7.4, style=style_d))
     story.append(Spacer(1, 4))
 
     story.append(Paragraph(
-        f'The {len(delivered)} trades, in the order the alert was sent' if delivered else
-        'No delivered-and-booked M16 trades on this tape', h2s))
+        f'The {len(delivered)} eligible trades, in the order the alert was sent' if delivered else
+        'No eligible delivered-and-booked trades on this tape', h2s))
     rrows = [['Time', 'Symbol', 'Sd', 'Alert', 'Entry Rs', 'Qty', 'Exit Rs (EMA9)', 'R', 'Net Rs']]
     style_r = []
     for r in delivered:
@@ -960,8 +1150,9 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(Paragraph(
         f'<b>Proof they were sent.</b> The per-destination map records <b>{sent_total} sent</b> '
         f'destination results and <b>{n_fail} failed</b> destination results across '
-        f'{delivery_alerts} alerts. The outbox status is not used as delivery evidence; the map is '
-        f'the source of truth for this page.', lab))
+        f'{delivery_alerts} M16 alerts. The outbox status is not used as delivery evidence; the map '
+        f'is the source of truth. Explicitly delivered M6 entries in this roster: {m6_delivered}.',
+        lab))
     story.append(Spacer(1, 2))
     why_n = Counter(r['why'] for r in not_traded)
     reason_text = ', '.join(
@@ -969,40 +1160,40 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
             ('running break', why_n.get('running break', 0)),
             ('close-failed', why_n.get('close failed', 0)),
             ('duplicate', why_n.get('duplicate', 0)),
-            ('no book row', why_n.get('no book row', 0)),
+            ('no eligible book row', why_n.get('no eligible book row', 0)),
             ('no headline-plan row', why_n.get('no headline-plan row', 0)),
         ) if count
     ) or 'none'
     story.append(Paragraph(
-        f'<b>What is not here.</b> {len(not_traded)} further alerts reached Telegram but never became '
-        f'an entry of their own: {reason_text}. A running break repeats as a close alert on the same '
+        f'<b>What is not here.</b> {len(not_traded)} further delivered M16 alerts did not become '
+        f'eligible entries: {reason_text}. A running break repeats as a close alert on the same '
         f'candle and the book keeps only the close alert — booking both would inflate BOS. They are '
         f'counted in the funnel on page 3 and nowhere given a P&L.', lab2))
 
     story.append(PageBreak())
 
-    # ---------------- recorded-only roster within section 11
+    # ---------------- audit-only roster within section 11
     if recorded_only:
-        story.append(Paragraph('Recorded-only M6 CHoCH entries — part of §11, with no common-rule P&L', h2))
+        story.append(Paragraph('M6 CHoCH audit-only entries — excluded from the performance book', h2))
         missing_bars = sum('absent from state16' in r['reason'] for r in recorded_only)
         story.append(Paragraph(
-            f'The M6 ledger contains {funnel.get("m6_entries", 0)} CHoCH entries. '
-            f'{funnel.get("m6_simulated", 0)} are in the common-rule CHoCH group. The '
-            f'{len(recorded_only)} below cannot be simulated honestly: {missing_bars} have no entry '
-            f'candle in state16 audit_bars and the rest fail the risk/plan guard. They are recorded '
-            f'here with no invented stop, exit, R or P&L. They are also not claimed as Telegram-delivered, '
-            f'because state6.json has no per-destination delivery ledger.', lab2))
+            f'The M6 ledger contains {funnel.get("m6_entries", 0)} CHoCH entries; '
+            f'{funnel.get("m6_simulated", 0)} are eligible and {len(recorded_only)} are below. '
+            f'{missing_bars} also lack an entry candle in state16 audit_bars. The other reasons are '
+            f'explicit in each row: unknown or failed delivery, non-F&O membership, or risk/plan '
+            f'failure. Every row below has no invented stop, exit, R or P&L and is not claimed as '
+            f'Telegram-delivered without per-destination evidence.', lab2))
         story.append(Spacer(1, 3))
-        rr = [['Time', 'Symbol', 'Sd', 'Entry Rs', 'M6 signal', 'Why no common-rule P&L']]
+        rr = [['Time', 'Symbol', 'Sd', 'Entry Rs', 'M6 signal', 'Why excluded from eligible P&L']]
         for r in sorted(recorded_only, key=lambda x: (x['bar'], x['symbol'])):
             rr.append([r['time'], r['symbol'], r['side'][0], f'{r["px"]:.2f}', r['signal'],
                        Paragraph(r['reason'], tiny)])
         story.append(tbl(rr, [18 * mm, 30 * mm, 12 * mm, 26 * mm, 30 * mm, 158 * mm], fs=6.8))
         story.append(Spacer(1, 3))
         story.append(Paragraph(
-            'These rows are an entry ledger, not a performance sample. Their native M6 exit labels '
+            'These rows are an entry audit, not a performance sample. Their native M6 exit labels '
             'remain in state6.json but are deliberately not substituted for the report’s fixed '
-            '1:2/EMA9 rules. No CHoCH total including these four is claimed.', lab))
+            '1:2/EMA9 rules. No CHoCH total including audit-only entries is claimed.', lab))
         story.append(PageBreak())
 
     # ---------------- pages 4..8: one section per stream
@@ -1012,8 +1203,8 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
         sh = len(sub) - sole
         twins = sorted({x for t in sub for x in t['also']})
         if name == 'CHoCH':
-            gtxt = (f'GROUP {idx} of 5  ·  S{idx}  ·  {name}   —   {len(sub)} simulated entries · '
-                    f'{funnel.get("m6_entries", 0)} M6 recorded · plan {HEAD}   ·   '
+            gtxt = (f'GROUP {idx} of 5  ·  S{idx}  ·  {name}   —   {len(sub)} eligible entries · '
+                    f'{funnel.get("m6_recorded_only", 0)} M6 audit-only · plan {HEAD}   ·   '
                     f'book = EMA9   ·   Rs2,50,000 notional')
         else:
             gtxt = (f'GROUP {idx} of 5  ·  S{idx}  ·  {name}   —   {len(sub)} entries   ·   '
@@ -1029,15 +1220,15 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
         out.append(band(gtxt))
         if sh:
             out.append(Paragraph(
-                f'<b>{len(sub)} common-rule entries, all booked here.</b> {sole} were alerted by '
-                f'{name} alone; {sh} were also alerted by {"/".join(twins)} on the same entry candle '
-                f'and are tagged on the detail line. The books overlap and are never summed.'
-                + (f' {funnel.get("m6_recorded_only", 0)} additional M6 entries are recorded-only in §11 recorded-only roster.'
+                f'<b>{len(sub)} eligible delivered F&O entries, all booked here.</b> {sole} were '
+                f'alerted by {name} alone; {sh} were also alerted by {"/".join(twins)} on the same '
+                f'entry candle and are tagged on the detail line. The books overlap and are never summed.'
+                + (f' {funnel.get("m6_recorded_only", 0)} additional M6 entries are audit-only in §11.'
                    if name == 'CHoCH' else ''), lab2))
         else:
             out.append(Paragraph(
-                f'{len(sub)} common-rule entries, none alerted by another stream'
-                + (f'; {funnel.get("m6_recorded_only", 0)} further M6 entries are recorded-only in §11 recorded-only roster.'
+                f'{len(sub)} eligible delivered F&O entries, none alerted by another stream'
+                + (f'; {funnel.get("m6_recorded_only", 0)} further M6 entries are audit-only in §11.'
                    if name == 'CHoCH' else ''), lab))
 
         # 17 scan columns; everything else lives on the two-line detail paragraph beneath
@@ -1246,12 +1437,13 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                                     ('LINEBELOW', (0, 0), (-1, -1), 1.2, ink)]))
             story.append(Spacer(1, 3))
             story.append(Paragraph(
-                'This stream produced no simulated entries on the supplied tape. Empty is not zero '
-                'performance: no exit or P&L is inferred for a stream with no common-rule rows.', lab))
+                'This stream has no eligible delivered F&O entries on the supplied tape. Empty is '
+                'not zero performance: excluded signals and audit-only rows are not assigned an exit '
+                'or P&L.', lab))
             story.append(Spacer(1, 6))
             empty_note = (f'{funnel.get("m6_entries", 0)} M6 CHoCH ledger entries; '
-                          f'{funnel.get("m6_recorded_only", 0)} recorded-only in §11'
-                          if nm == 'CHoCH' and has_m6 else 'no source entries on this tape')
+                          f'{funnel.get("m6_recorded_only", 0)} audit-only in §11'
+                          if nm == 'CHoCH' and has_m6 else 'no eligible entries on this tape')
             story.append(tbl([['source / accounting', 'status on this tape'],
                               ['recorded source entries', empty_note],
                               ['simulated rows', '0 — no rows to report'],
@@ -1269,6 +1461,9 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     # ---------------- page 9: rules
     story.append(Paragraph('12 · Rules this report was computed under', h2))
     rules = [['axis', 'rule'],
+             ['eligibility', 'F&O universe membership + actual entry alert (not emit-blocked) + '
+                             'outbox membership + at least one per-destination sent result. M6 needs '
+                             'the same explicit delivery evidence; unknown delivery is audit-only.'],
              ['entry', 'close of the SIGNAL candle, closed candles only. RUNNING_BREAK, CLOSE_FAILED, '
                        'RISK-UPDATE and duplicate_of excluded and counted in §6. Entry price must equal '
                        'the alert price or the row is flagged.'],
@@ -1303,7 +1498,8 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                          'unsigned-negative because they always reduce P&L.']]
     story.append(tbl([[a, Paragraph(b, tiny)] for a, b in rules], [26 * mm, 220 * mm]))
     story.append(Spacer(1, 4))
-    n_blocked = sum(1 for t in trades if t['blocked'])
+    n_blocked = funnel.get('excluded:movers_blocked',
+                           sum(1 for t in trades if t['blocked']))
     mismatches = [t for t in trades if t['price_mismatch']]
     if mismatches:
         mismatch_text = '; '.join(
@@ -1314,34 +1510,38 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                       f'more than Rs0.01 — {mismatch_text}. The source entry price is retained; '
                       f'neither source is overwritten.')
     else:
-        price_note = (f'All {n} simulated rows agree with the saved M16 candle close within Rs0.01. '
+        price_note = (f'All {n} eligible rows agree with the saved M16 candle close within Rs0.01. '
                       'No price discrepancy is hidden.')
     snapshots = state.get('sector_snapshots') or []
     snapshot_note = (f'read from sector_snapshots at or before the entry bar; {len(snapshots)} '
                      'snapshots are available' if snapshots else
                      'no sector_snapshots are present; persistence is unknown, not zero')
     m6_quality_note = (
-        f'{funnel.get("m6_simulated", 0)} simulated entries; '
-        f'{funnel.get("m6_recorded_only", 0)} recorded-only in the §11 roster; no invented P&L'
-        if has_m6 else 'not supplied; CHoCH is empty in this M16-only build'
+        f'{funnel.get("m6_simulated", 0)} eligible; '
+        f'{funnel.get("m6_recorded_only", 0)} audit-only in the §11 roster; '
+        f'{funnel.get("m6_delivery_unknown", 0)} delivery unknown; no invented P&L'
+        if has_m6 else 'not supplied; CHoCH has no eligible rows in this M16-only build'
     )
     story.append(Paragraph('13 · Data quality', h2))
     dq = [['item', 'status'],
           ['sessions', f'{len(dates)} ({", ".join(dates)}) — a verdict needs 20+ sessions, about '
                        f'6–10 weeks once day clustering is accounted for (spec §12)'],
-          ['sample size', f'{n} simulated stream rows resolve to {funnel.get("unique_entries", n)} '
+          ['sample size', f'{n} eligible stream rows resolve to {funnel.get("unique_entries", n)} '
                           f'distinct entry candles and {funnel.get("entry_times", 0)} distinct '
                           f'entry times after once-only ownership. Entry times are a clustering '
                           f'diagnostic, not a claim of statistically independent bets; one session is '
-                          f'still the whole sample. {funnel.get("m6_recorded_only", 0)} recorded-only M6 entries are excluded from P&L.'],
+                          f'still the whole sample. {funnel.get("m6_recorded_only", 0)} audit-only '
+                          f'M6 entries are excluded from P&L.'],
           ['delivery', f'{delivery_alerts} M16 alerts have per-destination delivery evidence; '
-                       f'{len(delivered)} booked M16 rows are confirmed sent and {len(not_traded)} '
-                       f'delivered alerts did not become book entries (listed by reason on page 11). '
-                       f'{n_blocked} rows were movers-blocked at emit, so they are in the book but were '
-                       f'never sent. ' + ('M6 CHoCH has no delivery ledger and remains unknown. '
-                       if has_m6 else 'No M6 delivery claim is made.') +
-                       'Delivery is read from per-destination deliveries, never from emit-time flags '
-                       'or outbox status.'],
+                       f'{m16_delivered_count} eligible M16 rows are confirmed sent and '
+                       f'{len(not_traded)} delivered alerts did not become eligible entries (listed '
+                       f'by reason on page 11). {funnel.get("excluded:not_alerted", 0)} candidates '
+                       f'failed alert/outbox checks and {n_blocked} were movers-blocked at emit; '
+                       f'they are not in the performance book. ' +
+                       ('M6 CHoCH entries without explicit delivery evidence remain unknown and '
+                        'are audit-only. ' if has_m6 else 'No M6 delivery claim is made.') +
+                       'Delivery is read from per-destination deliveries, never from emit-time flags, '
+                       'outbox status, or an M6 :ENTRY marker.'],
           ['persistence', snapshot_note],
           ['OI / RVOL', 'edge_latest is a per-symbol latest snapshot, so it can post-date a 09:45 entry '
                         '— treat as context, not a gate'],
@@ -1349,20 +1549,24 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
           ['entry price', price_note],
           ['window', f'{len(dates)} recorded session(s): {", ".join(dates)}. No cross-session '
                      'verdict is made; this PDF is rendered from the supplied state, not hand-edited'],
-          ['delivery evidence', 'per-destination outbox deliveries are used for M16; M6 has no '
-                                'per-chat evidence in the supplied state'],
+          ['delivery evidence', 'per-destination outbox deliveries are used for M16; M6 requires '
+                                'the same explicit evidence. ' +
+                                (f'{funnel.get("m6_delivery_unknown", 0)} supplied M6 entries have '
+                                 'no per-chat delivery record' if has_m6 else
+                                 'no M6 state was supplied')],
           ['source files', 'this PDF is rendered from the supplied M16/M6 state JSON files; '
                            'the report path writes no live ledger and sends no notification']]
     story.append(tbl([[a, Paragraph(b, tiny)] for a, b in dq], [30 * mm, 216 * mm]))
 
     # ================= final page: all five streams, side by side =================
     story.append(PageBreak())
-    story.append(Paragraph('14 · All five streams — total performance, side by side'
-                           + (' (CHoCH partial)' if has_m6 else ''), h2))
+    story.append(Paragraph('14 · All five streams — eligible delivered F&O performance'
+                           + (' (CHoCH audit-only)' if has_m6 and not funnel.get('m6_simulated', 0) else ''), h2))
     story.append(Paragraph(
-        'This page answers one question: which stream did best on this tape. Every stream is measured '
-        'on every alert it raised, under the same plan, the same 1:2 target, the same four exits and '
-        'the same Rs2,50,000 notional net of the same charges. Only the stream changes.', lab))
+        'This page answers one question: which stream did best on the eligible tape. Every stream is '
+        'measured on every eligible delivered F&O entry, under the same plan, the same 1:2 target, '
+        'the same four exits and the same Rs2,50,000 notional net of the same charges. Only the '
+        'stream changes; excluded signals are not silently treated as zero-performance trades.', lab))
 
     sc = []
     for sname in order:
@@ -1396,24 +1600,25 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                    'shared': sum(1 for t in sub if t['shared'])})
 
     live = [x for x in sc if x['n']]
-    # CHoCH has four recorded-only entries and therefore is not a complete
-    # common-rule sample.  Show its partial numbers, but do not rank it.
-    rankable = [x for x in live if x['name'] != 'CHoCH']
+    # Audit-only M6 rows make CHoCH partial; never rank a partial sample.
+    choch_partial = bool(funnel.get('m6_recorded_only', 0))
+    rankable = [x for x in live if x['name'] != 'CHoCH' or not choch_partial]
     by_net = sorted(rankable, key=lambda x: -x['net'])
     by_r = sorted(rankable, key=lambda x: -x['mean'])
     rank_net = {x['name']: i + 1 for i, x in enumerate(by_net)}
     rank_r = {x['name']: i + 1 for i, x in enumerate(by_r)}
 
     final_scope = (
-        f'All totals below use simulated rows only: {n} rows across {funnel.get("unique_entries", n)} '
-        f'distinct candles. CHoCH is a partial {funnel.get("m6_simulated", 0)}-entry simulation; '
-        f'{funnel.get("m6_recorded_only", 0)} recorded-only (RO) entries have no P&L; CHoCH is shown '
-        f'as a partial simulation and is not ranked. {cross_overlap_note}; the shared candle is '
-        f'counted once in the pooled STOP book, while both stream books remain intact.'
+        f'All totals below use eligible delivered F&O rows only: {n} rows across '
+        f'{funnel.get("unique_entries", n)} distinct candles. CHoCH has '
+        f'{funnel.get("m6_simulated", 0)} eligible rows and '
+        f'{funnel.get("m6_recorded_only", 0)} audit-only entries with no P&L'
+        + ('; CHoCH is partial and is not ranked. ' if choch_partial else '. ')
+        + f'{cross_overlap_note}; the pooled STOP book counts a shared candle once.'
         if has_m6 else
-        f'All totals below use simulated M16 rows only: {n} rows across '
+        f'All totals below use eligible delivered F&O M16 rows only: {n} rows across '
         f'{funnel.get("unique_entries", n)} distinct candles. No M6 state was supplied, so CHoCH '
-        f'has no rows and is not ranked. The pullback books still retain their separate overlap tags.'
+        f'has no eligible rows and is not ranked. The pullback books retain their overlap tags.'
     )
     story.append(Paragraph(final_scope, lab2))
     story.append(Spacer(1, 3))
@@ -1426,10 +1631,10 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
         if not x['n']:
             rows.append([x['name'], '—', '—', '0', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'])
             continue
-        entry_count = (f'{x["n"]} +{funnel.get("m6_recorded_only", 0)} RO'
+        entry_count = (f'{x["n"]} eligible +{funnel.get("m6_recorded_only", 0)} audit-only'
                        if x['name'] == 'CHoCH' else str(x['n']))
-        ranks = ('partial', 'partial') if x['name'] == 'CHoCH' else (
-            f'#{rank_net[x["name"]]}', f'#{rank_r[x["name"]]}')
+        ranks = (('partial', 'partial') if x['name'] == 'CHoCH' and choch_partial else
+                 (f'#{rank_net[x["name"]]}', f'#{rank_r[x["name"]]}'))
         rows.append([x['name'], ranks[0], ranks[1], entry_count,
                      f'{x["gross"]:,.0f}', f'-{x["cost"]:,.0f}', f'{x["net"]:,.0f}',
                      f'{x["net"] / x["n"]:,.0f}', f'{x["mean"]:+.2f}R',
@@ -1450,9 +1655,10 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     # Once-only pooled statistics are separate from every individual stream book.
     pooled_net = sum(net_rupees(t, HEAD) for t in owner_trades)
     pooled_r = agg(owner_trades, HEAD)
+    pooled_mean = st.mean(pooled_r) if pooled_r else 0.0
     story.append(Paragraph(
         f'<b>Pooled once-only check:</b> {len(owner_trades)} owned candles, mean '
-        f'{st.mean(pooled_r):+.2f}R, NET Rs {pooled_net:,.0f} under {HEAD}/EMA9. '
+        f'{pooled_mean:+.2f}R, NET Rs {pooled_net:,.0f} under {HEAD}/EMA9. '
         f'This is not an extra stream and must not be added to the five stream totals. '
         + (f'{cross_overlap_note}; pooled ownership assigns the shared candle once.'
            if has_m6 else 'No M6 CHoCH row is present in this M16-only build.'),
@@ -1479,31 +1685,38 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     story.append(tbl(mx, [60 * mm, 45 * mm, 45 * mm, 45 * mm, 45 * mm], fs=7, style=style_mx))
     story.append(Spacer(1, 4))
 
-    best_n, best_r = by_net[0], by_r[0]
     pb_shared = next((x.get('shared', 0) for x in sc if x['name'] == 'PB_EMA'), 0)
-    agree = best_n['name'] == best_r['name']
-    story.append(Paragraph(
-        '<b>Read this as a description of one session, not a verdict.</b> ', lab2))
-    story.append(Paragraph(
-        'By <b>NET rupees</b> the order is '
-        + ' · '.join(f'{i + 1}. {x["name"]} {x["net"]:+,.0f}' for i, x in enumerate(by_net))
-        + '.  By <b>mean R</b> the order is '
-        + ' · '.join(f'{i + 1}. {x["name"]} {x["mean"]:+.2f}' for i, x in enumerate(by_r))
-        + ('.  CHoCH is omitted from these orders because its sample is partial. '
-           if has_m6 else '.  CHoCH is empty because no M6 state was supplied. ')
-        + ('Both orders put the same stream first, which is the only agreement that would matter '
-           'if the sample were big enough.' if agree else
-           'The two orders disagree, which is exactly why neither is called "best" yet.'), small))
+    if by_net and by_r:
+        best_n, best_r = by_net[0], by_r[0]
+        agree = best_n['name'] == best_r['name']
+        story.append(Paragraph(
+            '<b>Read this as a description of one session, not a verdict.</b> ', lab2))
+        story.append(Paragraph(
+            'By <b>NET rupees</b> the order is '
+            + ' · '.join(f'{i + 1}. {x["name"]} {x["net"]:+,.0f}' for i, x in enumerate(by_net))
+            + '.  By <b>mean R</b> the order is '
+            + ' · '.join(f'{i + 1}. {x["name"]} {x["mean"]:+.2f}' for i, x in enumerate(by_r))
+            + ('.  CHoCH is omitted from these orders because its sample is partial. '
+               if choch_partial else '. ')
+            + ('Both orders put the same stream first, which is the only agreement that would matter '
+               'if the sample were big enough.' if agree else
+               'The two orders disagree, which is exactly why neither is called "best" yet.'), small))
+    else:
+        story.append(Paragraph(
+            '<b>No stream ranking is available.</b> There are no eligible rows in a rankable stream; '
+            'this is not a zero-performance result.', small))
     story.append(Spacer(1, 3))
     story.append(Paragraph(
         f'<b>Why this cannot decide anything yet.</b> The tape is one session. The '
         f'{n} rows resolve to {funnel.get("unique_entries", n)} distinct entry candles and '
         f'{funnel.get("entry_times", 0)} distinct entry times after once-only ownership, so the '
-        f'sample is not {n} independent bets; the intervals above are within-day and understated; '
-        f'and the three pullback books overlap — PB_EMA and 3DIP share {pb_shared} '
-        f'candles, so PB_EMA is measured on a subset of 3DIP&#39;s entries rather than against it. '
-        f'The verdict stays <b>UNDECIDED</b> until the day-clustered CI separates from zero and the '
-        f'sign holds on most days (spec §12).', lab))
+        f'sample is not {n} independent bets; the intervals above are within-day and understated. '
+        + (f'PB_EMA and 3DIP share {pb_shared} eligible candles, so their books overlap.'
+           if pb_shared else
+           'The eligible pullback books have no shared candles on this tape, so no cross-stream '
+           'overlap adjustment is needed.')
+        + f' The verdict stays <b>UNDECIDED</b> until the day-clustered CI separates from zero and '
+        f'the sign holds on most days (spec §12).', lab))
 
     doc.build(story)
     return out_path
@@ -1518,6 +1731,8 @@ def main(argv):
                         help='destination PDF')
     parser.add_argument('--m6-state', default=None,
                         help='optional M6 state JSON; adds path=choch ledger entries')
+    parser.add_argument('--fno-universe', default=str(DEFAULT_FNO_UNIVERSE),
+                        help='CSV containing the explicit F&O eligibility universe')
     args = parser.parse_args(argv[1:])
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1527,13 +1742,14 @@ def main(argv):
     if args.m6_state:
         with open(args.m6_state) as fh:
             m6_state = json.load(fh)
-    trades, funnel, recorded = build_report_trades(state, m6_state)
+    trades, funnel, recorded = build_report_trades(
+        state, m6_state, fno_universe=args.fno_universe)
     try:
         sha = subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], text=True).strip()
     except Exception:
         sha = 'unknown'
     render(trades, funnel, state, out, sha, recorded_only=recorded)
-    print(f'{out}  {len(trades)} simulated rows  {len(recorded)} recorded-only  '
+    print(f'{out}  {len(trades)} eligible rows  {len(recorded)} M6 audit-only  '
           f'funnel {dict(funnel)}  sha {sha}')
 
 
