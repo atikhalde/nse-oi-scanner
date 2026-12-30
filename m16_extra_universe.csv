@@ -1,4 +1,4 @@
-# Major liquid NSE names that have NO F&O contract, i.e. invisible to the 217-name
+# Major liquid NSE names that have NO F&O contract, i.e. invisible to the 224-name
 # F&O universe. Scanned by M16 only (M16_EXTRA_UNIVERSE=1). They add no synthetic
 # basket and change no sector score: the sectors below are either official index
 # sectors (AUTO, IT, DEF, ...) whose score is the published index, or one of the
@@ -35,8 +35,21 @@
 # liquidity, history) -> 139 (2.5% day range). Refreshed 02-Dec: 4 names moved
 # into the F&O list (COROMANDEL, DATAPATTNS, KARURVYSYA, NAVINFLUOR - they gained
 # F&O contracts on 28-Oct), leaving 135 extras + 217 F&O = 352 scanned symbols.
-# Check the lock with `python3 analysis/m16_verify_universe.py`.
-# The F&O 217 stay contract-driven and are never pruned: many of them would fail the
+# Refreshed 30-Dec-2026 (F&O list as of 30-Dec-2026, 224 names): LLOYDSME and
+# WOCKPHARMA gained F&O contracts on 30-Dec (NSE/FAOP/77862) and moved out of
+# this file into fno_universe.csv; BAJAJHLDNG (excluded 28-Oct), IEX and IREDA (both excluded
+# 25-Nov) lost their contracts and moved in the other direction, so they stay
+# scannable cash names - their floors are NOT re-measured here (no data/history
+# in this checkout), so the next bootstrap prune/verifier run must re-check
+# them and cut any that fail (IEX is a low-range name and is the likely cut).
+# INOXWIND, excluded from F&O effective 30-Dec, is likewise moved into this
+# non-F&O list at the owner's instruction (30-Dec-2026 update) so it stays
+# scannable as a cash name. NOTE: at ~Rs 49.50 on 29-Dec it breaks floor 1
+# (price > Rs 100) - it is a deliberate, flagged exception, and the next prune
+# run must either cut it or record a formal exemption. Net: 137 extras +
+# 224 F&O = 361 scanned symbols. Check the lock with
+# `python3 analysis/m16_verify_universe.py`.
+# The F&O 224 stay contract-driven and are never pruned: many of them would fail the
 # 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77% ...).
 # Re-run analysis/m16_prune_intraday.py (dry run, then --apply) to re-check, and
 # analysis/m16_volume_report.py for the volume/price table behind each decision.
@@ -113,6 +126,8 @@ HOMEFIRST,FIN
 APTUS,FIN
 FIVESTAR,FIN
 CREDITACC,FIN
+BAJAJHLDNG,FIN
+IREDA,FIN
 
 # FMCG & food
 HONASA,FMCG
@@ -124,6 +139,7 @@ DEVYANI,FMCG
 KPIGREEN,GREEN
 SWSOLAR,GREEN
 BORORENEW,GREEN
+INOXWIND,GREEN
 
 # Hospitals & diagnostics
 KIMS,HOSPITALS
@@ -154,6 +170,7 @@ INTELLECT,IT
 IIFL,CAPMKTS
 JMFINANCIL,CAPMKTS
 EDELWEISS,CAPMKTS
+IEX,CAPMKTS
 
 # Logistics & ports
 MAHLOG,LOGISTICS
@@ -170,7 +187,6 @@ MOIL,MET
 GRAPHITE,MET
 HEG,MET
 SHYAMMETL,MET
-LLOYDSME,MET
 
 # Internet & new-age platforms
 FIRSTCRY,NEWAGE
@@ -187,7 +203,6 @@ CHENNPETRO,OIL
 ABBOTINDIA,PHA
 AJANTPHARM,PHA
 GRANULES,PHA
-WOCKPHARMA,PHA
 APLLTD,PHA
 CAPLIPOINT,PHA
 GLAND,PHA
