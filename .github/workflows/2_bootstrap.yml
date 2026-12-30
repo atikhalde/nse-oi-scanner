@@ -59,7 +59,7 @@ jobs:
       - name: refresh Dhan security ids for the extra/mapped names (best effort)
         continue-on-error: true
         run: |
-          # fno_universe.csv only carries ids for the 210 F&O names; without an id
+          # fno_universe.csv only carries ids for the 224 F&O names; without an id
           # an extra name gets no Dhan candle fallback and its chart link can only
           # use the NSE:<SYMBOL> form. The refresh self-validates against the F&O
           # ids and writes nothing when the master disagrees, so this step can

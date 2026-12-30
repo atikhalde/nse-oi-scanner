@@ -23,7 +23,7 @@ The 30-Dec changes proper (NSE circular NSE/FAOP/77862, 9-Dec-2026; lots in the
 
 | Remove effective 30-Dec-2026 | Why |
 | --- | --- |
-| INOXWIND | Excluded (NSE/FAOP/77091, 23-Oct-2026) after the Dec expiry. Moved to the non-F&O list (`m16_extra_universe.csv`, GREEN) like the other removed names, so it stays scannable as a cash name — flagged exception to the extras' Rs 100 price floor (~Rs 49.50 on 29-Dec; next prune must cut it or record a formal exemption). |
+| INOXWIND | Excluded (NSE/FAOP/77091, 23-Oct-2026) after the Dec expiry. Moved to the non-F&O list (`m16_extra_universe.csv`, GREEN) like the other removed names, so it stays scannable as a cash name — formal exemption to the extras' Rs 100 price criterion recorded in `FLOOR_EXEMPTIONS` (`analysis/m16_prune_intraday.py`); ~Rs 49.50 on 29-Dec, while its turnover/range floors pass on the last measurement (Rs 92.6cr/day, 4.27%). |
 
 **POLYCAB is not removed.** Its exclusion was announced on 12-Oct-2026
 (NSE/FAOP/76865) and then **withdrawn** on 30-Oct-2026 (NSE/FAOP/77218) after

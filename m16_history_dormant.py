@@ -2,7 +2,8 @@
 
 The coverage guard must refuse a checkout that is missing a live name, and must
 not refuse one forever because of a name the exchange no longer has. On
-2026-12-10 `ICICIPRULI` (Yahoo series ended years ago) made
+2026-12-10 `ICICIPRULI` (its Yahoo series ended at the 2026-10-23 rename to
+ICICILIFE) made
 `m16_history_cache.sh status` report "216 present, 1 missing", so every live
 workflow refused to start - the guard failing the system it protects.
 

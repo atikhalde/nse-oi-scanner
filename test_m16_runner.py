@@ -864,7 +864,7 @@ class ExtraUniverseTests(unittest.TestCase):
         rows = R.extra_universe()
         fno = {r['symbol'] for r in csv.DictReader((R.ROOT / 'fno_universe.csv').open())}
         names = [sym for sym, _ in rows]
-        self.assertGreaterEqual(len(rows), 100)                 # 135 today, all major sectors
+        self.assertGreaterEqual(len(rows), 100)                 # 137 today, all major sectors
         self.assertEqual(len(names), len(set(names)))           # no duplicate symbols
         self.assertEqual(set(names) & fno, set())               # never re-add an F&O name
         self.assertTrue(all(sym == sym.upper() and sector for sym, sector in rows))
@@ -971,6 +971,13 @@ class LockedUniverseTests(unittest.TestCase):
         self.assertEqual(self.V.LOCKED_FNO, 224)
         self.assertEqual(self.V.LOCKED_EXTRAS, 137)
         self.assertEqual(self.V.LOCKED_TOTAL, 361)
+
+    def test_inoxwind_has_a_recorded_floor_exemption(self):
+        """INOXWIND stays non-F&O by owner instruction despite the Rs 100 price criterion."""
+        self.assertIn('INOXWIND', self.V.FLOOR_EXEMPTIONS)
+        self.assertIn('INOXWIND', [s for s, _ in self.V.extra_rows()])
+        _, facts = self.V.check()
+        self.assertEqual(facts['floor_exemptions'], ['INOXWIND'])
 
     def test_the_files_hold_exactly_the_locked_universe(self):
         self.assertEqual(len(self.V.fno_symbols()), 224)

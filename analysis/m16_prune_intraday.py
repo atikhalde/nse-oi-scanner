@@ -10,8 +10,13 @@ Intraday friendly means three things, all measured on the 5-minute history cache
      cannot travel 2.5% in a session cannot clear the target plus the noise.
 
 Only the scan-only (non-F&O) universe is pruned: F&O membership is the contract,
-not a preference, so the 210 are never cut - 81 of them would fail the range floor
-(ONGC 1.54%, LT 1.77%) and 9 trade under Rs 100 by design. The dry run prints them.
+not a preference, so the 224 are never cut - measured on 30-Nov, 81 of the then-210
+F&O names would have failed the range floor (ONGC 1.54%, LT 1.77%) and 9 traded
+under Rs 100 by design. The dry run prints them.
+
+Names in FLOOR_EXEMPTIONS are kept deliberately despite breaking a freeze
+criterion; the dry run prints them as exempt so the exception stays visible
+instead of looking like an oversight.
 
 The universe is locked at 361 = 224 F&O + 137 extras; `analysis/m16_verify_universe.py`
 re-checks that lock (counts, union, floors) and exits non-zero on any drift.
@@ -39,6 +44,19 @@ HIST = "data/history"
 EXTRA = "m16_extra_universe.csv"
 SECTOR_MAP = "fno_sector_map.csv"
 FNO = "fno_universe.csv"
+
+# Formal floor exemptions (owner instruction, 2026-12-30 universe update).
+# INOXWIND left F&O effective 30-Dec-2026 and was moved into the non-F&O scan
+# list like every other removed name. At ~Rs 49.50 (29-Dec) it breaks the
+# extras' Rs 100 price criterion; it passes the codified floors on the last
+# in-repo measurement (30-Nov volume report: Rs 92.6cr/day turnover, 4.27%
+# day range). why_not() does not measure price, so this exemption is the
+# record that keeps the name out of cut lists if a price floor is ever
+# codified here - remove the entry, and the name, together.
+FLOOR_EXEMPTIONS = {
+    "INOXWIND": "kept in non-F&O scan per owner instruction 2026-12-30; "
+                "~Rs 49.50 breaks the Rs 100 price criterion",
+}
 
 
 def rows_of(path):
@@ -123,7 +141,7 @@ def main(argv):
     extras = rows_of(EXTRA)
     cuts = [(r[0], r[1] if len(r) > 1 else "", why_not(r[0], min_turnover, min_range, as_of))
             for r in extras]
-    cuts = [c for c in cuts if c[2]]
+    cuts = [c for c in cuts if c[2] and c[0] not in FLOOR_EXEMPTIONS]
 
     fno_fail = [s for s, *_ in rows_of(FNO) if why_not(s, min_turnover, min_range, as_of)]
     print(f"floors: Rs {min_turnover:g}cr/day turnover, {min_range:g}% day range"
@@ -134,6 +152,9 @@ def main(argv):
                                                              f"{' ...' if len(fno_fail) > 12 else ''}" if fno_fail else ""))
     for sym, sec, why in sorted(cuts, key=lambda c: c[0]):
         print(f"  drop {sym:<12} {sec:<12} {why}")
+    for r in extras:
+        if r[0] in FLOOR_EXEMPTIONS:
+            print(f"  exempt {r[0]:<12} {(r[1] if len(r) > 1 else ''):<12} kept - {FLOOR_EXEMPTIONS[r[0]]}")
 
     if not cuts:
         print("nothing to prune")
