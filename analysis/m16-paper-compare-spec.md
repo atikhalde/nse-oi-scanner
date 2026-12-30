@@ -1,11 +1,43 @@
 # Paper-trade comparing engine — specification for sign-off
 
-Status: **not implemented**. Nothing in this document is running code yet.
-Awaiting a go/no-go from the user (see §7).
+Status: **report-only renderer implemented** in `analysis/paper_report_sample.py`.
+It reads the recorded M16 state and, optionally, the recorded M6 state. The live
+M6/M16 runners and Telegram behaviour are unchanged.
 
-Purpose: run every strategy stream side by side over the same signal tape and
-emit **one cumulative PDF** (`reports/M16/paper_trades_compare.pdf`) that is
-amended and re-sent after EOD every day — never a new dated file.
+Purpose: run every strategy stream side by side over the recorded signal tape and
+emit one readable PDF (`reports/M16/paper_trades_compare_SAMPLE.pdf` for this
+recorded session). This is a report path, not a live trading hook.
+
+## Current recorded-session implementation (2026-12-29)
+
+The authoritative current counts are recomputed from `state16.json` and
+`state6.json`, not copied from the historical examples below:
+
+- M16: **115 events → 101 own-book rows / 82 distinct entry candles**.
+- M6: **19 CHoCH ledger entries → 15 common-rule simulations + 4 recorded-only
+  entries** (GAIL, HINDZINC, COFORGE, KOTAKBANK). The four have no entry-time
+  OHLC/EMA9 series in the supplied M16 bars; they have no invented stop, exit,
+  R, P&L, or Telegram-delivery claim.
+- Combined simulated book: **116 rows / 96 distinct entry candles**. There are
+  **20 shared candles** (19 pullback overlaps plus AUBANK BOS/CHoCH). The
+  separate stream books remain complete; only the pooled once-only statistic
+  de-duplicates them.
+- Sample-size diagnostic: **21 distinct entry times**, not a claim of 21
+  statistically independent bets. One session remains the whole sample.
+- M16 delivery evidence: **18 alerts with a sent destination, 10 delivered and
+  booked trades, 8 delivered-but-untraded alerts**. M6 has no per-destination
+  delivery ledger, so its delivery is unknown.
+
+Build the combined report with:
+
+```bash
+python3 analysis/paper_report_sample.py state16.json \
+  reports/M16/paper_trades_compare_SAMPLE.pdf --m6-state state6.json
+```
+
+The two-positional-argument form remains an explicitly M16-only build. Older
+numerical tables below are historical M16-only analysis unless a section says
+otherwise; the PDF recomputes its current tables from the supplied sources.
 
 ---
 
@@ -33,8 +65,10 @@ Recorded per signal, one row each:
 | `RISK-UPDATE` | **no** | risk update, not an entry |
 | any `duplicate_of` | **no** | same event re-emitted |
 
-M6 CHoCH is included from the same tape so the comparison covers both engines,
-not just M16.
+M6 CHoCH is read from `state6.json` trades with `path=choch`, through the
+optional `--m6-state` report input. It is **not** an M16 event and is not inferred
+from the M16 tape. On this session 15 entries have the required bars and four are
+recorded-only (see the current-session block above).
 
 ## 3. Entry rules
 
@@ -44,9 +78,14 @@ not just M16.
 2. **Entry price = the close of that candle**, which must equal the price the
    alert carried. A mismatch between the recorded alert price and the candle
    close is flagged in a `price_mismatch` column and **not** silently priced.
+   For an M6 simulation the M6 ledger entry price is retained; the saved M16 bar
+   close is shown separately. INDUSINDBK therefore keeps M6 ₹1003.55 versus M16
+   ₹1003.0999756 (about ₹0.45), rather than overwriting either source.
 3. **`seed_time` and `entry_time` are both frozen columns**, with
    `lag_minutes = entry_time − seed_time`. An 80-minute seed-to-entry lag is a
    strategy property and must be visible next to the P&L, not buried in it.
+   M6's ledger does not store the seed bar, so the report prints `unknown` for
+   M6 seed/lag rather than inventing a zero-lag value.
 
 ## 4. Risk, stop and target
 
@@ -87,7 +126,7 @@ stop retroactively: they are already inside the structural level, which is why
 the level sits there. If the swing level lands on the wrong side of the entry,
 any plan falls back to the A level so the stop is always valid.
 
-**Measured on 29/12, n=101, target fixed at 2× entry-candle risk (§5.6),
+**Historical M16-only measurement on 29/12, n=101; target fixed at 2× entry-candle risk (§5.6),
 position size fixed at ₹2.5L (§4.1):**
 
 | plan | width | ₹ risk | widened | win% | SL | T1 (1:2) | **EMA9** | EOD |
@@ -300,8 +339,10 @@ column because the difference between those two readings is itself the finding.
 
 ### 6.1 Cohorts — the finding that drives the layout
 
-On 29/12/2026 the tape held **101 book signals but only 18 alerts reached
-Telegram**, and only **10** of those became book entries. The sign of the day
+On 29/12/2026 the M16 tape held **101 book signals but only 18 alerts reached
+Telegram**, and only **10** of those became M16 book entries. The combined report
+adds 15 simulated M6 CHoCH rows; its four recorded-only entries are not delivery
+evidence. The sign of the day
 flips between the two populations (all book rows vs the delivered subset), which
 is why the report never shows one without saying which it is.
 
@@ -311,10 +352,10 @@ outbox `status` field is *not* used: on 29/12 it reads `expired_unsent` on all 1
 because it tracks the mirror's retry loop, and the mirror `639d4a2f…` failed all
 18 with HTTP 404 while the primary bot recorded `sent` on all 18.
 
-| what reached Telegram | alerts | of those, a book entry |
+| M16 delivery evidence | alerts | of those, a book entry |
 |---|---|---|
 | BOS (incl. close-confirmed, close-only) | 5 | 4 |
-| CHoCH | 0 | 0 |
+| CHoCH (M6; no delivery ledger) | unknown | unknown |
 | PB_EMA | 0 | 0 |
 | PB_OPT | 5 | 5 |
 | 3DIP | 1 | 1 |
@@ -361,7 +402,7 @@ Where each field comes from, because several are easy to fake:
 | persist_bull / persist_bear | `sector_snapshots`, the last board at or before the entry bar — the same number the 3-dip stream gates on |
 | movers state, rank, reason | `movers_gate` on the event |
 | OI % / RVOL | `edge_latest`, a per-symbol *latest* snapshot: it can post-date a 09:45 entry, so it is context, not a gate |
-| `sent` | membership of `state['outbox']` — the published alert set, **not** the emit-time movers flag |
+| `sent` | any destination in `state['outbox'][id]['deliveries']` equal to `sent`; `outbox_present` separately records membership |
 | ATR14 at entry | `audit_bars`, prior 14 bars |
 
 ### 6.2.1 One entry, several streams — twins are tagged, never double-counted
@@ -369,17 +410,30 @@ Where each field comes from, because several are easy to fake:
 The tape emits **two events on the same candle at the same price** when a PB_EMA
 reclaim also qualifies as the 3DIP sector variant. On 29/12/2026:
 
-| entry claimed by | entries |
-|---|---|
-| BOS only | 36 |
-| 3DIP only | 22 |
-| **3DIP + PB_EMA (same candle)** | **19** |
-| PB_OPT only | 5 |
-| CHoCH | 0 |
+The report's §7 table prints four quantities per stream so the group headers, the
+funnel and the pooled statistic all reconcile:
 
-So 115 events produced **101 stream rows but only 82 distinct entry candles**, and
-**PB_EMA had zero entries of its own** — its 19 rows were trades already counted
-under 3DIP.
+| stream | own book | shared with a twin | unique to it | rows it owns in the 96 |
+|---|---|---:|---:|---:|
+| BOS | 36 | CHoCH (1) | 35 | 36 |
+| CHoCH | 15 | BOS (1) | 14 | 14 |
+| PB_EMA | 19 | 3DIP (19) | 0 | 0 |
+| PB_OPT | 5 | — | 5 | 5 |
+| 3DIP | 41 | PB_EMA (19) | 22 | 41 |
+| **all five** | **116** | **20 candles alerted twice** | **76** | **96** |
+
+M16's 115 events produce 101 rows for 82 candles. M6 adds 15 simulated CHoCH
+rows; the four recorded-only entries are not in this simulated table. Combined,
+116 rows resolve to **96 distinct simulated entry candles**. AUBANK BUY 09:45 is
+the BOS/CHoCH overlap; it is tagged on both rows but owned by BOS only in the
+pooled statistic. The 19 PB_EMA/3DIP shared candles remain in both complete
+pullback books.
+
+"Rows it owns" is the precedence attribution used for the pooled statistic; it
+is not the same number as "unique to it" (3DIP owns the 19 shared candles because
+it outranks PB_EMA, yet only 22 of its 41 are not shared). An earlier draft
+printed a one-column overlap table with a stray yes/no column and no PB_EMA row —
+rejected as unreadable.
 
 **All three pullback streams keep a separate, complete book.** PB_EMA · PB_OPT ·
 3DIP are the three pullback detectors and each is measured on every alert it
@@ -392,15 +446,30 @@ same candles. Rules:
 - the three pullback books therefore **overlap by 19 candles** on this tape, and
   the report says so in the group header, in the funnel and on the summary page —
   the books must never be summed;
-- the one place a candle is counted once is the **report-wide** total: 82 distinct
-  entry candles from 101 stream rows, attributed by precedence
+- the one place a candle is counted once is the **report-wide simulated** total:
+  96 distinct entry candles from 116 stream rows, attributed by precedence
   **BOS > CHoCH > 3DIP > PB_OPT > PB_EMA** so the pooled statistic cannot
-  double-count.
+  double-count. The four recorded-only M6 entries are outside that P&L book.
 
 Without the disclosure the book double-counted 19 trades and invented about
 ₹28,000 of losses; with the earlier netting, PB_EMA was reported as ₹0 and could
 not be compared at all. Both were rejected — the books are complete and the
 overlap is printed.
+
+### 6.2.2 One basis per table
+
+Section 3 (streams side by side) and §14 (all five streams, final page) must agree
+digit for digit: same plan (`C+`, the pooled headline), same exit (EMA9), same
+wins definition (**net > 0 after friction**, including §1), same n (one row per
+alert the stream raised). Recorded-only M6 rows have no P&L and are excluded from
+all totals; CHoCH is labelled partial and is not ranked as a complete book. An earlier draft let §3 pick each stream's favourite plan, so
+PB_EMA read `−0.34R (B+)` and `−9,265` in one table and `−0.37R` and `−9,449` in
+another, with win% 50 vs 44 for BOS. Rejected: a report may not quote two
+different numbers for the same stream in the same document. Plan sensitivity
+lives in the §4 grid, labelled as such.
+
+Section numbering is contiguous 1–14 (an earlier build jumped 11 → 14 because the
+delivery page was inserted after the rules page had been numbered).
 
 ### 6.3 Per-stream totals (end of report)
 
@@ -411,7 +480,7 @@ mean R · gross ₹ · costs ₹ · NET ₹ · wins · net per entry, with one r
 SL, T1, EMA9 (marked `◂ booked`) and EOD. This is what makes the exit choice a
 comparison instead of an assertion: on 29/12 BOS booked ₹7,007 on EMA9 against
 ₹17,448 on a plain stop, while 3DIP booked −₹18,188 on EMA9 against −₹25,321 on
-the plain stop. One session, ~20 independent bets — a description, not a verdict.
+the plain stop. One session, 21 distinct entry times (a clustering diagnostic) — a description, not a verdict.
 
 **Book totals:** notional · trade count · mean risk ₹ · gross ₹ · costs+slip ₹ ·
 NET ₹ · mean R · wins/n · the EMA9 exit mix (close-through / stop first / squared
@@ -433,18 +502,23 @@ stream also alerted).
 Below it, a stream × rule grid of NET ₹ for all four exits, so a stream that
 wins only because of one exit rule is visible rather than averaged away. Then the
 two orderings in plain words, and why they are not yet a verdict: one session,
-101 rows collapsing to 82 distinct entry candles, within-day intervals, and the
-three pullback books overlapping. The verdict stays **UNDECIDED** until §12 is
-satisfied. On 29/12 both orderings put BOS first (+₹7,007, +0.50R) and both put
-PB_OPT second; PB_EMA and 3DIP swap third and fourth depending on whether the
-column is rupees or R, which is precisely the kind of gap a one-session sample
-cannot settle.
+116 simulated rows collapsing to 96 distinct entry candles, within-day intervals,
+and the pullback books overlapping. CHoCH is a partial 15-entry simulation with
+four recorded-only entries and is not ranked as a complete book. The verdict stays
+**UNDECIDED** until §12 is satisfied. On the current simulated book both orderings
+put BOS first
+(+₹7,007, +0.50R) and PB_OPT second; PB_EMA and 3DIP swap third and fourth
+depending on whether the column is rupees or R. CHoCH's partial −₹7,669 is shown
+but omitted from the complete-book orders, which is precisely the kind of gap a
+one-session, partially observed sample cannot settle.
 
 ### 6.3.2 Page 11 — delivered to Telegram **and traded**
 
 One page, immediately before the stream groups, listing **only alerts that both
-reached Telegram and became a book entry** — on 29/12 that is 10 of 18 delivered,
-10 of 101 rows. Delivered means a destination in the outbox `deliveries` map
+reached Telegram and became a book entry** — on 29/12 that is 10 of 18 delivered
+M16 alerts, 10 of 101 M16 rows. The combined book also has 15 simulated M6 CHoCH
+rows, but no M6 row is claimed delivered without per-destination evidence.
+Delivered means a destination in the outbox `deliveries` map
 recorded `sent`; the outbox `status` is never used (it reads `expired_unsent`
 because it tracks the mirror).
 
@@ -453,8 +527,9 @@ because it tracks the mirror).
 2. the roster: those 10 in send order with time, symbol, side, alert type, entry
    ₹, qty, EMA9 exit ₹, R, NET ₹ — every row is a trade, so every row carries a
    P&L;
-3. proof of sending: primary `sent` 18/18, mirror `failed` 18/18 (HTTP 404),
-   kind-scoped bot 12 BOS-family + 6 pullback;
+3. proof of sending: the per-destination map (on this session 36 sent and 18
+   failed destination results; historically primary `sent` 18/18 and mirror
+   `failed` 18/18 with HTTP 404);
 4. one line on what is excluded: 8 delivered alerts became no entry of their own
    (6 provisional running breaks, 1 close-failed, 1 duplicate), counted in the
    funnel and never given a P&L.
@@ -491,20 +566,17 @@ samples. Every stream prints its **sample size** and a **day-clustered
 confidence interval** beside its totals, so a three-day lead is not read as an
 edge. No stream is declared better than another on a week of data.
 
-## 7. Storage and delivery
+## 7. Storage and delivery — current report-only boundary
 
-- **Truth:** `reports/M16/paper_trades_compare.jsonl`, append-only, one row per
-  trade outcome, never hand-edited.
-- **Not in `state16.json`:** that file is rewritten every cycle; a few hundred
-  cumulative rows would bloat every save. One append at EOD instead.
-- **Rendered:** `reports/M16/paper_trades_compare.pdf`, regenerated from the
-  JSONL at every EOD under the **same filename**, with git SHA, date range,
-  trade count and a revision number in the header.
-- **Delivery:** primary bot only. The mirror is ignored for this document
-  (it currently 404s) and its failure must not touch `eod_done` — the paper
-  PDF gets its own non-fatal ledger so it can never extend the M16 red state.
-- **Backfill:** the 11 gold-set days 14–29 Dec, marked `backfill`, so the PDF
-  opens with roughly 150–300 rows instead of one.
+- **Inputs:** `state16.json` and optional `state6.json` are read-only report
+  sources. The renderer never writes either state file.
+- **Output:** `reports/M16/paper_trades_compare_SAMPLE.pdf` is regenerated from
+  those sources with the git SHA and recorded-session scope in the header.
+- **No live hook:** there is no EOD append, Telegram send, or change to
+  `eod_done` in this report path. The live runners and notification behaviour
+  are untouched.
+- **Historical design:** the JSONL/EOD production design described in earlier
+  drafts is not claimed as implemented by this renderer.
 
 ## 8. Open decisions
 
@@ -512,32 +584,35 @@ edge. No stream is declared better than another on a week of data.
 |---|---|---|
 | 1 | P&L units | **locked** — ₹50,000 capital at 5× (₹2.5L exposure), full brokerage + STT + exchange + SEBI + stamp + GST + slippage stack, with R and % alongside (§4.1) |
 | 2 | stream layout | **locked** — five stream columns: BOS · CHoCH · PB_EMA · PB_OPT · 3DIP |
-| 3 | ranking basis | default unless overruled — EMA9, delivered cohort, full 4-rule × 2-cohort grid printed |
+| 3 | ranking basis | **current report** — EMA9 on common-rule simulated rows; delivered-and-booked entries are a separate roster, not a per-stream performance cohort; CHoCH partial is not ranked |
 | 4 | stop plans | **locked** — six independent plans: A · C · B, each plain and with absorption (§4.0); pivot rejected on evidence |
 | 6 | sizing | **locked** — one book, flat ₹2.5L notional, size never changes (§4.1) |
 | 7 | target | **locked** — single target, strictly 1:2 from the entry candle, identical under all stops (§5.6) |
 | 8 | absorption scope | **locked** — post-entry spikes only; pre-entry spikes are already inside the structural stop and never widen it retroactively |
 | 5 | margin / concurrency | **closed** — no constraint, paper experiment (§4.2) |
 | 9 | decision rule | **locked** — paired ΔR, day-clustered CI, DECIDED/LEANING/UNDECIDED verdicts, plateau + parsimony guards (§12) |
-| 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Prototype: `analysis/paper_report_sample.py`; sample: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
+| 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Renderer: `analysis/paper_report_sample.py`; recorded-session PDF: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
 | 11 | PB_EMA group | **decided** — all three pullback streams (PB_EMA · PB_OPT · 3DIP) keep separate, complete books; the 19 shared candles are disclosed in the group header and never netted away (§6.2.1) |
 | 12 | cumulative page budget | **open** — three lines per trade means a full-detail cumulative book grows fast. Proposal: current session in full detail, the last five sessions detail-level, older sessions rolled into the summary + exit-rule tables, JSONL always complete |
-| 13 | delivered vs all cohort grid per stream | **decided against performance, delivered as a roster** — per-stream delivered performance is not printed because the delivered counts are 4/0/0/5/1; the delivery page (§6.3.2) prints the 10 delivered-and-traded entries with P&L instead |
-| 14 | final summary page | **locked** — all five streams side by side, ranked by NET ₹ and by mean R, with the stream × rule grid and the UNDECIDED note (§6.3.1) |
-| 15 | delivered-to-Telegram page | **locked** — delivered-**and-traded** only: 10-row roster with P&L, counts per stream, per-destination evidence, one line on the 8 excluded messages (§6.3.2) |
+| 13 | delivered vs all cohort grid per stream | **decided against performance, delivered as a roster** — per-stream delivered performance is not printed because the M16 delivered counts are 4/0/5/1 and M6 has no delivery ledger; the delivery page (§6.3.2) prints the 10 delivered-and-traded M16 entries with P&L instead |
+| 14 | final summary page | **locked with recorded-only exception** — all five streams side by side, complete books ranked by NET ₹ and mean R, stream × rule grid and UNDECIDED note; partial CHoCH is shown but not ranked (§6.3.1) |
+| 15 | delivered-to-Telegram page | **locked** — delivered-**and-traded** M16 only: 10-row roster with P&L, counts per stream, per-destination evidence, one line on the 8 excluded messages; M6 delivery remains unknown (§6.3.2) |
+| 16 | section numbering | **locked** — contiguous 1–14; the delivery page is §11, rules §12, data quality §13, all-five-streams §14 (§6.2.2) |
+| 17 | one wins definition | **locked** — wins = net > 0 after friction in §1, §3, stream totals and §14; §3 and §14 must match digit for digit (§6.2.2) |
 
-## 9. Implementation sketch (not written yet)
+## 9. Implementation status
 
-- `m16_paper.py` — pure functions: `entry_from_event`, `resolve_exits`,
-  `summarise`, `render_pdf`. No clock, no network; every input passed in, so
-  the golden fixture is deterministic.
-- Three hooks in `m16_runner.py`: `emit()` records a candidate, `apply()`
-  advances open trades against new bars, `finish()` resolves at 15:25 and
-  appends to the JSONL before rendering.
-- `test_m16_paper.py` — 29/12 golden fixture, covering the ambiguous candle,
-  a gapped stop, the risk cap, a widening, and the EMA9 close-through.
+- `analysis/paper_report_sample.py` — offline entry adaptation, common-rule
+  simulation, overlap ownership, delivery roster and PDF rendering.
+- `test_m16_paper_report.py` — synthetic offline fixtures for M6 loading,
+  recorded-only entries, overlap ownership, delivery evidence, net-based wins,
+  and the optional CLI/PDF path. It is included in `m16_regressions.sh`.
+- No `m6_runner.py`, `m16_runner.py`, or Telegram code is hooked or modified by
+  this report work.
 
 ## 10. Evidence
+
+**Historical M16-only dry run** (not the combined current total):
 
 Dry run reproducing §2–§5 against `state16.json` for 2026-12-29: 101 entry
 signals, 0 skipped by the 2% cap (widest risk 1.15%), 1 ambiguous candle,
@@ -635,37 +710,36 @@ in the meantime.
 
 ### 12.2 Compare paired, never side-by-side
 
-The same trade under two rules removes the market from the comparison. Measured
-on 29/12, paired standard deviations are roughly half the unpaired ones:
+The same trade under two rules removes the market from the comparison. The
+current combined simulated book (116 rows, one session) gives these within-day
+diagnostics; they are not day-clustered verdicts:
 
 | comparison | ΔR per trade | 95% CI | z | verdict |
 |---|---|---|---|---|
-| A+ absorb vs A | +0.026 | [−0.003, +0.055] | +1.73 | **undecided** |
-| C+ absorb vs C | +0.035 | [−0.016, +0.087] | +1.35 | **undecided** |
-| B+ absorb vs B | +0.009 | [−0.008, +0.026] | +1.00 | **undecided** |
-| C vs A | +0.028 | [+0.001, +0.055] | +2.06 | decided on this day only |
-| C+ vs A+ | +0.038 | [−0.008, +0.085] | +1.61 | **undecided** |
+| A+ absorb vs A | +0.026 | [+0.001, +0.050] | +2.06 | **UNDECIDED — one day** |
+| C+ absorb vs C | +0.026 | [−0.010, +0.063] | +1.41 | **UNDECIDED — one day** |
+| B+ absorb vs B | +0.012 | [−0.005, +0.029] | +1.42 | **UNDECIDED — one day** |
+| C vs A | +0.036 | [+0.013, +0.059] | +3.11 | **UNDECIDED — one day** |
+| C+ vs A+ | +0.037 | [+0.003, +0.071] | +2.13 | **UNDECIDED — one day** |
 
-**Almost every comparison on this tape is inside the noise**, and the one cell
-whose CI clears zero proves the point rather than settling it: `C vs A` at
-z=2.06 is a decision about *one day's trades*, not about the stop. Per §12.4 it
-cannot be DECIDED without ≥20 days and sign-stability across them, because one
-day is one observation with 20 entry bars in it.
-
-The "+0.03R for absorption" quoted in §4.0 is a directional read at z=1.73 —
-suggestive, not established. The report must phrase it that way, and this table
-is the reason.
+A within-day interval clearing zero does not satisfy §12.4: there is still only
+one session, and the report's intervals are understated by clustering. The PDF
+recomputes §9 from the supplied states rather than copying this historical
+table. The earlier M16-only paired example is retained only as design history.
 
 ### 12.3 How many sessions until it is decidable
 
 Two effects fight against you:
 
 - **Effect size.** Deciding a 0.05R difference needs ~770 paired trades (~9
-  sessions at 82–101/day); a 0.03R difference needs ~2,100 (~23 sessions).
-- **Clustering.** 29/12 had 101 entries but only **20 distinct 5-minute entry
-  bars** and 74 symbols. Trades sharing a bar are one market move wearing 5
-  tickers, so the effective sample is nearer 20–30 independent bets per day, not
-  101. That multiplies the session count by roughly 3–5×.
+  sessions at 82–116/day); a 0.03R difference needs ~2,100 (~23 sessions).
+- **Clustering.** The combined simulated book has 116 rows, 96 distinct entry
+  candles, 82 symbols and **21 distinct five-minute entry times** (09:40–11:20).
+  Entry times are a clustering diagnostic, not a formal count of independent
+  bets. Trades sharing a bar are one market move wearing several tickers, so the
+  effective sample must be estimated with day/time clustering; it is not 116
+  independent bets. The historical M16-only diagnostic was 20 entry times and 74
+  symbols before M6 was added.
 
 Realistic answer: **6–10 weeks of sessions** before a 0.05R difference separates
 from noise, and the 60-session history store is what makes that possible at all.
