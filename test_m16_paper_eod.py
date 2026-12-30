@@ -30,6 +30,8 @@ def inputs(root, day=DAY):
     state_path, m6_path = root / "state16.json", root / "state6.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
     m6_path.write_text(json.dumps(m6), encoding="utf-8")
+    (root / "fno_universe.csv").write_text(
+        "symbol,securityId\nTEST,1\nMISSING,2\n", encoding="utf-8")
     return state_path, m6_path
 
 
@@ -38,6 +40,7 @@ def arguments(state_path, m6_path, output, receipt, mode="manual", now=NOW):
         "--state16", str(state_path), "--state6", str(m6_path),
         "--output", str(output), "--receipt", str(receipt),
         "--mode", mode, "--now", now, "--source-revision", "test-source-sha",
+        "--fno-universe", str(state_path.parent / "fno_universe.csv"),
     ]
 
 

@@ -63,11 +63,21 @@ def m6_state(trades):
     return {"date": DAY, "trades": {f"M6-{i}": trade for i, trade in enumerate(trades)}}
 
 
+def deliver_m6(m6, *ledger_keys):
+    """Add explicit per-destination evidence; an alerts registry is not enough."""
+    m6["outbox"] = {
+        f"M6:{key}:ENTRY": {"deliveries": {"choch": "sent"}}
+        for key in ledger_keys
+    }
+    return m6
+
+
 class PaperReportSourceTests(unittest.TestCase):
     def test_combines_m6_choch_and_tags_the_same_candle_without_merging_books(self):
         state = make_state()
+        m6 = deliver_m6(m6_state([choch()]), "M6-0")
         trades, funnel, recorded = report.build_report_trades(
-            state, m6_state([choch()]))
+            state, m6, fno_symbols={"TEST"})
 
         self.assertEqual(funnel["m6_entries"], 1)
         self.assertEqual(funnel["m6_simulated"], 1)
@@ -81,14 +91,17 @@ class PaperReportSourceTests(unittest.TestCase):
         self.assertTrue(choch_rows[0]["shared"])
         self.assertFalse(choch_rows[0]["owner"])
         self.assertTrue(bos[0]["owner"])
-        self.assertEqual(funnel["unique_entries"], 6)
+        self.assertEqual(funnel["unique_entries"], 1)
         self.assertEqual(funnel["shared_entries"], 1)
-        self.assertIsNone(choch_rows[0]["sent"])
+        self.assertTrue(choch_rows[0]["sent"])
+        self.assertTrue(choch_rows[0]["outbox_present"])
 
     def test_missing_entry_bar_is_recorded_without_plans_or_pnl(self):
         state = make_state(event_count=1)
+        m6 = deliver_m6(m6_state([choch(), choch("MISSING", "11:10", 200.0)]),
+                        "M6-0", "M6-1")
         trades, funnel, recorded = report.build_report_trades(
-            state, m6_state([choch(), choch("MISSING", "11:10", 200.0)]))
+            state, m6, fno_symbols={"TEST", "MISSING"})
 
         self.assertEqual(funnel["m6_entries"], 2)
         self.assertEqual(funnel["m6_simulated"], 1)
@@ -106,8 +119,9 @@ class PaperReportSourceTests(unittest.TestCase):
         state = make_state(event_count=1)
         state["events"] = []
         state["outbox"] = {}
+        m6 = deliver_m6(m6_state([choch(price=100.45)]), "M6-0")
         trades, funnel, recorded = report.build_report_trades(
-            state, m6_state([choch(price=100.45)]))
+            state, m6, fno_symbols={"TEST"})
 
         self.assertEqual(len(trades), 1)
         row = trades[0]
@@ -130,6 +144,107 @@ class PaperReportSourceTests(unittest.TestCase):
         self.assertTrue(trades[0]["outbox_present"])
         self.assertTrue(trades[0]["sent"])
 
+    def test_report_book_excludes_unsent_blocked_and_non_fno_rows(self):
+        state = make_state(event_count=6)
+        second = state["events"][1]
+        state["outbox"][second["id"]] = {
+            "event": second, "deliveries": {"primary": "failed"}}
+        blocked = state["events"][2]
+        blocked["movers_blocked_at_emit"] = True
+        cash = state["events"][3]
+        cash["symbol"] = "CASH"
+        cash["id"] = "CASH-SENT"
+        state["audit_bars"]["CASH"] = state["audit_bars"]["TEST"]
+        state["outbox"][cash["id"]] = {
+            "event": cash, "deliveries": {"primary": "sent"}}
+
+        trades, funnel, recorded = report.build_report_trades(
+            state, fno_symbols={"TEST"})
+
+        self.assertEqual([t["symbol"] for t in trades], ["TEST"])
+        self.assertEqual(funnel["m16_eligible"], 1)
+        self.assertEqual(funnel["excluded:non_fno"], 1)
+        self.assertEqual(funnel["excluded:movers_blocked"], 1)
+        self.assertGreaterEqual(funnel["excluded:not_alerted"], 3)
+        self.assertTrue(all(t["sent"] and t["outbox_present"] for t in trades))
+        self.assertEqual(recorded, [])
+
+    def test_m6_entry_marker_is_not_delivery_evidence(self):
+        state = make_state(event_count=1)
+        state["events"] = []
+        state["outbox"] = {}
+        m6 = m6_state([choch()])
+        m6["alerts"] = ["M6-0:ENTRY"]
+
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(trades, [])
+        self.assertEqual(funnel["m6_simulated"], 0)
+        self.assertEqual(funnel["m6_delivery_unknown"], 1)
+        self.assertEqual(len(recorded), 1)
+        self.assertNotIn("plans", recorded[0])
+        self.assertIn("unknown", recorded[0]["reason"])
+
+        deliver_m6(m6, "M6-0")
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(len(trades), 1)
+        self.assertTrue(trades[0]["sent"])
+        self.assertTrue(trades[0]["outbox_present"])
+        self.assertTrue(trades[0]["delivery_known"])
+        self.assertEqual(recorded, [])
+
+        m6["outbox"]["M6:M6-0:ENTRY"]["deliveries"]["choch"] = "failed"
+        trades, _, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(trades, [])
+        self.assertEqual(len(recorded), 1)
+        self.assertIn("no per-destination sent", recorded[0]["reason"])
+        self.assertNotIn("plans", recorded[0])
+
+        m6["outbox"]["M6:M6-0:ENTRY"]["deliveries"]["choch"] = "sent"
+        trades, _, recorded = report.build_report_trades(
+            state, m6, fno_symbols=set())
+        self.assertEqual(trades, [])
+        self.assertEqual(len(recorded), 1)
+        self.assertIn("not in fno_universe", recorded[0]["reason"])
+        self.assertNotIn("plans", recorded[0])
+
+    def test_pb_opt_exemption_does_not_bypass_an_emit_time_block(self):
+        state = make_state(event_count=1)
+        event = state["events"][0]
+        event["kind"] = "PULLBACK_OPT_RECLAIM"
+        event["movers_gate"] = {"action": "block"}
+        event["movers_exempt_reversal"] = True
+
+        trades, _, _ = report.build_report_trades(state, fno_symbols={"TEST"})
+        self.assertEqual(len(trades), 1)
+        self.assertTrue(trades[0]["movers_exempt"])
+
+        event["movers_blocked_at_emit"] = True
+        trades, funnel, _ = report.build_report_trades(state, fno_symbols={"TEST"})
+        self.assertEqual(trades, [])
+        self.assertEqual(funnel["excluded:movers_blocked"], 1)
+
+    def test_delivery_roster_does_not_match_duplicate_by_symbol_and_time(self):
+        state = make_state(event_count=1)
+        original = state["events"][0]
+        duplicate = dict(original)
+        duplicate["id"] = "duplicate-event"
+        duplicate["duplicate_of"] = original["id"]
+        duplicate["live"] = False
+        state["events"].append(duplicate)
+        state["outbox"][duplicate["id"]] = {
+            "event": duplicate, "deliveries": {"primary": "sent"}}
+        trades, _, _ = report.build_report_trades(state, fno_symbols={"TEST"})
+
+        delivered, not_traded, _, alerts = report.build_delivery_roster(trades, state)
+
+        self.assertEqual(alerts, 2)
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual(delivered[0]["tr"]["event_id"], original["id"])
+        self.assertEqual([row["why"] for row in not_traded], ["duplicate"])
+
     def test_wins_use_net_rupees_after_friction_not_positive_r(self):
         trade = {
             "side": "BUY", "qty": 1, "px": 100.0,
@@ -141,16 +256,18 @@ class PaperReportSourceTests(unittest.TestCase):
 
     def test_cli_accepts_optional_m6_source_and_writes_pdf(self):
         state = make_state()
-        m6 = m6_state([choch()])
+        m6 = deliver_m6(m6_state([choch()]), "M6-0")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state_path = root / "state16.json"
             m6_path = root / "state6.json"
+            fno_path = root / "fno_universe.csv"
             out_path = root / "report.pdf"
             state_path.write_text(json.dumps(state))
             m6_path.write_text(json.dumps(m6))
+            fno_path.write_text("symbol,securityId\nTEST,1\n")
             report.main(["paper_report_sample.py", str(state_path), str(out_path),
-                         "--m6-state", str(m6_path)])
+                         "--m6-state", str(m6_path), "--fno-universe", str(fno_path)])
             self.assertTrue(out_path.exists())
             self.assertGreater(out_path.stat().st_size, 1000)
 
