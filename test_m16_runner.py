@@ -718,7 +718,15 @@ class DhanIdTests(unittest.TestCase):
         self.assertIn('href="https://charts.dhan.co/?symbol=NSEE1234:HEG"', markup)
 
     def test_the_universe_ids_never_override_fno_universe_csv(self):
-        self.assertEqual({s: R.shared.L.SID[s] for s in R.shared.L.FNO_SID}, R.shared.L.FNO_SID)
+        # A real F&O id is authoritative.  A blank id means unresolved in the
+        # F&O file, so the best-effort Dhan fallback may fill it (and must not
+        # be overwritten with a blank); with no fallback it remains blank.
+        fallback = dhan_ids.load(R.ROOT / dhan_ids.MAP_FILE)
+        for symbol, fno_id in R.shared.L.FNO_SID.items():
+            if fno_id:
+                self.assertEqual(R.shared.L.SID[symbol], fno_id)
+            else:
+                self.assertEqual(R.shared.L.SID[symbol], fallback.get(symbol, ""))
 
 
 class BootstrapTests(unittest.TestCase):

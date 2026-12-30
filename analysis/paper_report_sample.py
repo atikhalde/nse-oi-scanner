@@ -1045,7 +1045,7 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
                 'Qty', 'Capital Rs', 'Stop Rs', 'T1 Rs', 'Exit', 'P&L Rs', 'P&L %', 'R',
                 'Net P&L Rs']
         widths = [12 * mm, 25 * mm, 6.5 * mm, 18 * mm, 18 * mm, 10.5 * mm, 14 * mm, 21 * mm,
-                  10.5 * mm, 23.5 * mm, 19 * mm, 19 * mm, 13 * mm, 18 * mm, 12 * mm, 11 * mm,
+                  12 * mm, 23.5 * mm, 19 * mm, 19 * mm, 13 * mm, 18 * mm, 12 * mm, 11 * mm,
                   19.5 * mm]
         WHY = {'SL': 'stop', 'SL gap': 'gap', 'SL after widening': 'stop+w', 'T1 1:2': 'target',
                'EMA9 close': 'close', 'SL first': 'stop first',

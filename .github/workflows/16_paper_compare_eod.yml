@@ -1,0 +1,115 @@
+name: "16. M16 paper comparison — EOD Telegram"
+
+# The combined M16/M6 PDF is a separate reports-only product.  Run it when
+# either live workflow finishes, rather than relying on GitHub's occasionally
+# late cron scheduler.  The helper checks that both IST sessions are complete
+# before sending, and its per-date receipt prevents duplicate sends when both
+# triggers fire.
+on:
+  workflow_run:
+    workflows:
+      - "16. LIVE M16 — pullback BOS continuation (alerts-only)"
+      - "6. LIVE M6 — sector-flow gate (paper-only)"
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto = validate and send at EOD; dry-run = render only"
+        type: choice
+        default: auto
+        options: [auto, dry-run]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: m16-paper-compare-eod-main
+  cancel-in-progress: false
+
+jobs:
+  eod-paper-compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # workflow_run runs with the default-branch workflow and secrets.
+          # main is also where both live runners persist their state files.
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Render and deliver the M16 primary EOD report
+        id: report
+        env:
+          M16_BOT_TOKEN: ${{ secrets.M16_BOT_TOKEN }}
+          M16_CHAT_ID: ${{ secrets.M16_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_MODE: ${{ inputs.mode }}
+        run: |
+          # Keep the receipt/artifact steps alive after a delivery failure so
+          # the failure is persisted for a later retry and visible in artifacts.
+          set +e
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$DISPATCH_MODE" = "dry-run" ]; then
+              python -u analysis/paper_report_eod.py --mode dry-run
+            else
+              python -u analysis/paper_report_eod.py --mode manual
+            fi
+          else
+            python -u analysis/paper_report_eod.py --mode auto
+          fi
+          status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload the PDF and delivery receipt
+        id: artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m16-paper-compare-eod-${{ github.run_id }}
+          path: |
+            reports/M16/paper_trades_compare_*.pdf
+            reports/M16/paper_compare_delivery_*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Persist the PDF and per-destination receipt
+        id: persist
+        if: always()
+        run: |
+          set -e
+          git config user.name paper-bot
+          git config user.email paper-bot@users.noreply.github.com
+          shopt -s nullglob
+          files=(reports/M16/paper_trades_compare_*.pdf \
+                 reports/M16/paper_compare_delivery_*.json)
+          for f in "${files[@]}"; do
+            [ ! -e "$f" ] || git add -- "$f"
+          done
+          if git diff --cached --quiet; then
+            echo "No new paper comparison or receipt to commit"
+            exit 0
+          fi
+          git commit -m "paper compare eod $(date -u +%F_%H%M)Z"
+          bash workflow_safe_push.sh
+
+      - name: Return the EOD delivery result
+        if: always()
+        run: |
+          # A stale/incomplete automatic run is a deliberate SKIP (status 0),
+          # while a real render/send/persist failure must fail the workflow.
+          test "${{ steps.report.outputs.status }}" = "0"
+          test "${{ steps.artifact.outcome }}" = "success"
+          test "${{ steps.persist.outcome }}" = "success"
