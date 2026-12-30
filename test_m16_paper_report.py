@@ -1,9 +1,11 @@
 """Offline tests for the report-only M16 + M6 paper-trade renderer."""
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from analysis import paper_report_sample as report
@@ -245,6 +247,114 @@ class PaperReportSourceTests(unittest.TestCase):
         self.assertTrue(trades[0]["sent"])
         self.assertEqual(recorded, [])
 
+    def test_recorded_mode_preserves_delivery_provenance(self):
+        state = make_state(event_count=1)
+        state["events"] = []
+        state["outbox"] = {}
+        m6 = m6_state([choch()])
+        m6["alerts"] = ["M6-0:ENTRY"]
+        key = "M6:M6-0:ENTRY"
+
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"}, include_recorded=True)
+        self.assertEqual(len(trades), 1)
+        row = trades[0]
+        self.assertEqual(row["source"], "M6")
+        self.assertEqual(row["entry_source"], "M6 ledger")
+        self.assertIsNone(row["sent"])
+        self.assertFalse(row["delivery_known"])
+        self.assertFalse(row["outbox_present"])
+        self.assertEqual(funnel["m6_recorded_performance"], 1)
+        self.assertEqual(funnel["m6_confirmed_sent"], 0)
+        self.assertEqual(recorded, [])
+        delivered, _, _, _ = report.build_delivery_roster(trades, state)
+        self.assertEqual(delivered, [])
+        self.assertEqual(len(report.recorded_choch_roster(trades)), 1)
+
+        # Pending is still unknown, not an inferred failure or send.
+        m6["outbox"] = {key: {"status": "pending",
+                              "deliveries": {"choch": "pending"}}}
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"}, include_recorded=True)
+        self.assertEqual(len(trades), 1)
+        self.assertIsNone(trades[0]["sent"])
+        self.assertFalse(trades[0]["delivery_known"])
+        self.assertEqual(funnel["m6_delivery_unknown"], 1)
+        self.assertEqual(recorded, [])
+
+        # Recorded performance may include an explicit failure, but the row
+        # must remain labelled failed and stay out of the sent roster.
+        m6["outbox"][key]["deliveries"]["choch"] = "failed"
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"}, include_recorded=True)
+        self.assertEqual(len(trades), 1)
+        self.assertIs(trades[0]["sent"], False)
+        self.assertTrue(trades[0]["delivery_known"])
+        self.assertEqual(funnel["m6_not_delivered"], 1)
+        self.assertEqual(recorded, [])
+        delivered, _, _, _ = report.build_delivery_roster(trades, state)
+        self.assertEqual(delivered, [])
+        self.assertEqual(len(report.recorded_choch_roster(trades)), 1)
+
+        m6["outbox"][key]["deliveries"]["choch"] = "sent"
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"}, include_recorded=True)
+        self.assertEqual(len(trades), 1)
+        self.assertIs(trades[0]["sent"], True)
+        self.assertEqual(funnel["m6_confirmed_sent"], 1)
+        self.assertEqual(funnel["m6_recorded_performance"], 0)
+        self.assertEqual(recorded, [])
+        delivered, _, _, _ = report.build_delivery_roster(trades, state)
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual(report.recorded_choch_roster(trades), [])
+
+    def test_recorded_mode_keeps_simulation_and_fno_guards(self):
+        state = make_state(event_count=1)
+        state["events"] = []
+        state["outbox"] = {}
+        for symbol in ("BLOCKED", "CASH"):
+            state["audit_bars"][symbol] = state["audit_bars"]["TEST"]
+        blocked = choch("BLOCKED", "09:50", 100.4)
+        blocked["movers_blocked_at_emit"] = True
+        m6 = m6_state([
+            choch(),
+            choch("MISSING", "11:10", 200.0),
+            blocked,
+            choch("CASH", "09:55", 100.5),
+        ])
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST", "MISSING", "BLOCKED"},
+            include_recorded=True)
+
+        self.assertEqual([t["symbol"] for t in trades], ["TEST"])
+        self.assertEqual({r["symbol"] for r in recorded},
+                         {"MISSING", "BLOCKED", "CASH"})
+        self.assertTrue(all("plans" not in r and "pnl" not in r for r in recorded))
+        reasons = {r["symbol"]: r["reason"] for r in recorded}
+        self.assertIn("absent", reasons["MISSING"])
+        self.assertIn("movers gate blocked", reasons["BLOCKED"])
+        self.assertIn("not in fno_universe", reasons["CASH"])
+        self.assertEqual(funnel["m6_excluded:no_bars"], 1)
+        self.assertEqual(funnel["m6_excluded:movers_blocked"], 1)
+        self.assertEqual(funnel["m6_non_fno"], 1)
+
+    def test_recorded_mode_keeps_overlap_ownership(self):
+        state = make_state(event_count=1)
+        m6 = m6_state([choch()])  # same 09:45 TEST candle as the M16 event
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"}, include_recorded=True)
+
+        self.assertEqual(len(trades), 2)
+        self.assertEqual(recorded, [])
+        self.assertEqual(funnel["unique_entries"], 1)
+        self.assertEqual(funnel["shared_entries"], 1)
+        bos = next(t for t in trades if t["stream"] == "BOS")
+        choch_row = next(t for t in trades if t["stream"] == "CHoCH")
+        self.assertTrue(bos["owner"])
+        self.assertFalse(choch_row["owner"])
+        self.assertEqual(choch_row["also"], ["BOS"])
+        self.assertIsNone(choch_row["sent"])
+
     def test_pb_opt_exemption_does_not_bypass_an_emit_time_block(self):
         state = make_state(event_count=1)
         event = state["events"][0]
@@ -305,6 +415,30 @@ class PaperReportSourceTests(unittest.TestCase):
                          "--m6-state", str(m6_path), "--fno-universe", str(fno_path)])
             self.assertTrue(out_path.exists())
             self.assertGreater(out_path.stat().st_size, 1000)
+
+    def test_cli_recorded_flag_enables_historical_choch_mode(self):
+        state = make_state(event_count=1)
+        state["events"] = []
+        state["outbox"] = {}
+        m6 = m6_state([choch()])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_path = root / "state16.json"
+            m6_path = root / "state6.json"
+            fno_path = root / "fno_universe.csv"
+            out_path = root / "recorded.pdf"
+            state_path.write_text(json.dumps(state))
+            m6_path.write_text(json.dumps(m6))
+            fno_path.write_text("symbol,securityId\nTEST,1\n")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                report.main(["paper_report_sample.py", str(state_path), str(out_path),
+                             "--m6-state", str(m6_path), "--fno-universe", str(fno_path),
+                             "--include-recorded"])
+            self.assertTrue(out_path.exists())
+            self.assertIn("1 eligible rows", output.getvalue())
+            self.assertIn("m6_include_recorded': True", output.getvalue())
+            self.assertIn("m6_simulated': 1", output.getvalue())
 
 
 if __name__ == "__main__":
