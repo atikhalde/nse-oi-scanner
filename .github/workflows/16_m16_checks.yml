@@ -22,10 +22,12 @@ on:
       - "oi_tape.py"
       - "test_m16_*.py"
       - "analysis/paper_report_sample.py"
+      - "analysis/paper_report_eod.py"
       - "m16_regressions.sh"
       - "requirements.txt"
       - ".github/workflows/16_m16_checks.yml"
       - ".github/workflows/16_live_m16.yml"
+      - ".github/workflows/16_paper_compare_eod.yml"
       # Modules the suite imports *through* m16_runner/m6_runner but that match
       # none of the globs above. If one of these breaks an M16 test, the gate
       # must run on that pull request too -- otherwise the break merges and
