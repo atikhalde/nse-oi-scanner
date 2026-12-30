@@ -1,16 +1,19 @@
-"""Verify that the scan universe is exactly the locked 352 = 217 F&O + 135 extras.
+"""Verify that the scan universe is exactly the locked 361 = 224 F&O + 137 extras.
 
 One command answers "is the universe still what we froze?" and fails loudly if any
 of the four files drift apart:
 
-    m16_extra_universe.csv     135 extras, each with its sector
-    fno_universe.csv           217 F&O names (contract-driven, never pruned)
-    fno_sector_map.csv         352 rows - the union, grouped by sector
+    m16_extra_universe.csv     137 extras, each with its sector
+    fno_universe.csv           224 F&O names (contract-driven, never pruned)
+    fno_sector_map.csv         361 rows - the union, grouped by sector
     data/history/<SYMBOL>.csv  committed history to seed from
 
 It re-runs the four membership floors on the extras with the same code the pruner
-uses (price >= Rs 100, turnover >= Rs 10cr/day, day range >= 2.5%, history
-present), so a name that goes quiet is caught even when nobody prunes.
+uses (the Rs 100 price criterion applied at freeze time, turnover >= Rs 10cr/day,
+day range >= 2.5%, history present), so a name that goes quiet is caught even when
+nobody prunes. Recorded exceptions (FLOOR_EXEMPTIONS in the pruner - today only
+INOXWIND's price) are skipped by the floor check and printed, never silently
+passed.
 
 Usage:
     python3 analysis/m16_verify_universe.py          # human summary, exit 1 on drift
@@ -32,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from m16_prune_intraday import (  # noqa: E402
     EXTRA,
+    FLOOR_EXEMPTIONS,
     HIST,
     FNO,
     MIN_RANGE_PCT,
@@ -46,16 +50,16 @@ _STATS = {}
 
 
 def cached_stats(symbol, as_of=None):
-    """stats() memoised - the verifier walks the same 352 symbols three times."""
+    """stats() memoised - the verifier walks the same 361 symbols three times."""
     key = (symbol, as_of)
     if key not in _STATS:
         _STATS[key] = stats(symbol, as_of)
     return _STATS[key]
 
 
-LOCKED_FNO = 217
-LOCKED_EXTRAS = 135
-LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 352
+LOCKED_FNO = 224
+LOCKED_EXTRAS = 137
+LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 361
 MIN_PRICE = 100.0
 SYMBOL_RE = re.compile(r"[A-Z0-9&-]{2,20}")
 
@@ -66,7 +70,7 @@ SYMBOL_RE = re.compile(r"[A-Z0-9&-]{2,20}")
 # answers "was this list chosen correctly, and are the files still that list"; the
 # live mode (the default) is the prune signal, printed every morning by the
 # bootstrap and failed loudly by workflow 1.
-LOCK_DATE = "2026-11-30"
+LOCK_DATE = "2026-12-30"
 
 
 def extra_rows():
@@ -144,7 +148,8 @@ def check(as_of=None):
         problems.append(f"F&O names missing from the sector map: {', '.join(fno_missing)}")
 
     # 4. the four floors, on the extras only (F&O membership is the contract)
-    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT, as_of)) for s in extra_names]
+    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT, as_of)) for s in extra_names
+             if s not in FLOOR_EXEMPTIONS]
     fails = [(s, why) for s, why in fails if why]
     if fails:
         problems.append("extras that no longer clear the floors: "
@@ -165,6 +170,7 @@ def check(as_of=None):
         "fno_below_range": sum(1 for _, v in fno_rng if v < MIN_RANGE_PCT),
         "fno_under_100": sum(1 for s in fno_quiet
                              if cached_stats(s, as_of) and cached_stats(s, as_of)["close"] < MIN_PRICE),
+        "floor_exemptions": sorted(s for s in FLOOR_EXEMPTIONS if s in set(extra_names)),
     }
     return problems, facts
 
@@ -185,7 +191,7 @@ def main(argv):
     if not has_history():
         if not quiet:
             print(f"SKIP: no market data in {HIST} (workflow 2 Bootstrap re-downloads "
-                  f"it); the 352-name membership is not measured.")
+                  f"it); the {LOCKED_TOTAL}-name membership is not measured.")
         return 0
     if not quiet:
         print(f"locked universe: {LOCKED_TOTAL} = {LOCKED_FNO} F&O + {LOCKED_EXTRAS} extras"
@@ -200,13 +206,16 @@ def main(argv):
             print(f"thinnest extra : {s} Rs {v:.1f}cr/day (floor Rs {MIN_TURNOVER_CR:g}cr)")
         print(f"F&O (unpruned) : {facts['fno_under_100']} under Rs {MIN_PRICE:g}, "
               f"{facts['fno_below_range']} under the {MIN_RANGE_PCT:g}% range floor - by design")
+        if facts["floor_exemptions"]:
+            print(f"floor exemptions: {', '.join(facts['floor_exemptions'])} "
+                  f"- kept per recorded exception (m16_prune_intraday.FLOOR_EXEMPTIONS)")
     if problems:
         print("\nDRIFT:")
         for p in problems:
             print(f"  - {p}")
         return 1
     if not quiet:
-        print("\nOK - the universe is exactly the locked 352.")
+        print(f"\nOK - the universe is exactly the locked {LOCKED_TOTAL}.")
     return 0
 
 

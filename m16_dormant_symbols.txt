@@ -4,8 +4,9 @@
 # WHY THIS FILE EXISTS
 # On 2026-12-10 the history guard (m16_history_cache.sh status) counted all 217
 # rows of fno_universe.csv and reported "216 present, 1 missing" because of
-# ICICIPRULI, whose Yahoo series ended when the scrip merged. That failed every
-# live workflow - the guard becoming the outage it was written to prevent.
+# ICICIPRULI, whose Yahoo series ended when the scrip was renamed (see below).
+# That failed every live workflow - the guard becoming the outage it was
+# written to prevent.
 #
 # WHY IT IS A CURATED LIST AND NOT A RULE
 # The obvious rule, "absent therefore dormant", is dangerous: it excused a
@@ -21,4 +22,8 @@
 # make a red morning green: that is how a guard stops guarding.
 #
 # FORMAT: SYMBOL   # YYYY-MM-DD reason
-ICICIPRULI        # 2026-12-10 Yahoo series ended; scrip merged/renamed, no 5m bars since 2019
+ICICIPRULI        # 2026-12-10 (updated 2026-12-30) old symbol retired: renamed to ICICILIFE
+#                   w.e.f. 2026-10-23 (NSE/CML/76967); ICICILIFE is the live F&O name in
+#                   fno_universe.csv and is NOT dormant - only the old ticker is listed here,
+#                   per 'add the OLD symbol' above, so staged/legacy checkouts that still
+#                   carry ICICIPRULI are excused while a missing ICICILIFE is not.

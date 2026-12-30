@@ -227,7 +227,7 @@ class SectorTests(unittest.TestCase):
     def test_affected_sector_itself_is_unknown(self):
         st=state()
         st['sector_snapshots'][0]['missing_sectors']=['INSURANCE']
-        self.assertEqual(G.decision(st,'ICICIPRULI','BUY',at('09:55:02'))['status'],'unknown')
+        self.assertEqual(G.decision(st,'ICICILIFE','BUY',at('09:55:02'))['status'],'unknown')
 
     def test_guaranteed_pass_survives_every_possible_unknown_score(self):
         import copy
@@ -244,7 +244,7 @@ class SectorTests(unittest.TestCase):
                     full['sector_snapshots'][0]['sectors']['UNKNOWN']=dict(persist_bull=unknown_score,persist_bear=unknown_score)
                     self.assertEqual(G.decision(full,'AXISBANK',side,at('09:55:02'))['status'],'pass')
 
-    def test_missing_icicipruli_excludes_whole_insurance_not_entire_board(self):
+    def test_missing_icicilife_excludes_whole_insurance_not_entire_board(self):
         import pandas as pd
         from types import SimpleNamespace
         frame=pd.DataFrame([bar('09:50')])
@@ -257,11 +257,11 @@ class SectorTests(unittest.TestCase):
             return SimpleNamespace(sectors={sec:dict(persist_bull=80,persist_bear=20) for sec in expected}), '17 official / 12 synthetic'
         with patch.object(R.shared,'preload',return_value=(len(members),len(set(indices)))), patch.object(
                 R.shared,'fetch_indices',return_value={s:frame for s in indices}), patch.object(
-                G,'fetch_members',return_value={s:frame for s in members if s!='ICICIPRULI'}), patch.object(
+                G,'fetch_members',return_value={s:frame for s in members if s!='ICICILIFE'}), patch.object(
                 R.shared,'symbol_history',return_value={'ok':True}), patch.object(R.shared,'build_board',side_effect=build):
             result=G.refresh(at('09:55:02'))
         self.assertEqual(len(result['sectors']),29)
-        self.assertEqual(result['missing_members'],['ICICIPRULI'])
+        self.assertEqual(result['missing_members'],['ICICILIFE'])
         self.assertEqual(result['missing_sectors'],['INSURANCE'])
         self.assertFalse(result['complete'])
         self.assertNotIn(('INSURANCE',at('09:55:02').strftime('%Y-%m-%d')),R.shared._SYNTH_Y_CACHE)
@@ -280,7 +280,7 @@ class SectorTests(unittest.TestCase):
             self.assertEqual(partial[s]['persist_bull'],full[s]['persist_bull'])
             self.assertEqual(partial[s]['persist_bear'],full[s]['persist_bear'])
 
-    def test_dormant_icicipruli_history_restores_complete_board_and_third_rank(self):
+    def test_dormant_icicilife_history_restores_complete_board_and_third_rank(self):
         import pandas as pd
         from types import SimpleNamespace
         now = pd.Timestamp('2026-11-26 09:55:02', tz='Asia/Kolkata')
@@ -289,32 +289,32 @@ class SectorTests(unittest.TestCase):
         members = {s for group in R.shared.MEMBERS.values() for s in group}
         expected = set(R.shared.FM.OFFICIAL_TICKERS) | set(R.shared.MEMBERS)
         def fake_history(sym, today):
-            last = '2026-10-22' if sym == 'ICICIPRULI' else '2026-11-25'
+            last = '2026-10-22' if sym == 'ICICILIFE' else '2026-11-25'
             return dict(ok=True, last_day=last)
         def build(close, today, bars, idx, history):
-            self.assertNotIn('ICICIPRULI', bars)
-            self.assertFalse(history['ICICIPRULI']['ok'])
+            self.assertNotIn('ICICILIFE', bars)
+            self.assertFalse(history['ICICILIFE']['ok'])
             self.assertIn('HDFCLIFE', bars)
             return SimpleNamespace(sectors={sec: dict(persist_bull=80, persist_bear=20) for sec in expected}), '17 official / 13 synthetic'
         with patch.object(R.shared, 'preload', return_value=(len(members), len(set(indices)))), patch.object(
                 R.shared, 'fetch_indices', return_value={s: frame for s in indices}), patch.object(
-                G, 'fetch_members', return_value={s: frame for s in members if s != 'ICICIPRULI'}) as fm, patch.object(
+                G, 'fetch_members', return_value={s: frame for s in members if s != 'ICICILIFE'}) as fm, patch.object(
                 R.shared, 'symbol_history', side_effect=fake_history), patch.object(R.shared, 'build_board', side_effect=build):
             result = G.refresh(now)
-        self.assertNotIn('ICICIPRULI', fm.call_args.args[0])
+        self.assertNotIn('ICICILIFE', fm.call_args.args[0])
         self.assertEqual(len(result['sectors']), 30)
         self.assertTrue(result['complete'])
         self.assertEqual(result['missing_sectors'], [])
-        self.assertEqual(result['dormant_members'], ['ICICIPRULI'])
+        self.assertEqual(result['dormant_members'], ['ICICILIFE'])
         st = dict(sector_gate_required=True, sector_snapshots=[dict(
             close=now.floor('5min').isoformat(), observed=now.isoformat(),
-            missing_sectors=[], dormant_members=['ICICIPRULI'],
+            missing_sectors=[], dormant_members=['ICICILIFE'],
             sectors={'A': dict(persist_bull=95, persist_bear=10),
                      'B': dict(persist_bull=88, persist_bear=10),
                      'INSURANCE': dict(persist_bull=78, persist_bear=10),
                      'C': dict(persist_bull=60, persist_bear=10)})])
         self.assertEqual(G.decision(st, 'HDFCLIFE', 'BUY', now)['status'], 'pass')
-        self.assertEqual(G.decision(st, 'ICICIPRULI', 'BUY', now)['status'], 'unknown')
+        self.assertEqual(G.decision(st, 'ICICILIFE', 'BUY', now)['status'], 'unknown')
 
     def test_refresh_reuses_shared_bars_and_aborts_before_members_when_indices_stale(self):
         import pandas as pd
