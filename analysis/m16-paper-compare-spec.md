@@ -1,8 +1,10 @@
 # Paper-trade comparing engine — specification for sign-off
 
 Status: **report-only renderer implemented** in `analysis/paper_report_sample.py`.
-It reads the recorded M16 state and, optionally, the recorded M6 state. The live
-M6/M16 runners and Telegram behaviour are unchanged.
+It reads the recorded M16 state and, optionally, the recorded M6 state. The PDF
+path itself has no live hook. The M6 runner change for delivery auditing only
+persists pending/per-destination results; it does not change alert targets,
+send timing, or trading behaviour.
 
 Purpose: run every strategy stream side by side over the recorded signal tape and
 emit one readable PDF (`reports/M16/paper_trades_compare_SAMPLE.pdf` for this
@@ -24,11 +26,15 @@ intentionally exempt PB_OPT alert remains eligible when its own outbox entry has
 explicit sent evidence; this preserves the delivered MAHABANK row.
 
 M6 CHoCH entries use their own explicit per-destination outbox/delivery map.
-`state6.json['alerts']`, a ledger row, and an `:ENTRY` marker are **not** delivery
-evidence. M6 entries without such evidence are excluded from every performance
-and P&L table and retained as audit-only rows with reasons. They receive no
-invented stop, exit, R, P&L, or sent claim. Unknown delivery is not relabelled as
-confirmed unsent.
+The M6 runner writes a pending outbox record before each scoped CHoCH send and
+then saves the actual `sent`, `failed`, or `not_configured` destination result;
+bot tokens and raw chat IDs are not persisted. `state6.json['alerts']`, a ledger
+row, an `:ENTRY` marker, an empty outbox shell, and a pending/dry-run result are
+**not** delivery evidence. M6 entries without such evidence are excluded from
+every performance and P&L table and retained as audit-only rows with reasons.
+They receive no invented stop, exit, R, P&L, or sent claim. Unknown delivery is
+not relabelled as confirmed unsent; an explicit failed destination result is
+kept distinct from an unknown one.
 
 ## Current recorded-session implementation (2026-12-30)
 
@@ -44,10 +50,13 @@ The authoritative counts below are recomputed from the supplied `state16.json`,
   eligible book contains **12** of those alerts; the other **five** delivered
   alerts are not eligible entries (two running breaks, one close-failed, and two
   duplicates).
-- M6: **15 CHoCH ledger entries; 14 have simulator candidates**. With the supplied
-  state, **zero are eligible and all 15 are audit-only**, because none has
-  per-destination delivery evidence. One also lacks its entry candle in
-  `state16.json['audit_bars']`.
+- M6: **15 CHoCH ledger entries and 15 recorded `:ENTRY` markers; 14 have
+  simulator candidates**. With the supplied historical state, **zero are
+  eligible and all 15 are audit-only**, because that state has no outbox map or
+  per-destination delivery evidence. The markers prove the recorded alert
+  attempts, not Telegram delivery. One also lacks its entry candle in
+  `state16.json['audit_bars']`. New runner writes persist delivery outcomes for
+  subsequent reports; no historical delivery is invented.
 - Combined eligible book: **12 rows / 12 distinct entry candles / 9 distinct
   entry times**, with no shared eligible candles. Audit-only M6 rows are not
   included in those performance counts.
@@ -592,9 +601,10 @@ edge. No stream is declared better than another on a week of data.
   renderer never writes either state file or the universe.
 - **Output:** `reports/M16/paper_trades_compare_2026-12-30.pdf` is regenerated
   from those sources with the git SHA and recorded-session scope in the header.
-- **No live hook:** there is no EOD append, Telegram send, or change to
-  `eod_done` in this report path. The live runners and notification behaviour
-  are untouched.
+- **No live hook in the renderer:** there is no EOD append, Telegram send, or
+  change to `eod_done` in this report path. The separate M6 runner audit fix
+  only persists CHoCH delivery evidence; it does not change notification targets,
+  send timing, or trading behaviour.
 - **Historical design:** the JSONL/EOD production design described in earlier
   drafts is not claimed as implemented by this renderer.
 
@@ -626,11 +636,13 @@ edge. No stream is declared better than another on a week of data.
   filtering, common-rule simulation, overlap ownership, delivery/audit rosters
   and PDF rendering.
 - `test_m16_paper_report.py` — synthetic offline fixtures for F&O and delivery
-  eligibility, PB_OPT exemptions, M6 unknown/failed/non-F&O evidence, duplicate
-  alert matching, overlap ownership, net-based wins, and the optional CLI/PDF
-  path. It is included in `m16_regressions.sh`.
-- No `m6_runner.py`, `m16_runner.py`, or Telegram code is hooked or modified by
-  this report work.
+  eligibility, PB_OPT exemptions, M6 pending/unknown/failed/sent/non-F&O
+  evidence, duplicate alert matching, overlap ownership, net-based wins, and the
+  optional CLI/PDF path. It is included in `m16_regressions.sh`.
+- `m6_runner.py` — the CHoCH hook persists a pending outbox record before send
+  and the actual per-destination result afterward; `test_m6_choch.py` covers
+  sent, failed, unconfigured, and credential-safe persistence. `m16_runner.py`
+  and Telegram destination behaviour are unchanged by the report renderer.
 
 ## 10. Evidence
 

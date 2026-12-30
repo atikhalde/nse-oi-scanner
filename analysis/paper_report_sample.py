@@ -71,6 +71,29 @@ def has_sent_destination(item):
     return False
 
 
+def m6_delivery_known(item):
+    """Whether M6 has an explicit, non-pending per-destination outcome.
+
+    An outbox shell, an ``:ENTRY`` marker, or a pending/dry-run result is not a
+    delivery outcome.  In particular, an empty map must remain ``unknown``;
+    only an explicit failed/not-configured destination result is known not to
+    have been sent.  A map containing any pending result is also unknown unless
+    another destination already has explicit sent evidence (which is handled
+    separately by :func:`has_sent_destination`).
+    """
+    if not isinstance(item, dict):
+        return False
+    deliveries = item.get('deliveries') or {}
+    if not deliveries:
+        return False
+    pending = {None, '', 'pending', 'sending', 'dry_run', 'unknown'}
+    for result in deliveries.values():
+        status = result.get('status') if isinstance(result, dict) else result
+        if status in pending:
+            return False
+    return True
+
+
 # ---------------------------------------------------------------- simulation
 def friction(qty, entry, exit_px):
     buy, sell = qty * entry, qty * exit_px
@@ -243,6 +266,7 @@ def build_trades(state):
         row = {
             'date': state.get('date', ''), 'bar': t0, 'time': ev['bar'][11:16],
             'event_id': ev.get('id'), 'bar_close': rows[i][1]['close'],
+            'alert_recorded': bool(ev.get('alert_recorded')),
             'symbol': sym, 'side': ev['side'], 'stream': STREAM_OF[kind], 'kind': kind,
             'signal': str(ev.get('signal') or ''),
             'setup': (str(setup).replace('SWING_BOS', 'SWG').replace('SWG_WATCH', 'SWG-W')
@@ -322,8 +346,12 @@ def eligibility_reasons(row, fno_symbols):
     reasons = []
     if row.get('source') == 'M6':
         if row.get('sent') is not True:
-            reasons.append('not_delivered' if row.get('outbox_present')
-                           else 'delivery_unknown')
+            # ``delivery_known`` means an explicit per-destination outcome,
+            # not merely that an outbox shell or :ENTRY marker exists.
+            known = row.get('delivery_known')
+            if known is None:  # compatibility with older synthetic row fixtures
+                known = bool(row.get('outbox_present'))
+            reasons.append('not_delivered' if known else 'delivery_unknown')
     else:
         if not row.get('outbox_present') or row.get('live') is False:
             reasons.append('not_alerted')
@@ -352,7 +380,7 @@ def audit_row(row, reasons, native_exit=None):
     result = {key: row.get(key) for key in (
         'date', 'bar', 'time', 'symbol', 'side', 'px', 'signal', 'source',
         'event_id', 'm6_key', 'sent', 'outbox_present', 'delivery_known',
-        'price_mismatch', 'bar_close')}
+        'alert_recorded', 'price_mismatch', 'bar_close')}
     result['reason'] = '; '.join(REASON_TEXT.get(reason, reason) for reason in reasons)
     if native_exit is not None:
         result['native_exit'] = native_exit
@@ -421,6 +449,7 @@ def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=Non
 
     events, native = [], {}
     source_outbox = m6_state.get('outbox') or {}
+    alert_markers = set(m6_state.get('alerts') or [])
     m6_outbox = {}
     for tkey, tr in sorted((m6_state.get('trades') or {}).items()):
         if tr.get('path') != 'choch':
@@ -436,6 +465,7 @@ def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=Non
         ev = {
             'id': event_id, 'symbol': tr['symbol'], 'side': tr['side'],
             'bar': bar, 'observed': bar, 'seed': None, 'price': float(tr['entry']),
+            'alert_recorded': f'{tkey}:ENTRY' in alert_markers or event_id in alert_markers,
             'kind': 'M6_CHOCH', 'direct_kind': 'CHoCH', 'signal': tr.get('signal') or 'CHoCH',
             'sector_gate': {'sector': tr.get('sector'), 'known_rank': None,
                             'score': None, 'boards_above70': None},
@@ -455,8 +485,12 @@ def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=Non
     for t in m6_trades:
         t['source'] = 'M6'
         t['entry_source'] = 'M6 ledger'
-        t['delivery_known'] = bool(t['outbox_present'])
-        if not t['outbox_present']:
+        item = m6_outbox.get(t['event_id'])
+        known = m6_delivery_known(item)
+        t['delivery_known'] = known
+        if has_sent_destination(item):
+            t['sent'] = True
+        elif not known:
             # None means unknown, not "not sent" and never evidence of sending.
             t['sent'] = None
         reasons = eligibility_reasons(t, fno_symbols)
@@ -479,9 +513,11 @@ def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=Non
             'time': tr['time'], 'symbol': tr['symbol'], 'side': tr['side'],
             'px': float(tr['entry']), 'signal': tr.get('signal') or 'CHoCH',
             'source': 'M6', 'event_id': ev['id'], 'm6_key': tkey,
-            'sent': has_sent_destination(item) if item is not None else None,
+            'sent': (True if has_sent_destination(item) else
+                     (False if m6_delivery_known(item) else None)),
             'outbox_present': item is not None,
-            'delivery_known': item is not None,
+            'delivery_known': m6_delivery_known(item),
+            'alert_recorded': bool(ev.get('alert_recorded')),
         }
         reasons = eligibility_reasons(pseudo, fno_symbols)
         record_exclusions(m6_funnel, pseudo, reasons, prefix='m6_')
@@ -500,10 +536,12 @@ def build_report_trades(state, m6_state=None, fno_symbols=None, fno_universe=Non
     funnel['m6_simulated_candidates'] = len(m6_trades)
     funnel['m6_simulated'] = len(eligible_m6)
     funnel['m6_recorded_only'] = len(recorded)
+    funnel['m6_alert_markers'] = sum(1 for ev in events if ev.get('alert_recorded'))
     funnel['m6_delivery_unknown'] = sum(
-        1 for ev in events if ev['id'] not in m6_outbox)
+        1 for ev in events if not m6_delivery_known(m6_outbox.get(ev['id'])))
     funnel['m6_not_delivered'] = sum(
-        1 for ev in events if ev['id'] in m6_outbox
+        1 for ev in events
+        if m6_delivery_known(m6_outbox.get(ev['id']))
         and not has_sent_destination(m6_outbox[ev['id']]))
     funnel['m6_non_fno'] = sum(1 for ev in events if ev['symbol'] not in fno_symbols)
     funnel['m6_price_mismatch'] = sum(1 for t in m6_trades if t['price_mismatch'])
@@ -1176,18 +1214,22 @@ def render(trades, funnel, state, out_path, sha, recorded_only=None):
     if recorded_only:
         story.append(Paragraph('M6 CHoCH audit-only entries — excluded from the performance book', h2))
         missing_bars = sum('absent from state16' in r['reason'] for r in recorded_only)
+        marker_count = sum(1 for r in recorded_only if r.get('alert_recorded'))
         story.append(Paragraph(
             f'The M6 ledger contains {funnel.get("m6_entries", 0)} CHoCH entries; '
             f'{funnel.get("m6_simulated", 0)} are eligible and {len(recorded_only)} are below. '
-            f'{missing_bars} also lack an entry candle in state16 audit_bars. The other reasons are '
-            f'explicit in each row: unknown or failed delivery, non-F&O membership, or risk/plan '
-            f'failure. Every row below has no invented stop, exit, R or P&L and is not claimed as '
-            f'Telegram-delivered without per-destination evidence.', lab2))
+            f'{marker_count} of {len(recorded_only)} audit rows have their :ENTRY marker recorded; '
+            f'a marker records the alert attempt, not delivery. {missing_bars} also lack an entry '
+            f'candle in state16 audit_bars. The other reasons are explicit in each row: unknown or '
+            f'failed delivery, non-F&O membership, or risk/plan failure. Every row below has no '
+            f'invented stop, exit, R or P&L and is not claimed as Telegram-delivered without '
+            f'per-destination evidence.', lab2))
         story.append(Spacer(1, 3))
         rr = [['Time', 'Symbol', 'Sd', 'Entry Rs', 'M6 signal', 'Why excluded from eligible P&L']]
         for r in sorted(recorded_only, key=lambda x: (x['bar'], x['symbol'])):
+            marker = ':ENTRY marker recorded; ' if r.get('alert_recorded') else ''
             rr.append([r['time'], r['symbol'], r['side'][0], f'{r["px"]:.2f}', r['signal'],
-                       Paragraph(r['reason'], tiny)])
+                       Paragraph(marker + r['reason'], tiny)])
         story.append(tbl(rr, [18 * mm, 30 * mm, 12 * mm, 26 * mm, 30 * mm, 158 * mm], fs=6.8))
         story.append(Spacer(1, 3))
         story.append(Paragraph(
