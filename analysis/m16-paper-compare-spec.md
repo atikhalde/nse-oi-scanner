@@ -7,34 +7,44 @@ persists pending/per-destination results; it does not change alert targets,
 send timing, or trading behaviour.
 
 Purpose: run every strategy stream side by side over the recorded signal tape and
-emit one readable PDF (`reports/M16/paper_trades_compare_SAMPLE.pdf` for this
+emit one readable PDF (`reports/M16/paper_trades_compare_2026-12-30.pdf` for this
 recorded session). This is a report path, not a live trading hook.
 
 ## Eligibility and delivery evidence
 
-A performance/P&L row is included only when all of these checks pass:
+A performance/P&L row is included only when all applicable checks pass:
 
 - its symbol is explicitly listed in `fno_universe.csv` (the default input, or
   the file supplied with `--fno-universe`);
 - for M16, the event has an outbox entry and was not `movers_blocked_at_emit`;
-- at least one per-destination `deliveries` result is explicitly `sent` (a
-  dictionary result with `status: sent` is also accepted). Outbox status and
-  emit-time flags are not delivery proof.
+- for M16, at least one per-destination `deliveries` result is explicitly
+  `sent` (a dictionary result with `status: sent` is also accepted). Outbox
+  status and emit-time flags are not delivery proof.
 
 The PB_OPT movers exemption does not override an actual emit-time block. An
 intentionally exempt PB_OPT alert remains eligible when its own outbox entry has
 explicit sent evidence; this preserves the delivered MAHABANK row.
 
-M6 CHoCH entries use their own explicit per-destination outbox/delivery map.
-The M6 runner writes a pending outbox record before each scoped CHoCH send and
-then saves the actual `sent`, `failed`, or `not_configured` destination result;
-bot tokens and raw chat IDs are not persisted. `state6.json['alerts']`, a ledger
-row, an `:ENTRY` marker, an empty outbox shell, and a pending/dry-run result are
-**not** delivery evidence. M6 entries without such evidence are excluded from
-every performance and P&L table and retained as audit-only rows with reasons.
-They receive no invented stop, exit, R, P&L, or sent claim. Unknown delivery is
-not relabelled as confirmed unsent; an explicit failed destination result is
-kept distinct from an unknown one.
+By default, M6 CHoCH entries use their own explicit per-destination
+outbox/delivery map. The M6 runner writes a pending outbox record before each
+scoped CHoCH send and then saves the actual `sent`, `failed`, or
+`not_configured` destination result; bot tokens and raw chat IDs are not
+persisted. `state6.json['alerts']`, a ledger row, an `:ENTRY` marker, an empty
+outbox shell, and a pending/dry-run result are **not** delivery evidence. Under
+that default rule, M6 entries without sent evidence are excluded from performance
+and retained as audit-only rows with reasons.
+
+The historical 2026-12-30 report instead uses the explicit
+`--include-recorded` option. In that mode, an otherwise eligible `path=choch`
+ledger entry (with its `:ENTRY` marker where present) is sufficient for the
+entry record; outbox sent evidence is not required. F&O membership, an actual
+emit-time block guard, a valid entry candle, and valid stop/risk plans remain
+mandatory. Missing, pending, unknown, and explicitly failed delivery outcomes
+remain `sent=None`, `sent=False`, or `sent=True` exactly as recorded: recorded
+paper P&L is not a Telegram-delivery claim. Rows without valid simulation
+inputs remain audit-only with no invented stop, exit, R, or P&L. The default
+mode remains available to other callers and does not change live runner or
+Telegram behaviour.
 
 ## Current recorded-session implementation (2026-12-30)
 
@@ -50,29 +60,34 @@ The authoritative counts below are recomputed from the supplied `state16.json`,
   eligible book contains **12** of those alerts; the other **five** delivered
   alerts are not eligible entries (two running breaks, one close-failed, and two
   duplicates).
-- M6: **15 CHoCH ledger entries and 15 recorded `:ENTRY` markers; 14 have
-  simulator candidates**. With the supplied historical state, **zero are
-  eligible and all 15 are audit-only**, because that state has no outbox map or
-  per-destination delivery evidence. The markers prove the recorded alert
-  attempts, not Telegram delivery. One also lacks its entry candle in
-  `state16.json['audit_bars']`. New runner writes persist delivery outcomes for
-  subsequent reports; no historical delivery is invented.
-- Combined eligible book: **12 rows / 12 distinct entry candles / 9 distinct
-  entry times**, with no shared eligible candles. Audit-only M6 rows are not
-  included in those performance counts.
+- M6 in the historical recorded mode: **15 CHoCH ledger entries and 15 recorded
+  `:ENTRY` markers; 14 have simulator candidates**. The ledger supplies the
+  entry record even though this state has no outbox map or per-destination
+  delivery evidence. **14 rows are eligible recorded performance rows** and
+  **one is audit-only**: MUTHOOTFIN at 11:10 lacks its entry candle in
+  `state16.json['audit_bars']`. All 15 ledger entries have unknown delivery and
+  zero are confirmed sent. The markers record alert attempts, not Telegram
+  delivery; no historical delivery result is invented. Five M6 price
+  discrepancies are retained and flagged rather than overwritten.
+- Combined recorded performance book: **26 stream rows / 24 distinct entry
+  candles / 15 distinct entry times** — **12 M16 rows + 14 recorded M6 rows**.
+  There are **two shared M6/M16 candles**, NAVINFLUOR at 09:45 and AMBER at
+  10:35; both are tagged on each stream and owned by BOS only in the pooled
+  once-only statistic. MUTHOOTFIN remains outside performance/P&L.
 
-Build the corrected combined report with:
+Build the corrected historical combined report with:
 
 ```bash
 python3 analysis/paper_report_sample.py state16.json \
   reports/M16/paper_trades_compare_2026-12-30.pdf --m6-state state6.json \
-  --fno-universe fno_universe.csv
+  --fno-universe fno_universe.csv --include-recorded
 ```
 
 The two-positional-argument form remains an explicitly M16-only build and still
-uses the default F&O universe. Numerical tables below are historical examples
-unless a section explicitly says otherwise; the PDF recomputes its current
-tables from the supplied sources.
+uses the default F&O universe. Without `--include-recorded`, an M6 state uses
+the default explicit-delivery gate. Numerical tables below are historical
+examples unless a section explicitly says otherwise; the PDF recomputes its
+current tables from the supplied sources.
 
 ---
 
@@ -102,9 +117,11 @@ Recorded per signal, one row each:
 
 M6 CHoCH is read from `state6.json` trades with `path=choch`, through the
 optional `--m6-state` report input. It is **not** an M16 event and is not inferred
-from the M16 tape. Only entries that pass the eligibility and explicit-delivery
-checks above enter the common-rule book; all other CHoCH ledger entries remain
-in the audit roster (see the current-session block above).
+from the M16 tape. In the default mode, only entries that pass the eligibility
+and explicit-delivery checks above enter the common-rule book. In the historical
+`--include-recorded` mode, otherwise eligible ledger entries enter that book
+without sent evidence; entries failing F&O, emit-block, candle, or stop/risk
+checks remain in the audit roster (see the current-session block above).
 
 ## 3. Entry rules
 
@@ -375,31 +392,43 @@ column because the difference between those two readings is itself the finding.
 
 ### 6.1 Cohorts — the finding that drives the layout
 
-For the current 2026-12-30 report, the performance population is **not** every
-recorded signal. Of 107 M16 simulator candidates, only **12** pass the F&O,
-actual-alert, emit-block and per-destination-delivery checks. The other **95**
-unique candidates remain visible in the funnel. Of 17 M16 outbox alerts with a
-sent destination, 12 became eligible entries and five did not (two running
-breaks, one close-failed and two duplicates). All 15 M6 CHoCH ledger entries are
-audit-only because their delivery is unknown.
+For the current 2026-12-30 historical recorded report, the performance
+population is **not** every recorded signal. Of 107 M16 simulator candidates,
+only **12** pass the F&O, actual-alert, emit-block and per-destination-delivery
+checks. The other **95** unique candidates remain visible in the funnel. Of 17
+M16 outbox alerts with a sent destination, 12 became eligible entries and five
+did not (two running breaks, one close-failed and two duplicates).
 
-**Definition, and it is not the emit-time flag.** An alert counts as delivered
-only when some destination in its outbox `deliveries` map recorded `sent`. The
-outbox `status` field is *not* used because it tracks the mirror retry loop. An
-M6 ledger entry or `:ENTRY` marker likewise does not prove delivery.
+The M6 input is handled by the explicit historical recorded mode. Fourteen of
+its 14 simulator candidates become recorded CHoCH performance rows; MUTHOOTFIN
+is audit-only because its entry candle is absent. Thus the combined book has
+**26 stream rows**, **24 distinct entry candles**, and **15 distinct entry
+times**, with two M6/M16 overlaps. The audit-only row has no P&L.
+
+**Definition, and it is not the emit-time flag.** M16 delivery counts only when
+some destination in its outbox `deliveries` map recorded `sent`. The outbox
+`status` field is *not* used because it tracks the mirror retry loop. An M6
+ledger entry or `:ENTRY` marker does **not** prove delivery. In recorded mode it
+supplies historical entry provenance for paper performance; the report keeps
+`sent` unknown/failed/sent separate and labels the source and delivery class.
 
 | current population | count / status |
 |---|---|
 | M16 simulator candidates | 107 |
-| eligible delivered F&O performance rows | 12 |
-| unique M16 eligibility exclusions | 95 |
-| delivered M16 alerts not eligible for the book | 5 |
-| M6 CHoCH audit-only rows | 15; delivery unknown |
+| eligible delivered M16 performance rows | 12 |
+| M6 simulator candidates | 14 |
+| recorded M6 CHoCH performance rows | 14; 0 confirmed sent, 14 delivery unknown |
+| M6 CHoCH audit-only rows | 1; MUTHOOTFIN missing entry candle |
+| combined performance stream rows | 26 |
+| distinct eligible entry candles | 24 |
+| shared M6/M16 candles | 2 — NAVINFLUOR 09:45 and AMBER 10:35 |
 
-Every performance table uses the same eligible delivered-F&O population. §11 is
-an audit roster of delivered alerts, not a second all-signals performance
-cohort. Excluded signals are counted in §6 and M6 is listed in §11; they are not
-silently converted into zero-performance trades.
+Every performance table uses the same eligible F&O population. §11 combines
+confirmed-sent M16 rows and recorded M6 rows with a **Source / delivery**
+column; it is not a second all-signals cohort and does not call recorded rows
+Telegram-delivered. Excluded signals are counted in §6 and invalid M6 rows are
+listed in the §11 audit roster; they are not silently converted into
+zero-performance trades.
 
 ### 6.2 Columns per trade — one scan row plus two detail lines
 
@@ -439,6 +468,9 @@ Where each field comes from, because several are easy to fake:
 
 ### 6.2.1 One entry, several streams — twins are tagged, never double-counted
 
+The numeric table below is a **historical 29/12/2026 example**, not the current
+2026-12-30 recorded-mode population.
+
 The tape emits **two events on the same candle at the same price** when a PB_EMA
 reclaim also qualifies as the 3DIP sector variant. On 29/12/2026:
 
@@ -461,6 +493,22 @@ the BOS/CHoCH overlap; it is tagged on both rows but owned by BOS only in the
 pooled statistic. The 19 PB_EMA/3DIP shared candles remain in both complete
 pullback books.
 
+For the **current 2026-12-30 recorded report**, the corresponding §7 counts are:
+
+| stream | own book | shared with a twin | unique to it | owned candles |
+|---|---:|---|---:|---:|
+| BOS | 7 | CHoCH (2) | 5 | 7 |
+| CHoCH | 14 | BOS (2) | 12 | 12 |
+| PB_EMA | 0 | — | 0 | 0 |
+| PB_OPT | 5 | — | 5 | 5 |
+| 3DIP | 0 | — | 0 | 0 |
+| **all five** | **26** | **2 candles alerted twice** | **22** | **24** |
+
+NAVINFLUOR 09:45 and AMBER 10:35 are tagged `BOS + CHoCH` on both rows. BOS owns
+both candles for the pooled statistic; the CHoCH stream still reports its own
+14-row P&L. The one missing-candle MUTHOOTFIN ledger row is audit-only and is
+not in any of these counts.
+
 "Rows it owns" is the precedence attribution used for the pooled statistic; it
 is not the same number as "unique to it" (3DIP owns the 19 shared candles because
 it outranks PB_EMA, yet only 22 of its 41 are not shared). An earlier draft
@@ -469,10 +517,10 @@ rejected as unreadable.
 
 **All three pullback streams keep a separate eligible book.** PB_EMA · PB_OPT ·
 3DIP are the three pullback detectors and each is measured on every eligible
-delivered F&O entry it alerted — signals excluded by the eligibility rule are not
+F&O entry it alerted — signals excluded by the eligibility rule are not
 reintroduced into a stream book. Rules:
 
-- a group lists **every eligible delivered F&O entry its own stream alerted**; a
+- a group lists **every eligible F&O entry its own stream alerted**; a
   row a second eligible stream also claimed carries the twin's tag in `also` and
   a `shared rows` count in its header;
 - pullback books can overlap, and the current report calculates and discloses
@@ -491,10 +539,14 @@ overlap is printed.
 ### 6.2.2 One basis per table
 
 Section 3 (streams side by side) and §14 (all five streams, final page) must agree
-digit for digit: same plan (`C+`, the pooled headline), same exit (EMA9), same
-wins definition (**net > 0 after friction**, including §1), same n (one row per
-eligible delivered F&O alert). Audit-only M6 rows have no P&L and are excluded
-from all totals; CHoCH is labelled partial and is not ranked as a complete book.
+digit for digit: same plan (the renderer's pooled headline, **A** for this build),
+same exit (EMA9), same wins definition (**net > 0 after friction**, including §1),
+and the same eligible F&O population. For the current recorded report that is
+26 stream rows across 24 candles. Audit-only M6 rows have no P&L and are excluded
+from all totals; CHoCH is ranked on its 14 valid recorded simulator candidates,
+while the one missing-candle audit row remains outside the sample. In the default
+delivery-proven mode, a CHoCH sample with eligible rows below simulator candidates
+is still labelled partial and is not ranked as a complete book.
 An earlier draft let §3 pick each stream's favourite plan, so
 PB_EMA read `−0.34R (B+)` and `−9,265` in one table and `−0.37R` and `−9,449` in
 another, with win% 50 vs 44 for BOS. Rejected: a report may not quote two
@@ -536,34 +588,47 @@ Below it, a stream × rule grid of NET ₹ for all four exits, so a stream that
 wins only because of one exit rule is visible rather than averaged away. Then the
 two orderings in plain words and why they are not yet a verdict: one session,
 within-day intervals, and any overlap in the eligible books. On the current
-2026-12-30 tape there are 12 eligible rows for 12 distinct candles and nine
-distinct entry times. CHoCH has zero eligible rows and 15 audit-only entries, so
-it is not ranked. The verdict stays **UNDECIDED** until §12 is satisfied. Older
-numeric rankings in this document are historical examples, not current results.
+2026-12-30 recorded tape there are **26 performance rows for 24 distinct candles
+and 15 distinct entry times**. CHoCH contributes **14 recorded rows** and is
+ranked on those valid simulator candidates; MUTHOOTFIN is the single audit-only
+row and has no P&L. The two BOS/CHoCH overlaps are disclosed, and the pooled
+once-only book counts each shared candle once. The verdict stays **UNDECIDED**
+until §12 is satisfied. Older numeric rankings in this document are historical
+examples, not current results.
 
-### 6.3.2 Page 11 — delivered to Telegram **and traded**
+### 6.3.2 Page 11 — delivery evidence and recorded CHoCH performance
 
-One page, immediately before the stream groups, listing **only eligible F&O
-alerts that both reached Telegram and became a performance-book entry**. On
-2026-12-30 that is 12 of the 17 M16 alerts with a sent destination. No M6 row is
-claimed delivered without its own per-destination evidence; the 15 supplied M6
-entries are instead listed in the audit-only roster.
+The historical recorded report's §11 lists **26 eligible performance rows**, not
+only Telegram-delivered rows. It contains the **12 eligible M16 rows with explicit
+sent destinations** plus **14 recorded M6 CHoCH rows**. The M6 state has zero
+confirmed-sent CHoCH rows; all 14 performance rows are labelled `M6 ledger ·
+unknown`. The Source / delivery column prevents those paper-P&L rows from being
+mistaken for delivery proof. MUTHOOTFIN is separately listed as the one audit-only
+row because its entry candle is absent.
 
-Delivered means a destination in the outbox `deliveries` map recorded `sent`;
-the outbox `status`, emit-time flag, ledger entry and `:ENTRY` marker are never
-used as delivery proof. Matching is by durable event ID so a duplicate alert
-cannot be attached to another row with the same symbol and time.
+M16 delivery still means a destination in the outbox `deliveries` map recorded
+`sent`; the outbox `status`, emit-time flag, ledger entry and `:ENTRY` marker are
+never used as M16 delivery proof. In recorded M6 mode, ledger provenance supports
+paper performance without inventing a send. Matching remains by durable event ID
+so a duplicate alert cannot be attached to another row with the same symbol and
+time.
 
-1. count table: stream · delivered-and-traded · mean R (EMA9) · NET ₹, plus a
-   total row — on the current tape BOS 7 and PB_OPT 5 = **12 eligible entries**;
-2. the roster: those 12 in send order with time, symbol, side, alert type, entry
-   ₹, qty, EMA9 exit ₹, R, NET ₹ — every row is an eligible trade;
-3. proof of sending: the per-destination map (on the current tape 34 sent and
-   17 failed destination results across the 17 M16 alerts);
-4. one line on what is excluded: five delivered M16 alerts did not become
-   eligible entries (two running breaks, one close-failed and two duplicates),
-   counted separately and never given a P&L. The 15 unknown-delivery M6 entries
-   have their own no-P&L audit roster.
+1. count table: stream · performance rows · sent-confirmed · mean R (EMA9) · NET ₹.
+   On the current tape: BOS **7 / 7 sent**, CHoCH **14 / 0 sent**, PB_OPT
+   **5 / 5 sent**, total **26 / 12 sent**. The displayed NET ₹ values are BOS
+   **+7,691**, CHoCH **+10,638**, PB_OPT **−1,554**, and the combined stream-row
+   total **+16,774** (rounded display values).
+2. the roster: all 26 in time/symbol order with time, symbol, side, alert type,
+   entry ₹, qty, EMA9 exit ₹, R, NET ₹, and Source / delivery. Each M6 row is
+   explicitly labelled as recorded ledger performance, not as a sent alert.
+3. proof of sending: the M16 per-destination map remains separate from recorded
+   CHoCH performance. The current map has **34 sent** and **17 failed**
+   destination results across the 17 M16 alerts with a sent destination; no M6
+   send result is inferred.
+4. exclusions: five delivered M16 alerts did not become eligible entries (two
+   running breaks, one close-failed and two duplicates), and MUTHOOTFIN remains
+   in the no-P&L audit roster for a missing entry candle. Unknown or failed M6
+   delivery outcomes are not relabelled as sent or as confirmed unsent.
 
 ### 6.4 What "ranking basis" means
 
@@ -573,10 +638,12 @@ Three separate choices hide behind that phrase, so here they are in plain words:
    has to be the headline or the reader picks whichever flatters a stream. The
    default is **`A-EMA9`** — stop at the entry-candle extreme, trailed out on
    an EMA9 close-through — because that is the rule as it is actually traded.
-2. **Which trades does that number use?** Only rows passing the F&O, actual-
-   alert, emit-block and explicit per-destination sent checks above. There is no
-   all-signals performance cohort beside it; excluded candidates remain in the
-   funnel and M6 audit roster.
+2. **Which trades does that number use?** M16 rows pass the F&O, actual-alert,
+   emit-block and explicit per-destination sent checks above. In the historical
+   recorded mode, otherwise eligible M6 CHoCH ledger rows also enter without
+   requiring sent evidence, while their delivery provenance stays separate.
+   There is no all-signals performance cohort; excluded candidates and invalid
+   M6 rows remain in the funnel and audit roster.
 3. **What else is printed so nothing is hidden?** The plan/exit grid and the
    exclusion audit, so a stream that ranks first on `A-EMA9` but last on `B-T1`
    is visibly that, not silently that. Ineligible signals are not relabelled as
@@ -614,19 +681,19 @@ edge. No stream is declared better than another on a week of data.
 |---|---|---|
 | 1 | P&L units | **locked** — ₹50,000 capital at 5× (₹2.5L exposure), full brokerage + STT + exchange + SEBI + stamp + GST + slippage stack, with R and % alongside (§4.1) |
 | 2 | stream layout | **locked** — five stream columns: BOS · CHoCH · PB_EMA · PB_OPT · 3DIP |
-| 3 | ranking basis | **current report** — EMA9 on eligible delivered F&O rows only; excluded signals remain in the funnel/audit roster, not a performance cohort; partial CHoCH is not ranked |
+| 3 | ranking basis | **current historical recorded report** — EMA9 on eligible F&O rows only: 12 delivery-proven M16 rows plus 14 recorded CHoCH rows; excluded signals and the missing-candle audit row remain outside performance; CHoCH is ranked on its valid recorded candidates |
 | 4 | stop plans | **locked** — six independent plans: A · C · B, each plain and with absorption (§4.0); pivot rejected on evidence |
 | 6 | sizing | **locked** — one book, flat ₹2.5L notional, size never changes (§4.1) |
 | 7 | target | **locked** — single target, strictly 1:2 from the entry candle, identical under all stops (§5.6) |
 | 8 | absorption scope | **locked** — post-entry spikes only; pre-entry spikes are already inside the structural stop and never widen it retroactively |
 | 5 | margin / concurrency | **closed** — no constraint, paper experiment (§4.2) |
 | 9 | decision rule | **locked** — paired ΔR, day-clustered CI, DECIDED/LEANING/UNDECIDED verdicts, plateau + parsimony guards (§12) |
-| 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Renderer: `analysis/paper_report_sample.py`; recorded-session PDF: `reports/M16/paper_trades_compare_SAMPLE.pdf` |
+| 10 | report layout | **locked** — one group page per stream, one scan row + two labelled detail lines per trade, all four exits per trade, green/red by sign (§6.2). Renderer: `analysis/paper_report_sample.py`; recorded-session PDF: `reports/M16/paper_trades_compare_2026-12-30.pdf` |
 | 11 | PB_EMA group | **decided** — all three pullback streams keep separate eligible books; any shared eligible candles are disclosed and never netted away (§6.2.1) |
 | 12 | cumulative page budget | **open** — three lines per trade means a full-detail cumulative book grows fast. Proposal: current session in full detail, the last five sessions detail-level, older sessions rolled into the summary + exit-rule tables, JSONL always complete |
-| 13 | delivered vs all cohort grid per stream | **decided** — there is no all-signals performance cohort; §6.3.2 is an audit roster of the 12 eligible delivered M16 entries, with five delivered-but-ineligible alerts and 15 unknown-delivery M6 entries accounted separately |
-| 14 | final summary page | **locked with audit-only exception** — all five streams side by side, eligible books ranked by NET ₹ and mean R, stream × rule grid and UNDECIDED note; partial CHoCH is shown but not ranked (§6.3.1) |
-| 15 | delivered-to-Telegram page | **locked** — eligible delivered-and-traded rows only: current 12-row roster with P&L, per-destination evidence, and separate counts for excluded alerts and unknown-delivery M6 audit rows (§6.3.2) |
+| 13 | delivery vs recorded performance cohort | **decided for this historical build** — no all-signals cohort; §6.3.2 contains 12 sent M16 rows plus 14 recorded M6 rows, with Source / delivery labels, five delivered-but-ineligible M16 alerts and one missing-candle M6 audit row accounted separately |
+| 14 | final summary page | **locked with recorded-mode scope** — all five streams side by side, eligible books ranked by NET ₹ and mean R, stream × rule grid and UNDECIDED note; CHoCH is ranked on its 14 valid recorded candidates, while invalid audit rows have no P&L (§6.3.1) |
+| 15 | page 11 provenance | **locked for recorded mode** — 26-row performance roster with M16 sent evidence and M6 ledger/unknown labels kept separate; default mode remains delivered-only (§6.3.2) |
 | 16 | section numbering | **locked** — contiguous 1–14; the delivery page is §11, rules §12, data quality §13, all-five-streams §14 (§6.2.2) |
 | 17 | one wins definition | **locked** — wins = net > 0 after friction in §1, §3, stream totals and §14; §3 and §14 must match digit for digit (§6.2.2) |
 
@@ -637,8 +704,10 @@ edge. No stream is declared better than another on a week of data.
   and PDF rendering.
 - `test_m16_paper_report.py` — synthetic offline fixtures for F&O and delivery
   eligibility, PB_OPT exemptions, M6 pending/unknown/failed/sent/non-F&O
-  evidence, duplicate alert matching, overlap ownership, net-based wins, and the
-  optional CLI/PDF path. It is included in `m16_regressions.sh`.
+  evidence, historical recorded-mode inclusion and provenance, emit-block and
+  missing-candle guards, duplicate alert matching, overlap ownership, net-based
+  wins, and the optional CLI/PDF paths (including `--include-recorded`). It is
+  included in `m16_regressions.sh`.
 - `m6_runner.py` — the CHoCH hook persists a pending outbox record before send
   and the actual per-destination result afterward; `test_m6_choch.py` covers
   sent, failed, unconfigured, and credential-safe persistence. `m16_runner.py`
