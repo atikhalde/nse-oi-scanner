@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The day's trade list, cut to the locked 360-name universe.
+"""The day's trade list, cut to the locked 361-name universe.
 
     python analysis/m16_trade_table.py 2026-11-30                 # chronological
     python analysis/m16_trade_table.py 2026-11-30 --sort best     # best excursion first
@@ -15,7 +15,7 @@ entry candle, F&O and non-F&O apart, with the columns the desk reads:
     first alert (delay) | best | worst | close
 
 Anything that is no longer in the locked universe (m16_verify_universe.py: 224 F&O
-+ 136 extras) is listed at the bottom as excluded - a live run today would not
++ 137 extras) is listed at the bottom as excluded - a live run today would not
 have scanned it, so it must not sit in the list.
 
 `--state` joins the day's real M6 sector boards (`state16.json`) and prints the score

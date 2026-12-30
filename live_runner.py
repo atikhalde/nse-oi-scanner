@@ -325,7 +325,7 @@ def bootstrap_symbols():
     if os.environ.get("M16_BOOTSTRAP_ONLY_FNO", "0") == "1":
         # Emergency mid-session seed: the F&O universe is what the sector baskets
         # and every validated seed need, and 224 names fit in a fraction of the
-        # time 360 do. The extras get their history from the next full bootstrap.
+        # time 361 do. The extras get their history from the next full bootstrap.
         return list(SYMS)
     out = list(dict.fromkeys(list(SYMS) + extra_universe_symbols()))
     for sym in sector_map_symbols():

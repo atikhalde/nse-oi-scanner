@@ -4,8 +4,8 @@
 
 `fno_universe.csv` is now the NSE equity-derivatives list effective
 **30 December 2026**: 224 names (was 217 at the 02-Dec lock). The scan universe
-(`fno_sector_map.csv` = F&O + `m16_extra_universe.csv`) moves 352 -> **360 =
-224 F&O + 136 extras**; `analysis/m16_verify_universe.py` locks the new numbers
+(`fno_sector_map.csv` = F&O + `m16_extra_universe.csv`) moves 352 -> **361 =
+224 F&O + 137 extras**; `analysis/m16_verify_universe.py` locks the new numbers
 and its `LOCK_DATE` is 2026-12-30. Synthetic-basket membership moves 67 -> 71.
 
 The 30-Dec changes proper (NSE circular NSE/FAOP/77862, 9-Dec-2026; lots in the
@@ -23,7 +23,7 @@ The 30-Dec changes proper (NSE circular NSE/FAOP/77862, 9-Dec-2026; lots in the
 
 | Remove effective 30-Dec-2026 | Why |
 | --- | --- |
-| INOXWIND | Excluded (NSE/FAOP/77091, 23-Oct-2026) after the Dec expiry. Dropped from the scan too: ~Rs 49.50 on 29-Dec breaks the extras' Rs 100 price floor. |
+| INOXWIND | Excluded (NSE/FAOP/77091, 23-Oct-2026) after the Dec expiry. Moved to the non-F&O list (`m16_extra_universe.csv`, GREEN) like the other removed names, so it stays scannable as a cash name — flagged exception to the extras' Rs 100 price floor (~Rs 49.50 on 29-Dec; next prune must cut it or record a formal exemption). |
 
 **POLYCAB is not removed.** Its exclusion was announced on 12-Oct-2026
 (NSE/FAOP/76865) and then **withdrawn** on 30-Oct-2026 (NSE/FAOP/77218) after
@@ -39,8 +39,9 @@ behind the circulars (netting to the official 218-name list of 24-Dec, then
   October names were already moved on 02-Dec.
 - In 25-Nov-2026: **ACUTAAS**, **APARINDS**.
 - Out 28-Oct-2026: **BAJAJHLDNG**. Out 25-Nov-2026: **IEX**, **IREDA**
-  (NSE/FAOP/76497). These three stay in the scan as extras (cash names, M16
-  only) — see the floor caveat in `m16_extra_universe.csv`.
+  (NSE/FAOP/76497). These stay in the scan as extras (cash names, M16
+  only), as does INOXWIND (out 30-Dec) — see the floor caveats in
+  `m16_extra_universe.csv`.
 - Renamed 23-Oct-2026: **ICICIPRULI -> ICICILIFE** (NSE/CML/76967), same scrip
   and securityId (18652). This is the name the Dec-10 postmortem chased as
   "merged/renamed, no bars": Yahoo serves it under ICICILIFE.NS now. The old

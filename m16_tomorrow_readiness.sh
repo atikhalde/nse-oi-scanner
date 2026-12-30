@@ -109,14 +109,19 @@ M16_HISTORY_STRICT=1 M16_HISTORY_DIR="$WORK/data/history" \
   echo "PASS: the guard accepts a fully staged checkout" ||
   { echo "FAIL: the guard rejects a fully staged checkout"; fail=1; }
 
-# ------------------------------------------- phase 2b: the shape of a real morning
-# A real bootstrap can NEVER write ICICIPRULI (its Yahoo series ended years ago),
-# so the checkout every morning is missing it. On 2026-12-10 the guard counted it
-# as a gap and refused to start every live workflow - the guard itself was the
-# outage. This phase reproduces that exact checkout, and then proves the guard
-# still catches a live name going missing.
-say "phase 2b - the shape a real morning actually has (a retired name absent)"
+# ------------------------------------------- phase 2b: a retired name absent
+# ICICIPRULI was renamed ICICILIFE on 2026-10-23 and left the universe in the
+# 30-Dec-2026 F&O update, so a current checkout never carries it. On
+# 2026-12-10 the guard counted the then-present ICICIPRULI as a gap and
+# refused to start every live workflow - the guard itself was the outage.
+# This phase stages that exact legacy shape in the scratch checkout only (old
+# fno_universe row present, no history file for it), proves the curated-dormant
+# exemption still excuses it by name, then proves the guard still catches a
+# live name going missing. The scratch universe file is restored afterwards.
+say "phase 2b - a retired (renamed) name absent from a legacy checkout"
 cp -a "$WORK/data/history" "$WORK/data/history_full"
+cp "$WORK/fno_universe.csv" "$WORK/fno_universe.orig"
+grep -qx "ICICIPRULI,18652" "$WORK/fno_universe.csv" || echo "ICICIPRULI,18652" >> "$WORK/fno_universe.csv"
 rm -f "$WORK/data/history/ICICIPRULI.csv"
 M16_HISTORY_STRICT=1 M16_HISTORY_DIR="$WORK/data/history" \
   "$ROOT/m16_history_cache.sh" verify > /tmp/m16_p2b.log 2>&1 &&
@@ -137,6 +142,7 @@ else
     echo "PASS: a missing live name still stops the session" ||
     { echo "FAIL: refused, but did not name RELIANCE"; fail=1; }
 fi
+mv "$WORK/fno_universe.orig" "$WORK/fno_universe.csv"
 rm -rf "$WORK/data/history"
 mv "$WORK/data/history_full" "$WORK/data/history"
 

@@ -1,11 +1,11 @@
-"""Verify that the scan universe is exactly the locked 360 = 224 F&O + 136 extras.
+"""Verify that the scan universe is exactly the locked 361 = 224 F&O + 137 extras.
 
 One command answers "is the universe still what we froze?" and fails loudly if any
 of the four files drift apart:
 
-    m16_extra_universe.csv     136 extras, each with its sector
+    m16_extra_universe.csv     137 extras, each with its sector
     fno_universe.csv           224 F&O names (contract-driven, never pruned)
-    fno_sector_map.csv         360 rows - the union, grouped by sector
+    fno_sector_map.csv         361 rows - the union, grouped by sector
     data/history/<SYMBOL>.csv  committed history to seed from
 
 It re-runs the four membership floors on the extras with the same code the pruner
@@ -46,7 +46,7 @@ _STATS = {}
 
 
 def cached_stats(symbol, as_of=None):
-    """stats() memoised - the verifier walks the same 360 symbols three times."""
+    """stats() memoised - the verifier walks the same 361 symbols three times."""
     key = (symbol, as_of)
     if key not in _STATS:
         _STATS[key] = stats(symbol, as_of)
@@ -54,8 +54,8 @@ def cached_stats(symbol, as_of=None):
 
 
 LOCKED_FNO = 224
-LOCKED_EXTRAS = 136
-LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 360
+LOCKED_EXTRAS = 137
+LOCKED_TOTAL = LOCKED_FNO + LOCKED_EXTRAS      # 361
 MIN_PRICE = 100.0
 SYMBOL_RE = re.compile(r"[A-Z0-9&-]{2,20}")
 

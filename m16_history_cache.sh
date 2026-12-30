@@ -134,9 +134,9 @@ restore() {
 # the strict guard and lost the session. On a cold cache each live workflow calls
 # this, gets the F&O history directly, and only then meets `verify`.
 #
-# The F&O universe (224 names, ~2.5s each) and not the full 360-name scan
+# The F&O universe (224 names, ~2.5s each) and not the full 361-name scan
 # universe: the baskets and every validated seed need the F&O names before the
-# first close, and 360 would not finish in time.
+# first close, and 361 would not finish in time.
 #
 # Never fatal. A failure here leaves the checkout empty and `verify` fails it
 # loudly, which is the correct outcome for a genuinely unavailable history.

@@ -51,7 +51,7 @@ jobs:
                    test_m6_runner.py test_m6_choch.py; do
             echo "=== $t"; python -u "$t" || exit 1
           done
-      - name: scan universe is the locked 360
+      - name: scan universe is the locked 361
         working-directory: ${{ env.TEST_ROOT }}
         run: python -u analysis/m16_verify_universe.py
       - name: M16 next-session readiness (diagnostic)

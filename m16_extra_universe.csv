@@ -42,9 +42,12 @@
 # scannable cash names - their floors are NOT re-measured here (no data/history
 # in this checkout), so the next bootstrap prune/verifier run must re-check
 # them and cut any that fail (IEX is a low-range name and is the likely cut).
-# INOXWIND, excluded from F&O effective 30-Dec, is not added: at ~Rs 49.50 on
-# 29-Dec it breaks floor 1 (price > Rs 100). Net: 136 extras + 224 F&O =
-# 360 scanned symbols. Check the lock with
+# INOXWIND, excluded from F&O effective 30-Dec, is likewise moved into this
+# non-F&O list at the owner's instruction (30-Dec-2026 update) so it stays
+# scannable as a cash name. NOTE: at ~Rs 49.50 on 29-Dec it breaks floor 1
+# (price > Rs 100) - it is a deliberate, flagged exception, and the next prune
+# run must either cut it or record a formal exemption. Net: 137 extras +
+# 224 F&O = 361 scanned symbols. Check the lock with
 # `python3 analysis/m16_verify_universe.py`.
 # The F&O 224 stay contract-driven and are never pruned: many of them would fail the
 # 2.5% range test (ONGC 1.54%, DRREDDY 1.54%, CIPLA 1.76%, LT 1.77% ...).
@@ -136,6 +139,7 @@ DEVYANI,FMCG
 KPIGREEN,GREEN
 SWSOLAR,GREEN
 BORORENEW,GREEN
+INOXWIND,GREEN
 
 # Hospitals & diagnostics
 KIMS,HOSPITALS
