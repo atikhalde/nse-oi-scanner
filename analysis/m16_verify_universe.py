@@ -9,8 +9,11 @@ of the four files drift apart:
     data/history/<SYMBOL>.csv  committed history to seed from
 
 It re-runs the four membership floors on the extras with the same code the pruner
-uses (price >= Rs 100, turnover >= Rs 10cr/day, day range >= 2.5%, history
-present), so a name that goes quiet is caught even when nobody prunes.
+uses (the Rs 100 price criterion applied at freeze time, turnover >= Rs 10cr/day,
+day range >= 2.5%, history present), so a name that goes quiet is caught even when
+nobody prunes. Recorded exceptions (FLOOR_EXEMPTIONS in the pruner - today only
+INOXWIND's price) are skipped by the floor check and printed, never silently
+passed.
 
 Usage:
     python3 analysis/m16_verify_universe.py          # human summary, exit 1 on drift
@@ -32,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from m16_prune_intraday import (  # noqa: E402
     EXTRA,
+    FLOOR_EXEMPTIONS,
     HIST,
     FNO,
     MIN_RANGE_PCT,
@@ -144,7 +148,8 @@ def check(as_of=None):
         problems.append(f"F&O names missing from the sector map: {', '.join(fno_missing)}")
 
     # 4. the four floors, on the extras only (F&O membership is the contract)
-    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT, as_of)) for s in extra_names]
+    fails = [(s, why_not(s, MIN_TURNOVER_CR, MIN_RANGE_PCT, as_of)) for s in extra_names
+             if s not in FLOOR_EXEMPTIONS]
     fails = [(s, why) for s, why in fails if why]
     if fails:
         problems.append("extras that no longer clear the floors: "
@@ -165,6 +170,7 @@ def check(as_of=None):
         "fno_below_range": sum(1 for _, v in fno_rng if v < MIN_RANGE_PCT),
         "fno_under_100": sum(1 for s in fno_quiet
                              if cached_stats(s, as_of) and cached_stats(s, as_of)["close"] < MIN_PRICE),
+        "floor_exemptions": sorted(s for s in FLOOR_EXEMPTIONS if s in set(extra_names)),
     }
     return problems, facts
 
@@ -200,6 +206,9 @@ def main(argv):
             print(f"thinnest extra : {s} Rs {v:.1f}cr/day (floor Rs {MIN_TURNOVER_CR:g}cr)")
         print(f"F&O (unpruned) : {facts['fno_under_100']} under Rs {MIN_PRICE:g}, "
               f"{facts['fno_below_range']} under the {MIN_RANGE_PCT:g}% range floor - by design")
+        if facts["floor_exemptions"]:
+            print(f"floor exemptions: {', '.join(facts['floor_exemptions'])} "
+                  f"- kept per recorded exception (m16_prune_intraday.FLOOR_EXEMPTIONS)")
     if problems:
         print("\nDRIFT:")
         for p in problems:

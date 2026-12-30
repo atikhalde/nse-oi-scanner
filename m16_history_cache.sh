@@ -60,11 +60,13 @@ status() {
   # A checkout that has files but not the F&O universe is just as broken, so say
   # which names are actually there rather than trusting the count alone.
   #
-  # DORMANT NAMES ARE EXEMPT. ICICIPRULI has no usable Yahoo series (merged /
-  # delisted), so bootstrap can never write its file - and bootstrap's own verify
-  # already excludes exactly this kind of name. Counting it here made every live
-  # run print "216 present, 1 missing" and refuse to start, a guard failing the
-  # system it was written to protect.
+  # DORMANT NAMES ARE EXEMPT. ICICIPRULI's Yahoo series ended at its rename to
+  # ICICILIFE (2026-10-23), so bootstrap can never write the old ticker's file -
+  # and bootstrap's own verify already excludes exactly this kind of name.
+  # Counting it here made every live run print "216 present, 1 missing" and
+  # refuse to start, a guard failing the system it was written to protect. The
+  # dormant list (m16_dormant_symbols.txt) now excuses only the OLD ticker in
+  # legacy checkouts; a missing ICICILIFE.csv still fails this guard.
   local total=0 missing=0 names=""
   if [ -f fno_universe.csv ]; then
     while IFS= read -r sym; do
