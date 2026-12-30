@@ -210,6 +210,41 @@ class PaperReportSourceTests(unittest.TestCase):
         self.assertIn("not in fno_universe", recorded[0]["reason"])
         self.assertNotIn("plans", recorded[0])
 
+    def test_m6_pending_delivery_is_unknown_but_explicit_failure_is_not(self):
+        state = make_state(event_count=1)
+        state["events"] = []
+        state["outbox"] = {}
+        m6 = m6_state([choch()])
+        m6["alerts"] = ["M6-0:ENTRY"]
+        key = "M6:M6-0:ENTRY"
+        m6["outbox"] = {key: {"status": "pending", "deliveries": {"choch": "pending"}}}
+
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(trades, [])
+        self.assertEqual(funnel["m6_delivery_unknown"], 1)
+        self.assertEqual(funnel["m6_not_delivered"], 0)
+        self.assertEqual(funnel["m6_alert_markers"], 1)
+        self.assertTrue(recorded[0]["alert_recorded"])
+        self.assertFalse(recorded[0]["delivery_known"])
+        self.assertIn("unknown", recorded[0]["reason"])
+
+        m6["outbox"][key]["deliveries"]["choch"] = "failed"
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(trades, [])
+        self.assertEqual(funnel["m6_delivery_unknown"], 0)
+        self.assertEqual(funnel["m6_not_delivered"], 1)
+        self.assertTrue(recorded[0]["delivery_known"])
+        self.assertIn("no per-destination sent", recorded[0]["reason"])
+
+        m6["outbox"][key]["deliveries"]["choch"] = {"status": "sent"}
+        trades, funnel, recorded = report.build_report_trades(
+            state, m6, fno_symbols={"TEST"})
+        self.assertEqual(len(trades), 1)
+        self.assertTrue(trades[0]["sent"])
+        self.assertEqual(recorded, [])
+
     def test_pb_opt_exemption_does_not_bypass_an_emit_time_block(self):
         state = make_state(event_count=1)
         event = state["events"][0]

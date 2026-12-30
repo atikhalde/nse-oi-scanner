@@ -20,8 +20,11 @@ Pins, against the SUNPHARMA 2026-12-14..18 reference frame:
 
 Run: python test_m6_choch.py
 """
+import json
+import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -242,7 +245,8 @@ def _res(code=110, name="BUY-EX11", etime="09:40", labels=None):
 
 def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
               gap_frame=False, board=None, choch_path=1, pre_trades=None,
-              etime="09:40", close_t="09:45", labels=None, send_observer=None):
+              etime="09:40", close_t="09:45", labels=None, send_observer=None,
+              send_result=True):
     """Drive M.scan_entries on the SUNPHARMA reference with every seam faked."""
     f = _frame()
     bars = M._prep(_day(f))
@@ -276,7 +280,7 @@ def _run_scan(*, now_t="09:45:01", code=110, name="BUY-EX11", st=None,
             send_observer(M._CHOCH_SEND.get())
         order.append("send")
         sent.append(text)
-        return True
+        return send_result
 
     M.send = fake_send
     M.save_state = lambda s, dry_run=False: order.append("save")
@@ -309,8 +313,8 @@ def test_hook_entry_fires():
        and st["trades"]["SUNPHARMA"]["signal"] == "BUY-EX11"
        and abs(float(st["trades"]["SUNPHARMA"]["entry"]) - 2091.90) < 0.01,
        str(st["trades"]))
-    ok("hook: state saved BEFORE the alert went out",
-       order == ["save", "send"], str(order))
+    ok("hook: pending state saved BEFORE the alert and delivery result saved after",
+       order == ["save", "send", "save"], str(order))
     a = sent[0] if sent else ""
     ok("hook: BOS-style CHoCH notice has setup, structure, and no trade-entry block",
        "M6 CHoCH BUY" in a and "Setup: <b>CHoCH Breakout</b>" in a
@@ -360,6 +364,53 @@ def test_choch_entry_uses_scoped_delivery():
     _run_scan(send_observer=scopes.append)
     ok("hook: the real CHoCH entry send enters the dedicated-bot-only scope",
        scopes == [True], str(scopes))
+
+
+def test_choch_entry_persists_delivery_results():
+    """The report's delivery evidence must survive the actual runner hook."""
+    env = {"M6_CHOCH_BOT_TOKEN": "t3", "M6_CHOCH_CHAT_ID": "c3"}
+    with patch.dict(os.environ, env, clear=False):
+        _stats, _sent, st, _order, _calls = _run_scan()
+    item = st["outbox"]["M6:SUNPHARMA:ENTRY"]
+    result = item["deliveries"]["M6 CHoCH"]
+    ok("hook: a successful CHoCH send is persisted as per-destination sent evidence",
+       item["status"] == "sent" and result["status"] == "sent"
+       and bool(result.get("target_id")), str(item))
+    serialized = json.dumps(st["outbox"])
+    ok("hook: delivery audit never stores the bot token or raw chat id",
+       "t3" not in serialized and "c3" not in serialized, serialized)
+
+    with patch.dict(os.environ, env, clear=False):
+        _stats, _sent, st, _order, _calls = _run_scan(send_result=False)
+    result = st["outbox"]["M6:SUNPHARMA:ENTRY"]["deliveries"]["M6 CHoCH"]
+    ok("hook: a failed CHoCH send is recorded as failed, never as sent",
+       result["status"] == "failed" and bool(result.get("error")), str(result))
+
+    with patch.dict(os.environ, {"M6_CHOCH_BOT_TOKEN": "", "M6_CHOCH_CHAT_ID": ""},
+                    clear=False):
+        _stats, _sent, st, _order, _calls = _run_scan()
+    item = st["outbox"]["M6:SUNPHARMA:ENTRY"]
+    ok("hook: an unconfigured dedicated bot is explicit non-delivery, not a sent claim",
+       item["status"] == "not_configured"
+       and item["deliveries"]["M6 CHoCH"]["status"] == "not_configured", str(item))
+
+    old_state6 = M.STATE6
+    try:
+        M.STATE6 = Path(tempfile.mkdtemp()) / "state6.json"
+        st = M.fresh_state(DAY)
+        st["trades"]["SUNPHARMA"] = {
+            "symbol": "SUNPHARMA", "side": "BUY", "time": "09:40", "entry": 2091.9}
+        M._choch_outbox_event(st, "SUNPHARMA")
+        ok("hook: pending outbox state is created before delivery",
+           st["outbox"]["M6:SUNPHARMA:ENTRY"]["status"] == "pending")
+        M._record_choch_delivery(
+            st, "SUNPHARMA", [("t3", "c3")], ["M6 CHoCH"], True)
+        back = M.load_state(DAY)
+        ok("hook: delivery evidence survives the state save/load round trip",
+           back["outbox"]["M6:SUNPHARMA:ENTRY"]["deliveries"]["M6 CHoCH"]["status"]
+           == "sent", str(back.get("outbox")))
+    finally:
+        M.STATE6 = old_state6
 
 
 def test_hook_kept_gates():
@@ -732,6 +783,7 @@ def main():
     test_gap_guard()
     test_hook_entry_fires()
     test_choch_entry_uses_scoped_delivery()
+    test_choch_entry_persists_delivery_results()
     test_hook_kept_gates()
     test_hook_seed_gate_and_preview()
     test_hook_min_time_gate()

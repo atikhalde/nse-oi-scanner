@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -261,9 +262,9 @@ class StateCorrupt(RuntimeError):
 
 
 def fresh_state(today):
-    return {"date": today, "signals": {}, "trades": {}, "alerts": [], "gate": {},
-            "eod_done": False, "cycles": 0, "live_cycles": 0, "skipped": [],
-            "suppressed": [], "latency": []}
+    return {"date": today, "signals": {}, "trades": {}, "alerts": [], "outbox": {},
+            "gate": {}, "eod_done": False, "cycles": 0, "live_cycles": 0,
+            "skipped": [], "suppressed": [], "latency": []}
 
 
 def load_state(today):
@@ -1233,6 +1234,79 @@ def send(text, silent=False, dry_run=False):
     return bool(sent)
 
 
+def _destination_id(token, chat):
+    """Hash a destination pair before putting it in the persistent audit state."""
+    return hashlib.sha256((token + "\0" + chat).encode()).hexdigest()[:24]
+
+
+def _choch_outbox_event(st, tkey):
+    """Create/reuse the durable outbox record for one CHoCH ENTRY marker.
+
+    The pending record is written before the send.  A crash therefore leaves an
+    explicit unknown/pending delivery instead of making the report guess from
+    the ledger or the ``:ENTRY`` marker.
+    """
+    tr = (st.get("trades") or {}).get(tkey) or {}
+    event_id = f"M6:{tkey}:ENTRY"
+    outbox = st.setdefault("outbox", {})
+    item = outbox.get(event_id)
+    if not isinstance(item, dict):
+        item = {}
+        outbox[event_id] = item
+    item.setdefault("event", {
+        "id": event_id,
+        "kind": "M6_CHOCH",
+        "symbol": tr.get("symbol") or tkey.split("#")[0],
+        "side": tr.get("side"),
+        "price": tr.get("entry"),
+        "bar": (f"{st.get('date', '')}T{tr['time']}:00+05:30"
+                if tr.get("time") else None),
+    })
+    item.setdefault("status", "pending")
+    item.setdefault("deliveries", {})
+    return event_id, item
+
+
+def _record_choch_delivery(st, tkey, targets, labels, sent, dry_run=False, error=None):
+    """Persist explicit per-destination results for a scoped CHoCH send.
+
+    CHoCH delivery is deliberately scoped to one optional bot.  The boolean
+    returned by ``send`` is sufficient for that single destination.  If a future
+    change ever produces multiple targets, do not guess individual outcomes from
+    an aggregate boolean: leave them unknown instead.
+
+    Never persist the token or raw chat ID.  ``target_id`` is a hash, while the
+    destination label and Telegram's last failure detail remain auditable.
+    """
+    _event_id, item = _choch_outbox_event(st, tkey)
+    if dry_run:
+        item["status"] = "dry_run"
+        item["deliveries"] = {label: {"status": "dry_run"} for label in labels}
+        save_state(st, dry_run=True)
+        return
+
+    if not targets:
+        status = "failed" if error else "not_configured"
+        result = {"status": status}
+        if error:
+            result["error"] = error
+        item["status"] = status
+        item["deliveries"] = {"M6 CHoCH": result}
+    elif len(targets) != 1:
+        item["status"] = "unknown"
+        item["deliveries"] = {label: {"status": "unknown"} for label in labels}
+    else:
+        (tok, chat), label = targets[0], labels[0]
+        ok = bool(sent) and not error
+        status = "sent" if ok else "failed"
+        result = {"status": status, "target_id": _destination_id(tok, chat)}
+        if not ok:
+            result["error"] = error or tg.last_fail(chat) or "sender returned False"
+        item["status"] = status
+        item["deliveries"] = {label or "M6 CHoCH": result}
+    save_state(st, dry_run)
+
+
 def test_alert(dry_run=False):
     msg = ("🧪 🅼6 TEST — next-second runner connected. Alerts fire at candle "
            "close +1s (09:20:01 … 15:25:01 IST). No position was opened.")
@@ -1945,6 +2019,10 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
             k += 1
         st["trades"][tkey] = tr
         st.setdefault("alerts", []).append(f"{tkey}:ENTRY")
+        # Save both the ledger entry and a pending outbox record before delivery.
+        # The final save below records the actual destination result; an :ENTRY
+        # marker alone is never treated as proof that Telegram accepted it.
+        _choch_outbox_event(st, tkey)
         save_state(st, dry_run)
         ev = v["event"]
         suffix = f" · #{k - 1} on {sym}" if tkey != sym else ""
@@ -1953,8 +2031,17 @@ def _choch_symbol(st, today, now, sym, new, closed, cache, res, max_lag,
                                   sent_at.isoformat(), ev, v, closed,
                                   oi_data=oi_data, close_ts=close_ts,
                                   grace=from_pending, suffix=suffix)
-        with _choch_send_scope():
-            send(alert, dry_run=dry_run)
+        targets, labels = [], []
+        try:
+            with _choch_send_scope():
+                targets, labels = telegram_targets()
+                sent = send(alert, dry_run=dry_run)
+        except Exception as exc:
+            _record_choch_delivery(
+                st, tkey, targets, labels, False, dry_run=dry_run,
+                error=f"{type(exc).__name__}: {exc}")
+            raise
+        _record_choch_delivery(st, tkey, targets, labels, sent, dry_run=dry_run)
         stats["choch_entries"] += 1
         day["entries"] += 1
         print(f"  >>> M6 CHOCH ENTRY {tkey} {side} @ {entry} [{name} @ {etime}] "
