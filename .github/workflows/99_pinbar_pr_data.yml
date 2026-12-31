@@ -1,0 +1,29 @@
+name: "TMP pin-bar 1m repair (PR)"
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -u analysis/pinbar_reversal/fetch_1m_repair.py --universe fno_universe.csv --data analysis/pinbar_reversal/history_4d
+      - name: Commit and push data to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add analysis/pinbar_reversal/history_4d
+          if git diff --cached --quiet; then echo "no data"; exit 0; fi
+          git commit -m "data: repair 09:15 volume (28-30 Dec) from 1m bars for pin-bar backtest"
+          git pull --rebase origin "${{ github.head_ref }}" || true
+          git push origin HEAD:"${{ github.head_ref }}"

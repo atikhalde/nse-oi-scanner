@@ -1,0 +1,72 @@
+{
+  "config": {
+    "wick_body": 2.0,
+    "wick_upper": 2.0,
+    "body_range": 0.35,
+    "close_pos": 0.6,
+    "min_range_pct": 0.001,
+    "strict_below": false,
+    "require_bullish_entry": false,
+    "stop_mode": "pin_low",
+    "stop_pct": 0.005,
+    "target_r": 2.0,
+    "square_off": "15:15",
+    "costs": true,
+    "continuous_ema": false,
+    "cooldown_bars": 0
+  },
+  "summary": {
+    "sessions": 1,
+    "pin_bars_below_all": 1,
+    "confirmations": 1,
+    "strict_pin_bars": 1,
+    "trades": 1,
+    "win_rate_pct": 0.0,
+    "avg_net_pct": -0.9057,
+    "avg_win_pct": null,
+    "avg_loss_pct": -0.9057,
+    "avg_r": -0.717,
+    "total_net_pct": -0.906,
+    "profit_factor": 0.0,
+    "max_dd_pct": -0.906,
+    "avg_mfe_pct": 0.2031,
+    "avg_mae_pct": -0.8301,
+    "exits": {
+      "SQUARE_OFF": 1
+    },
+    "entry_hours": {
+      "10:xx": 1
+    }
+  },
+  "trades": [
+    {
+      "symbol": "APLLTD",
+      "date": "2026-12-31",
+      "setup_time": "10:25",
+      "entry_time": "10:30",
+      "entry": 1132.4,
+      "stop": 1120.4,
+      "target": 1156.4,
+      "risk": 12.0,
+      "exit_time": "11:05",
+      "exit": 1123.8,
+      "exit_reason": "SQUARE_OFF",
+      "gross_pct": -0.7594,
+      "net_pct": -0.9057,
+      "r_multiple": -0.717,
+      "mfe_pct": 0.2031,
+      "mae_pct": -0.8301,
+      "hold_bars": 7,
+      "pin_wick_body": 4.86,
+      "pin_wick_upper": 6.8,
+      "pin_close_pos": 0.739,
+      "pin_range_pct": 0.409,
+      "entry_vs_vwap_pct": 0.219,
+      "entry_vs_ema9_pct": 0.382,
+      "entry_vs_ema15_pct": 0.258,
+      "vol_ratio": 5.17,
+      "setup_strict_below": true,
+      "bar_index": 14
+    }
+  ]
+}
