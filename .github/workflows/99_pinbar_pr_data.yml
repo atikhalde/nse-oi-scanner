@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -u analysis/pinbar_reversal/fetch_4day.py --out analysis/pinbar_reversal/history_4d
+      - run: python -u analysis/pinbar_reversal/fetch_4day.py --universe analysis/pinbar_reversal/universe_4d.csv --out analysis/pinbar_reversal/history_4d
       - name: Commit and push data to branch
         run: |
           git config user.name "github-actions[bot]"

@@ -308,6 +308,12 @@ def simulate_session(symbol: str, day: str, bars: list[Bar], cfg: Config) -> tup
         if not confirm:
             i += 1
             continue
+        # No trade can be entered at/after square-off (the confirmation bar's
+        # close is the entry, so there is no bar left to exit on).
+        square_dt = entry_bar.dt.replace(hour=int(cfg.square_off[:2]), minute=int(cfg.square_off[3:]), second=0)
+        if entry_bar.dt >= square_dt:
+            i += 1
+            continue
 
         entry = entry_bar.c
         if cfg.stop_mode == "pin_low":
