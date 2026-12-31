@@ -22,10 +22,28 @@ DAYS = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]
 
 
 def main():
-    cfg = bt.Config()
-    sessions, trades, candidates, summary = bt.run_backtest(DATA, cfg)
-    syms = sorted({s for s, _ in sessions})
-    days = sorted({d for _, d in sessions})
+    cfg = bt.Config(continuous_ema=True)
+    sessions: dict = {}
+    sessions.update(bt.load_sessions(HERE / "history_warmup"))  # 24 Dec EMA warmup only
+    sessions.update(bt.load_sessions(DATA))                     # 28-31 Dec target window
+    sessions = dict(sorted(sessions.items()))
+    trades: list = []
+    candidates: list = []
+    last_ema: dict = {}
+    for (sym, day), bars in sessions.items():
+        bt.compute_indicators(bars, True, last_ema.get(sym))
+        if bars[-1].ema9 and bars[-1].ema15:
+            last_ema[sym] = (bars[-1].ema9, bars[-1].ema15)
+        tr, ca = bt.simulate_session(sym, day, bars, cfg)
+        trades.extend(tr)
+        candidates.extend(ca)
+    trades = [t for t in trades if t.date in DAYS]
+    candidates = [c for c in candidates if c["date"] in DAYS]
+    summary = bt.summarize(trades, candidates,
+                           sum(1 for _, d in sessions if d in DAYS))
+    trades.sort(key=lambda t: (t.date, t.entry_time, t.symbol))
+    syms = sorted({s for s, d in sessions if d in DAYS})
+    days = DAYS
     by_day = defaultdict(list)
     for t in trades:
         by_day[t.date].append(t)
@@ -53,17 +71,20 @@ def main():
       "(3 full 75-bar sessions on 28/29/30 Dec + a partial 31 Dec session through ~11:40 IST, "
       "since 31 Dec is still in progress).")
     A("- **Bars**: 5-min IST OHLCV from Yahoo via `feeds.fetch_bars_yahoo()` (`analysis/pinbar_reversal/history_4d/`), "
-      "plus exact saved Yahoo bars for APLLTD 31 Dec. Zero-volume and partial trailing bars are excluded.")
-    A("- **Correction (31 Dec)**: Yahoo returns Volume=0 for the 09:15 bar of every completed session, which "
+      "plus exact saved Yahoo bars for APLLTD 31 Dec. Zero-volume and partial trailing bars are excluded. "
+      "24 Dec bars (`history_warmup/`) are loaded only to warm up continuous EMA; they are not reported.")
+    A("- **Corrections (31 Dec)**: (1) Yahoo returns Volume=0 for the 09:15 bar of every completed session, which "
       "drops the opening 5 minutes from anchored VWAP (e.g. MAHABANK 28/12 12:10 pin close 87.90 appeared "
       "below VWAP 87.95 unpatched, but is above the repaired VWAP 87.83). Opening-bar volumes for "
-      "28–30 Dec were repaired from 1m bars (`fetch_1m_repair.py`, repo's `patch_zero_volume` method) and "
-      "this report regenerated; 9 earlier trades were removed and 5 added. 31 Dec was fetched intraday "
-      "and already carried opening volume.")
+      "28–30 Dec were repaired from 1m bars (`fetch_1m_repair.py`, repo's `patch_zero_volume` method); "
+      "31 Dec was fetched intraday and already carried opening volume. "
+      "(2) EMA9/EMA15 now run **continuously across sessions** (TradingView parity), warmed with the "
+      "24 Dec session (`history_warmup/`, `fetch_warmup.py`), instead of resetting at 09:15 each day. "
+      "The earlier per-session-EMA run (33 trades) is superseded by this continuous-EMA run.")
     A("- **Engine**: `analysis/pinbar_reversal/backtest.py`; reproduce with "
       "`python analysis/pinbar_reversal/report_4days.py`.")
     A("")
-    A("## 2. Rule (unchanged from the full backtest)")
+    A("## 2. Rule")
     A("")
     A("1. **Setup bar**: bullish pin bar — lower wick ≥ 2× body and ≥ 2× upper wick, body ≤ 35% of range, "
       "close in upper 40% of range, range ≥ 0.10% of price — with close **below EMA9, EMA15 and anchored session VWAP**.")
@@ -71,7 +92,7 @@ def main():
     A("3. **Entry**: at the **close of that confirmation bar** (bar's labelled time + 5 min in Yahoo 5m notation). "
       "Stop = setup pin-bar low, target = 2R, square-off 15:15 IST, NSE intraday costs + slippage from `costs.py` "
       "(~0.146% round trip, 0.176% if stopped out). No entries at/after 15:15. "
-      "EMA9/15 = SMA-seeded Pine parity (`nse_scanner/ta.py`), VWAP anchored at 09:15, reset each session.")
+      "EMA9/15 = SMA-seeded Pine parity (`nse_scanner/ta.py`), continuous across sessions (24 Dec warmup), VWAP anchored at 09:15, reset each session.")
     A("")
     A("## 3. Headline")
     A("")
@@ -178,14 +199,13 @@ def main():
         A(f"| {sym} {day} | {et} | Entry | {e.c:.2f} | {e.ema9:.2f} | {e.ema15:.2f} | {e.vwap:.2f} | "
           f"{'YES' if bt.above_all(e) else '**NO — close not above all three**'} |")
     A("")
-    A("- **PHOENIXLTD 30/12**: setup 10:35 is valid (C 2371.60 below EMA9 2371.86 / EMA15 2372.84 / VWAP 2377.56), "
-      "but the 10:40 confirmation close 2376.90 is still **below VWAP 2377.49** — no triple reclaim, no entry. "
-      "(Unrepaired VWAP at 10:40 was 2374.32, which falsely passed.)")
-    A("- **IDEA 28/12**: setup 11:00 close 10.84 vs EMA9 10.839 / EMA15 10.840 / VWAP 10.844 — all three levels sit "
-      "within one tick (₹0.01) of the close and the close is not below EMA9/EMA15. Not a valid setup. "
-      "(Unrepaired EMA15/VWAP were 10.843/10.850, which falsely passed.)")
-    A("- **OFSS 30/12**: setup 10:30 close 9155.50 is **above EMA9 9155.36** (though below EMA15/VWAP) — fails "
-      "\"close below all three\" by ₹0.14. (Unrepaired EMA9 was 9156.42, which falsely passed.)")
+    A("- **PHOENIXLTD 30/12**: setup 10:35 close 2371.60 is **above continuous EMA9 2370.73 / EMA15 2369.58** "
+      "(below VWAP 2377.56), and the 10:40 confirmation close 2376.90 is still **below VWAP 2377.49** — "
+      "fails both legs, no entry.")
+    A("- **IDEA 28/12**: setup 11:00 close 10.84 vs continuous EMA9 10.839 / EMA15 10.836 / VWAP 10.844 — "
+      "the close is above EMA9/EMA15 (within one tick, ₹0.01). Not a valid setup.")
+    A("- **OFSS 30/12**: setup 10:30 close 9155.50 is **above continuous EMA9 9151.20 / EMA15 9140.07** "
+      "(below VWAP 9160.48) — fails \"close below all three\".")
     A("")
     thin = []
     for t in trades:
@@ -208,7 +228,9 @@ def main():
     A("")
     A("- The 4-day sample produces the same behaviour as the 60-day / 4,200-session backtest: "
       "a modest win rate with 1:2 payoff, small negative expectancy after NSE costs "
-      "(`BACKTEST_REPORT.md`: −0.199%/trade over 226 trades, t = −6.00). "
+      "(`BACKTEST_REPORT.md`: −0.199%/trade over 226 trades, t = −6.00 — note that run used per-session EMA "
+      "and unrepaired 09:15 volumes, so it should be rerun with continuous EMA and repaired VWAP before "
+      "relying on it). "
       "Four days is far too short to conclude anything on its own; it simply confirms the verification "
       "matches the historical result.")
     A(f"- Signals are thin ({summary['trades']} trades across {summary['sessions']} stock-sessions ≈ {summary['trades'] / 4:.0f} per day across 225 stocks), "
