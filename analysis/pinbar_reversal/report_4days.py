@@ -54,6 +54,12 @@ def main():
       "since 31 Dec is still in progress).")
     A("- **Bars**: 5-min IST OHLCV from Yahoo via `feeds.fetch_bars_yahoo()` (`analysis/pinbar_reversal/history_4d/`), "
       "plus exact saved Yahoo bars for APLLTD 31 Dec. Zero-volume and partial trailing bars are excluded.")
+    A("- **Correction (31 Dec)**: Yahoo returns Volume=0 for the 09:15 bar of every completed session, which "
+      "drops the opening 5 minutes from anchored VWAP (e.g. MAHABANK 28/12 12:10 pin close 87.90 appeared "
+      "below VWAP 87.95 unpatched, but is above the repaired VWAP 87.83). Opening-bar volumes for "
+      "28–30 Dec were repaired from 1m bars (`fetch_1m_repair.py`, repo's `patch_zero_volume` method) and "
+      "this report regenerated; 9 earlier trades were removed and 5 added. 31 Dec was fetched intraday "
+      "and already carried opening volume.")
     A("- **Engine**: `analysis/pinbar_reversal/backtest.py`; reproduce with "
       "`python analysis/pinbar_reversal/report_4days.py`.")
     A("")
