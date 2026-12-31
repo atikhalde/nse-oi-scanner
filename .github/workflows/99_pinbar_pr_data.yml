@@ -1,0 +1,24 @@
+name: "TMP pin-bar 4d data (PR)"
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -u analysis/pinbar_reversal/fetch_4day.py --out analysis/pinbar_reversal/history_4d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinbar-history-4d
+          path: analysis/pinbar_reversal/history_4d/*.csv
+          if-no-files-found: warn
