@@ -52,40 +52,40 @@ The requested **10:25–10:30 (setup)** and **10:30–10:35 (confirmation/revers
 |---|---|
 | Stock-sessions | 4,200 |
 | Pin bars below EMA9/15/VWAP | 6,573 (5,347 with the entire candle below all three) |
-| Next-bar triple reclaims / trades | 235 (3.6% conversion) |
-| Win rate (net) | 28.51% |
-| Average net return / trade | -0.1967% (95% CI -0.2592% … -0.1343%, t = -6.18) |
-| Average R-multiple (gross) | -0.093R |
-| Profit factor (net) | 0.396 |
-| Cumulative net return | -46.235% |
-| Exit breakdown | SL: 126, SQUARE_OFF: 62, T2R: 47 |
-| Average MFE / MAE | +0.3597% / -0.3270% |
-| Symbols with ≥ 1 trade | 69 (15 net-positive; median symbol mean -0.2574%) |
+| Next-bar triple reclaims / trades | 235 reclaims → 226 trades (3.6% conversion; 9 reclaims at/after 15:15 ignored) |
+| Win rate (net) | 29.65% |
+| Average net return / trade | -0.1988% (95% CI -0.2637% … -0.1338%, t = -6.00) |
+| Average R-multiple (gross) | -0.097R |
+| Profit factor (net) | 0.403 |
+| Cumulative net return | -44.918% |
+| Exit breakdown | SL: 126, SQUARE_OFF: 53, T2R: 47 |
+| Average MFE / MAE | +0.3741% / -0.3400% |
+| Symbols with ≥ 1 trade | 67 (15 net-positive; median symbol mean -0.2701%) |
 
-The rule is **statistically significantly negative** (t = −6.18 on 235 trades). The 10:25/10:30 APLLTD example is representative, not an outlier.
+The rule is **statistically significantly negative** (t = -6.00 on 226 trades). The 10:25/10:30 APLLTD example is representative, not an outlier.
 
 ## 5. Sensitivity: exit/model variants
 
 | Variant | Trades | Win % | Avg net % | Avg R | Profit factor |
 |---|---:|---:|---:|---:|---:|
-| Baseline (close below all 3) | 235 | 28.5 | -0.1967 | -0.093 | 0.396 |
-| Strict: whole setup candle below all 3 | 133 | 20.3 | -0.2853 | -0.317 | 0.253 |
-| Costs / slippage OFF | 235 | 34.5 | -0.0344 | -0.093 | 0.836 |
-| Continuous EMA across sessions | 299 | 28.8 | -0.1893 | -0.099 | 0.465 |
-| Continuous EMA + strict below | 175 | 21.1 | -0.2916 | -0.290 | 0.278 |
-| Bullish confirmation candle required | 230 | 29.1 | -0.1978 | -0.095 | 0.400 |
-| Stop = confirmation candle low | 232 | 24.6 | -0.1993 | -0.186 | 0.327 |
-| Stop = fixed 0.5% | 235 | 31.1 | -0.1594 | +0.000 | 0.548 |
-| Target = 1R | 235 | 40.9 | -0.1700 | -0.039 | 0.365 |
-| Target = 1.5R | 235 | 34.5 | -0.1806 | -0.054 | 0.405 |
-| Target = 3R | 235 | 25.5 | -0.1979 | -0.069 | 0.413 |
-| No target (square-off / SL only) | 235 | 23.0 | -0.2043 | -0.083 | 0.410 |
-| Cooldown 6 bars between entries | 232 | 28.9 | -0.1936 | -0.082 | 0.403 |
-| Looser pin: wick/body ≥ 1.5, wick/upper ≥ 1.5 | 278 | 28.4 | -0.2063 | -0.110 | 0.389 |
-| Stronger pin: wick/body ≥ 3, close ≥ 70% of range | 132 | 28.0 | -0.1938 | -0.111 | 0.421 |
-| Minimum pin range ≥ 0.20% | 70 | 37.1 | -0.0603 | +0.159 | 0.779 |
+| Baseline (close below all 3) | 226 | 29.6 | -0.1988 | -0.097 | 0.403 |
+| Strict: whole setup candle below all 3 | 126 | 21.4 | -0.2930 | -0.334 | 0.258 |
+| Costs / slippage OFF | 226 | 35.8 | -0.0357 | -0.097 | 0.836 |
+| Continuous EMA across sessions | 290 | 29.7 | -0.1907 | -0.102 | 0.471 |
+| Continuous EMA + strict below | 168 | 22.0 | -0.2977 | -0.302 | 0.282 |
+| Bullish confirmation candle required | 226 | 29.6 | -0.1988 | -0.097 | 0.403 |
+| Stop = confirmation candle low | 226 | 25.2 | -0.2007 | -0.191 | 0.331 |
+| Stop = fixed 0.5% | 226 | 32.3 | -0.1599 | +0.000 | 0.557 |
+| Target = 1R | 226 | 42.5 | -0.1710 | -0.041 | 0.373 |
+| Target = 1.5R | 226 | 35.8 | -0.1820 | -0.056 | 0.413 |
+| Target = 3R | 226 | 26.6 | -0.2000 | -0.072 | 0.420 |
+| No target (square-off / SL only) | 226 | 23.9 | -0.2066 | -0.087 | 0.417 |
+| Cooldown 6 bars between entries | 223 | 30.0 | -0.1955 | -0.085 | 0.410 |
+| Looser pin: wick/body ≥ 1.5, wick/upper ≥ 1.5 | 268 | 29.5 | -0.2085 | -0.114 | 0.395 |
+| Stronger pin: wick/body ≥ 3, close ≥ 70% of range | 129 | 28.7 | -0.1949 | -0.114 | 0.426 |
+| Minimum pin range ≥ 0.20% | 64 | 40.6 | -0.0523 | +0.174 | 0.817 |
 
-Nothing in the core specification flips the sign: strict below-all is worse (−0.285%), continuous EMA is still −0.189%, every stop/target combination loses, and even with **costs switched off** the average is −0.0344% (PF 0.836) — i.e. there is essentially **no gross edge** for costs to destroy. Costs/slippage (~0.146% round trip, 0.176% when stopped out) account for most, but not all, of the −0.197% net loss.
+Nothing in the core specification flips the sign: strict below-all is worse (−0.285%), continuous EMA is still −0.189%, every stop/target combination loses, and even with **costs switched off** the average is −0.0344% (PF 0.836) — i.e. there is essentially **no gross edge** for costs to destroy. Costs/slippage (~0.146% round trip, 0.176% when stopped out) account for most, but not all, of the -0.199% net loss.
 
 ### Entry/exit timing sanity check
 
@@ -109,33 +109,33 @@ Holding to square-off is roughly break-even before noise (t = −1.26), but ever
 | Entry hour | 10:xx | 37 | -0.2126 | 29.7 | -2.72 |
 | Entry hour | 13:xx | 36 | -0.3228 | 16.7 | -5.93 |
 | Entry hour | 14:xx | 36 | -0.1744 | 30.6 | -2.33 |
-| Entry hour | 15:xx | 24 | -0.2393 | 8.3 | -4.87 |
-| Setup candle entirely below 3 | yes | 133 | -0.2853 | 20.3 | -6.97 |
-| Setup candle entirely below 3 | no | 102 | -0.0813 | 39.2 | -1.68 |
-| Pin wick / body | ≥5 | 102 | -0.2468 | 23.5 | -5.68 |
-| Pin wick / body | 3–5 | 68 | -0.1394 | 35.3 | -1.98 |
-| Pin wick / body | <3 | 65 | -0.1782 | 29.2 | -3.17 |
-| Pin range % | <0.20 | 165 | -0.2546 | 24.8 | -7.70 |
-| Pin range % | 0.20–0.40 | 62 | -0.0858 | 33.9 | -1.24 |
-| Pin range % | ≥0.40 | 8 | +0.1374 | 62.5 | +0.43 |
-| Confirmation vol / avg20 | <1 | 125 | -0.1993 | 31.2 | -4.70 |
-| Confirmation vol / avg20 | 1–2 | 57 | -0.1765 | 28.1 | -2.95 |
-| Confirmation vol / avg20 | ≥2 | 53 | -0.2126 | 22.6 | -2.75 |
+| Entry hour | 15:xx | 15 | -0.2952 | 13.3 | -3.89 |
+| Setup candle entirely below 3 | yes | 126 | -0.2930 | 21.4 | -6.80 |
+| Setup candle entirely below 3 | no | 100 | -0.0800 | 40.0 | -1.63 |
+| Pin wick / body | ≥5 | 98 | -0.2509 | 24.5 | -5.55 |
+| Pin wick / body | 3–5 | 67 | -0.1393 | 35.8 | -1.95 |
+| Pin wick / body | <3 | 61 | -0.1803 | 31.1 | -3.01 |
+| Pin range % | <0.20 | 162 | -0.2566 | 25.3 | -7.62 |
+| Pin range % | 0.20–0.40 | 57 | -0.0805 | 36.8 | -1.07 |
+| Pin range % | ≥0.40 | 7 | +0.1779 | 71.4 | +0.48 |
+| Confirmation vol / avg20 | <1 | 124 | -0.1997 | 31.5 | -4.67 |
+| Confirmation vol / avg20 | 1–2 | 52 | -0.1794 | 30.8 | -2.73 |
+| Confirmation vol / avg20 | ≥2 | 50 | -0.2166 | 24.0 | -2.65 |
 | Entry above VWAP % | <0.10 | 127 | -0.2231 | 27.6 | -6.26 |
-| Entry above VWAP % | 0.10–0.30 | 86 | -0.1756 | 27.9 | -3.14 |
-| Entry above VWAP % | ≥0.30 | 22 | -0.1274 | 36.4 | -0.78 |
-| Stop distance % | <0.50 | 180 | -0.2204 | 26.1 | -7.77 |
-| Stop distance % | 0.50–1.00 | 44 | -0.1128 | 34.1 | -1.00 |
-| Stop distance % | ≥1.00 | 11 | -0.1451 | 45.5 | -0.67 |
-| Month | 2026-10 | 81 | -0.2592 | 23.5 | -5.02 |
+| Entry above VWAP % | 0.10–0.30 | 79 | -0.1782 | 30.4 | -2.92 |
+| Entry above VWAP % | ≥0.30 | 20 | -0.1255 | 40.0 | -0.70 |
+| Stop distance % | <0.50 | 177 | -0.2217 | 26.6 | -7.68 |
+| Stop distance % | 0.50–1.00 | 40 | -0.1095 | 37.5 | -0.88 |
+| Stop distance % | ≥1.00 | 9 | -0.1449 | 55.6 | -0.54 |
 | Month | 2026-11 | 78 | -0.0506 | 42.3 | -0.86 |
-| Month | 2026-09 | 50 | -0.2793 | 22.0 | -4.16 |
-| Month | 2026-12 | 26 | -0.2817 | 15.4 | -3.55 |
+| Month | 2026-10 | 75 | -0.2683 | 25.3 | -4.82 |
+| Month | 2026-09 | 48 | -0.2849 | 22.9 | -4.08 |
+| Month | 2026-12 | 25 | -0.2871 | 16.0 | -3.49 |
 
 No bucket shows a credible positive expectancy; the single positive bucket (pin range ≥ 0.40%) has only 8 trades. Stronger 'strictly below' pins perform *worse*, and high confirmation volume does not help. These cuts are exploratory and should not be used as filters without out-of-sample validation.
 
 ## 7. Conclusion & next step
 
-- The stated rule — bullish pin bar below EMA9/EMA15/VWAP, next 5-min close above all three, entry at that close — **does not have a tradeable long edge** on 4,200 NSE F&O stock-sessions with realistic NSE intraday costs: −0.197%/trade (t = −6.18), 28.5% win rate, PF 0.396.
+- The stated rule — bullish pin bar below EMA9/EMA15/VWAP, next 5-min close above all three, entry at that close — **does not have a tradeable long edge** on 4,200 NSE F&O stock-sessions with realistic NSE intraday costs: -0.199%/trade (t = -6.00), 29.6% win rate, PF 0.403.
 - APLLTD on 31/12/2026 is a clean textbook example of both the setup and the failure mode: the reclaim candle closes above all three, but the move is immediately sold and the pin-bar low is swept.
 - **No entry/alert logic has been created yet**, per your instruction to backtest first. Before building it, we should decide whether to (a) stop here, (b) test an additional confluence/edge on top of this setup (e.g. higher-timeframe trend, volume/OI, stronger location at session VWAP, different stop/target/exit), or (c) define the entry on the broker's exact bar convention shown in your screenshot so signals align with your chart.

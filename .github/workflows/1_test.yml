@@ -66,21 +66,3 @@ jobs:
         working-directory: ${{ env.TEST_ROOT }}
         run: python -u live_runner.py --test
 
-  pinbar_4day_data:
-    runs-on: ubuntu-latest
-    name: "TMP pin-bar 4-day data"
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.ref_name }}
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - run: python -u analysis/pinbar_reversal/fetch_4day.py --out analysis/pinbar_reversal/history_4d
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pinbar-history-4d
-          path: analysis/pinbar_reversal/history_4d/*.csv
-          if-no-files-found: warn

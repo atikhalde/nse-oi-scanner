@@ -225,8 +225,9 @@ def main():
     A(f"| Stock-sessions | {summary['sessions']:,} |")
     A(f"| Pin bars below EMA9/15/VWAP | {summary['pin_bars_below_all']:,} "
       f"({summary['strict_pin_bars']:,} with the entire candle below all three) |")
-    A(f"| Next-bar triple reclaims / trades | {summary['confirmations']:,} "
-      f"({100 * summary['confirmations'] / summary['pin_bars_below_all']:.1f}% conversion) |")
+    A(f"| Next-bar triple reclaims / trades | {summary['confirmations']:,} reclaims → "
+      f"{summary['trades']:,} trades ({100 * summary['confirmations'] / summary['pin_bars_below_all']:.1f}% conversion; "
+      f"{summary['confirmations'] - summary['trades']} reclaims at/after 15:15 ignored) |")
     A(f"| Win rate (net) | {summary['win_rate_pct']:.2f}% |")
     A(f"| Average net return / trade | {summary['avg_net_pct']:+.4f}% "
       f"(95% CI {tm - half:+.4f}% … {tm + half:+.4f}%, t = {tm / (sd / math.sqrt(len(nets))):.2f}) |")
@@ -238,7 +239,7 @@ def main():
     A(f"| Symbols with ≥ 1 trade | {len(by_sym)} ({len(sym_pos)} net-positive; median symbol mean "
       f"{sym_median:+.4f}%) |")
     A("")
-    A("The rule is **statistically significantly negative** (t = −6.18 on 235 trades). "
+    A(f"The rule is **statistically significantly negative** (t = {tm / (sd / math.sqrt(len(nets))):.2f} on {len(nets)} trades). "
       "The 10:25/10:30 APLLTD example is representative, not an outlier.")
     A("")
     A("## 5. Sensitivity: exit/model variants")
@@ -252,7 +253,7 @@ def main():
     A("Nothing in the core specification flips the sign: strict below-all is worse (−0.285%), continuous EMA "
       "is still −0.189%, every stop/target combination loses, and even with **costs switched off** the average "
       "is −0.0344% (PF 0.836) — i.e. there is essentially **no gross edge** for costs to destroy. "
-      "Costs/slippage (~0.146% round trip, 0.176% when stopped out) account for most, but not all, of the −0.197% net loss.")
+      f"Costs/slippage (~0.146% round trip, 0.176% when stopped out) account for most, but not all, of the {summary['avg_net_pct']:.3f}% net loss.")
     A("")
     A("### Entry/exit timing sanity check")
     A("")
@@ -278,9 +279,9 @@ def main():
     A("")
     A("## 7. Conclusion & next step")
     A("")
-    A("- The stated rule — bullish pin bar below EMA9/EMA15/VWAP, next 5-min close above all three, "
+    A(f"- The stated rule — bullish pin bar below EMA9/EMA15/VWAP, next 5-min close above all three, "
       "entry at that close — **does not have a tradeable long edge** on 4,200 NSE F&O stock-sessions "
-      "with realistic NSE intraday costs: −0.197%/trade (t = −6.18), 28.5% win rate, PF 0.396.")
+      f"with realistic NSE intraday costs: {summary['avg_net_pct']:.3f}%/trade (t = {tm / (sd / math.sqrt(len(nets))):.2f}), {summary['win_rate_pct']:.1f}% win rate, PF {summary['profit_factor']:.3f}.")
     A("- APLLTD on 31/12/2026 is a clean textbook example of both the setup and the failure mode: "
       "the reclaim candle closes above all three, but the move is immediately sold and the pin-bar low is swept.")
     A("- **No entry/alert logic has been created yet**, per your instruction to backtest first. "
